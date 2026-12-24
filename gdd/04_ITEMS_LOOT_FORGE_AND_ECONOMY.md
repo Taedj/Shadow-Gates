@@ -1,0 +1,112 @@
+# 04 — Items, Loot, Shadows, Forge & Economy
+
+> **Source files:** `lib/core/models/item.dart`, `lib/core/models/shadow_unit.dart`, `lib/core/models/economy.dart`, `lib/core/systems/simulation.dart`
+
+---
+
+## 1. Equipment Rarities & Multipliers (`ItemRarity`)
+| Enum | EN / AR Label | Color | Multiplier | Salvage Shards |
+| :--- | :--- | :--- | :--- | :--- |
+| `common` | Common / عادي | `#9CA3AF` | `1.00×` | `1` |
+| `uncommon` | Uncommon / غير شائع | `#22C55E` | `1.35×` | `2` |
+| `rare` | Rare / نادر | `#3B82F6` | `1.80×` | `3` |
+| `epic` | Epic / ملحمي | `#A855F7` | `2.50×` | `4` |
+| `legendary` | Legendary / أسطوري | `#F59E0B` | `3.60×` | `5` |
+| `mythic` | Mythic / خرافي | `#EF4444` | `5.20×` | `6` |
+
+## 2. Equipment Slots & Item Name Tables (`EquipmentSlot`)
+| Slot (EN / AR) | Common → Mythic Names (English) | Primary Roll Focus |
+| :--- | :--- | :--- |
+| `weapon` (سلاح) | Rasaka Fang • Knight Killer • Shadow Edge • Kasaka Venom • Demon King Dagger • Monarch Twinblade | `STR` + `weaponDamage = 8 * mult` |
+| `armor` (درع) | Hunter Coat • Shadow Plate • Warden Cuirass • Obsidian Mail • Abyssal Mantle • Sovereign Harness | `VIT` + `armorDefense = 4.5 * mult` |
+| `cloak` (عباءة) | Tattered Cape • Mist Shroud • Umbral Drape • Nightfall Cloak • Eclipse Mantle • Monarch Cape | `AGI` |
+| `relic` (تميمة) | Runestone • Gate Shard • Blood Ring • Soul Lantern • Void Heart • Sovereign Seal | `INT` |
+| `ring` (خاتم) | Iron Band • Mana Loop • Shadow Ring • Frost Signet • Demon Band • Monarch Ring | `AGI` |
+| `amulet` (قلادة) | Stone Charm • Hunter Pendant • Umbral Choker • Glacier Talisman • Abyssal Locket • Sovereign Heart | `INT` |
+
+*In Arabic, `AppLocale.itemDisplayName` formats items as `<slot> <rarity>` (e.g., `سلاح ملحمي`).*  
+*Visuals: Rare+ weapons render an outer rarity glow bloom + crossguard hilt and lengthen with rarity index.*
+
+### Item Formulas
+- `mult = rarity.multiplier * (1 + level * 0.08)`
+- `effectiveDamage = weaponDamage * (1 + enhanceLevel * 0.14)`
+- `effectiveDefense = armorDefense * (1 + enhanceLevel * 0.12)`
+- `powerScore = round(statTotal * 8 + effectiveDamage * 5 + effectiveDefense * 6 + rarity.index * 35)`
+- `salvageGold = (15 + level * 8) * (rarity.index + 1)`
+- `enhanceCost`: `gold = 45 + enhanceLevel * 35`, `shadowShards = 2 + enhanceLevel * 2`
+
+### Active Set Bonuses (`activeSetBonusKeys`)
+- **2pc Rare+ (`set_bonus_2`):** `+12% ATK`
+- **4pc Epic+ (`set_bonus_4`):** `+15% CRIT Chance` & `+20% Max HP`
+- **6/6 Equipped (`set_bonus_6`):** `+2 Max Shadows`
+
+### Inventory QoL
+- Live **CP comparison delta** badge (`(+N)` green / `(-N)` red / `(=)` grey) against equipped slot.
+- One-tap **`EQUIP BEST` / `تجهيز الأقوى`** (`equipBestGear`).
+
+---
+
+## 3. Published Dungeon Drop Odds (`EconomyState.dungeonDropOdds`)
+| Gate Rank | Common | Uncommon | Rare | Epic | Legendary | Mythic | Rolls / Clear |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `e` | `55.0%` | `30.0%` | `12.0%` | `2.5%` | `0.45%` | `0.05%` | `2` |
+| `d` | `42.0%` | `34.0%` | `18.0%` | `4.8%` | `1.00%` | `0.20%` | `2` |
+| `c` | `28.0%` | `34.0%` | `26.0%` | `9.0%` | `2.50%` | `0.50%` | `2` |
+| `b` | `18.0%` | `28.0%` | `32.0%` | `16.0%` | `5.00%` | `1.00%` | `2` |
+| `a` | `10.0%` | `22.0%` | `32.0%` | `24.0%` | `9.50%` | `2.50%` | `2` |
+| `s` | `5.0%` | `15.0%` | `30.0%` | `30.0%` | `15.0%` | `5.00%` | `3` |
+| `red` | `0.0%` | `10.0%` | `25.0%` | `35.0%` | `21.0%` | `9.00%` | `3` |
+
+`PER` drop modifier: `roll = clamp(rng() - dropBonus * 0.18, 0.0, 0.999)`.
+
+---
+
+## 4. Shadow Army System (`ShadowUnit` & `ShadowTier`)
+- **Corpse Spawn Chance:** Normal `28%` • Brute `48%` • Boss `92%` (`ttl = 8.0s`, vertical violet soul beam rendered).
+- **Extraction (`ARISE`) Success Chance:** Normal/Elite `72%` • Boss `85%`.
+- **Base Shadow Stats on Extract:**
+  - Normal: `dmg = 11 * (1 + rank.index * 0.22)`, `hp = 95 * (1 + rank.index * 0.18)`
+  - Boss (`Igris-Echo` / `صدى إيغريس`): `dmg = 26 * (1 + rank.index * 0.22)`, `hp = 240 * (1 + rank.index * 0.18)`
+
+| Tier | EN / AR Name | Shard Cost | Abyss Heart Cost | Stat Mult | Aura Hex | Visual |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `soldier` (1) | Soldier / جندي | `0` | `0` | `1.00×` | `#8B5CF6` | Base silhouette |
+| `knight` (2) | Knight / فارس | `10` | `0` | `1.40×` | `#A855F7` | Ground glow ring |
+| `eliteKnight` (3) | Elite Knight / فارس نخبة | `25` | `0` | `1.85×` | `#38BDF8` | Cyan edge & larger body |
+| `commander` (4) | Commander / قائد | `50` | `1` | `2.50×` | `#FACC15` | Golden ring + knight plume |
+
+---
+
+## 5. Currencies, Materials & Forge Recipes
+### Starter Values (`EconomyState`)
+`silver: 0` • `gold: 180` • `manaCrystals: 140` • `gateKeys: 5` • `shadowShards: 12` • `hpPotions: 2` • `mpPotions: 2`
+
+### World Materials (`ResourceKind` — 4 glowing nodes spawn per Gate)
+| Enum | EN / AR Name | Node Color | Primary Gate |
+| :--- | :--- | :--- | :--- |
+| `scrapIron` | Scrap Iron / حديد خردة | `#CBD5E1` | `E` |
+| `manaHerb` | Mana Herb / عشبة مانا | `#4ADE80` | `C` + secondary node (`D+`) |
+| `venomGland` | Venom Gland / غدة سم | `#A3E635` | `D` |
+| `frostCrystal` | Frost Crystal / بلورة صقيع | `#38BDF8` | `B` |
+| `demonEmber` | Demon Ember / جمرة شيطان | `#FB923C` | `A` |
+| `abyssHeart` | Abyss Heart / قلب الهاوية | `#C084FC` | `S`, `RED`, & every 5th Tower floor |
+
+### Forge & Exchange Recipes
+- **Guaranteed Craft:** Epic `15 Shards + 200g` • Legendary `40 Shards + 500g` • Mythic `90 Shards + 1200g`
+- **Bulk Salvage:** One-tap salvage all items `<= Common / Uncommon / Rare`
+- **Material Refining:** `3 Scrap Iron → +45 Silver` • `2 Rare Mat (Venom/Frost/Ember) → +4 Shards`
+- **Potion Brewing:** `1 Mana Herb + 30 Silver → +1 HP or MP Potion`
+- **Silver Exchange (Quest Book):** `100 Silver → +25 Gold`
+
+---
+
+## 6. Fair Shop, Hunter Pass & Prestige Auras
+- **Daily Free System Gift:** `+3 Keys, +60 Crystals, +150g` (resets daily via `dailyDateKey`).
+- **Key Pack:** `40 Crystals → +5 Gate Keys`.
+- **Relic Altar (`60 Crystals/pull`, Pity `10`):**
+  - Base odds: Mythic `2.5%`, Legendary `8.5%`, Epic `21%`, Rare `38%`, Uncommon `30%`.
+  - On pull `#10`: Guaranteed **Epic (`75%`)** or **Legendary (`25%`)**.
+- **Hunter Pass Free Track (`120 XP / level`):**
+  - `Lv.1`: `+20C, +4Sh, +1K` • `Lv.2`: `+35C, +8Sh, +1K` • `Lv.3`: `+50C, +12Sh, +2K` • `Lv.4`: `+75C, +18Sh, +2K` • `Lv.5`: `+120C, +25Sh, +3K`
+- **Cosmetic Prestige Auras (`AuraSkin` — zero stat advantage):**
+  - `none` Default Cyan (`0 C`) • `violetMonarch` (`120 C`) • `crimsonEclipse` (`240 C`) • `solarAscendant` (`400 C`, orbiting prestige orbs)

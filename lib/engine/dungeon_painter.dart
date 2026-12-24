@@ -1,0 +1,744 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+
+import '../core/i18n/app_locale.dart';
+import '../core/models/entity.dart';
+import '../core/models/enums.dart';
+import '../core/models/quest.dart';
+import '../core/systems/simulation.dart';
+import 'iso_projection.dart';
+import 'procedural_rig.dart';
+
+class DungeonPainter extends CustomPainter {
+  DungeonPainter(this.sim, {required this.repaintListenable})
+      : super(repaint: repaintListenable);
+
+  final GameSimulation sim;
+  final Listenable repaintListenable;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * 0.5, size.height * 0.54);
+    final baseScale = min(size.width / 23.0, size.height / 15.0).clamp(24.0, 56.0);
+
+    // Subtle camera follow + juice screen shake
+    final rngShakeX = sin(sim.worldTime * 80) * sim.shakeIntensity;
+    final rngShakeY = cos(sim.worldTime * 95) * sim.shakeIntensity;
+    final camX = sim.phase == GamePhase.inDungeon ? sim.playerX * 0.35 : 0.0;
+    final camY = sim.phase == GamePhase.inDungeon ? sim.playerY * 0.35 : 0.0;
+
+    final proj = IsoProjection(
+      center: Offset(center.dx + rngShakeX, center.dy + rngShakeY),
+      scale: baseScale,
+      cameraX: camX,
+      cameraY: camY,
+    );
+
+    _drawBackground(canvas, size, sim.currentRank);
+    _drawFloor(canvas, proj);
+    if (sim.phase == GamePhase.hub) {
+      _drawHubGatePortal(canvas, proj);
+    }
+    _drawHazards(canvas, proj);
+    _drawResourceNodes(canvas, proj);
+    _drawTelegraphs(canvas, proj);
+    _drawCorpses(canvas, proj);
+    _drawAfterImages(canvas, proj);
+
+    // Depth-sorted 2.5D draw list (pillars, player, shadows, enemies)
+    final drawables = <_SortableDrawable>[];
+
+    for (final p in sim.layout.pillars) {
+      drawables.add(_SortableDrawable(
+        p.y,
+        () => _drawPillar(canvas, proj, p.x, p.y, p.radius, p.height),
+      ));
+    }
+
+    for (final s in sim.shadows) {
+      drawables.add(_SortableDrawable(
+        s.y,
+        () => ProceduralRig.drawShadowUnit(canvas, proj, s, sim.worldTime),
+      ));
+    }
+
+    for (final e in sim.enemies) {
+      drawables.add(_SortableDrawable(
+        e.y,
+        () => ProceduralRig.drawEnemy(canvas, proj, e, sim.worldTime),
+      ));
+    }
+
+    for (final peer in sim.remoteHunters.values) {
+      drawables.add(_SortableDrawable(
+        peer.y,
+        () => ProceduralRig.drawHunter(
+          canvas,
+          proj,
+          x: peer.x,
+          y: peer.y,
+          facingX: peer.facingX,
+          facingY: 0,
+          animPhase: peer.animPhase,
+          squash: 1.0,
+          flash: 0,
+          aura: AuraSkin.violetMonarch,
+          weaponRarity: ItemRarity.rare,
+          hunterClass: HunterClass.assassin,
+          time: sim.worldTime,
+          alpha: 0.88,
+        ),
+      ));
+    }
+
+    final weaponRarity =
+        sim.equipped[EquipmentSlot.weapon]?.rarity ?? ItemRarity.common;
+    drawables.add(_SortableDrawable(
+      sim.playerY,
+      () => ProceduralRig.drawHunter(
+        canvas,
+        proj,
+        x: sim.playerX,
+        y: sim.playerY,
+        facingX: sim.facingX,
+        facingY: sim.facingY,
+        animPhase: sim.playerAnimPhase,
+        squash: sim.playerSquash,
+        flash: sim.playerFlash,
+        aura: sim.economy.equippedAura,
+        weaponRarity: weaponRarity,
+        hunterClass: sim.hunterClass,
+        time: sim.worldTime,
+        isMoving: sim.moveInputX.abs() > 0.05 || sim.moveInputY.abs() > 0.05,
+      ),
+    ));
+
+    drawables.sort((a, b) => a.sortY.compareTo(b.sortY));
+    for (final d in drawables) {
+      d.draw();
+    }
+
+    _drawSlashArcs(canvas, proj);
+    _drawProjectiles(canvas, proj);
+    _drawParticles(canvas, proj);
+    _drawFloatingTexts(canvas, proj);
+    if (sim.showDebugHitboxes) {
+      _drawDebugHitboxes(canvas, proj);
+    }
+    _drawVignette(canvas, size, sim.currentRank);
+    if (sim.phase == GamePhase.inDungeon) {
+      _drawMiniRadar(canvas, size);
+    }
+  }
+
+  void _drawBackground(Canvas canvas, Size size, GateRank rank) {
+    final (topGlow, midBg, deepBg, particleColor, fallDown) = switch (rank) {
+      GateRank.e => (const Color(0xFF334155), const Color(0xFF1A2232), const Color(0xFF0B101B), const Color(0xFF94A3B8), false),
+      GateRank.d => (const Color(0xFF14532D), const Color(0xFF10241A), const Color(0xFF06120C), const Color(0xFF86EFAC), false),
+      GateRank.c => (const Color(0xFF1E3A8A), const Color(0xFF102138), const Color(0xFF07111F), const Color(0xFF60A5FA), false),
+      GateRank.b => (const Color(0xFF0E7490), const Color(0xFF122C3B), const Color(0xFF081822), const Color(0xFFE0F2FE), true),
+      GateRank.a => (const Color(0xFF7C2D12), const Color(0xFF2B1218), const Color(0xFF12070A), const Color(0xFFFB923C), false),
+      GateRank.s => (const Color(0xFF581C87), const Color(0xFF1E1233), const Color(0xFF0B0616), const Color(0xFFC084FC), false),
+      GateRank.red => (const Color(0xFF7F1D1D), const Color(0xFF2B0B14), const Color(0xFF120307), const Color(0xFFF87171), false),
+    };
+    final rect = Offset.zero & size;
+    final bg = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0, -0.08),
+        radius: 1.05,
+        colors: [
+          topGlow.withValues(alpha: 0.42),
+          midBg,
+          deepBg,
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, bg);
+
+    // Biome weather particles (falling snow in B-Rank, rising embers elsewhere)
+    final pPaint = Paint();
+    for (var i = 0; i < 22; i++) {
+      final t = (sim.worldTime * (fallDown ? 0.14 : 0.09) + i * 0.137) % 1.0;
+      final drift = sin(sim.worldTime * 1.4 + i) * 14.0;
+      final ex = ((i * 83.7) % size.width) + drift;
+      final ey = fallDown ? size.height * t : size.height * (1.0 - t);
+      pPaint.color = particleColor.withValues(alpha: (fallDown ? 0.65 : (1 - t) * 0.45));
+      canvas.drawCircle(Offset(ex, ey), fallDown ? 2.4 : (1.7 + (i % 2)), pPaint);
+    }
+  }
+
+  void _drawFloor(Canvas canvas, IsoProjection proj) {
+    final hw = sim.layout.halfWidth;
+    final hh = sim.layout.halfHeight;
+    final accent = Color(sim.currentRank.colorHex);
+    final (floorTop, floorBottom, slabColor) = switch (sim.currentRank) {
+      GateRank.e => (const Color(0xFF334155), const Color(0xFF1E293B), const Color(0xFF0F172A)),
+      GateRank.d => (const Color(0xFF1E3A2F), const Color(0xFF13261F), const Color(0xFF0A1611)),
+      GateRank.c => (const Color(0xFF1E344D), const Color(0xFF122336), const Color(0xFF091420)),
+      GateRank.b => (const Color(0xFF2B4B62), const Color(0xFF1B3447), const Color(0xFF0E202E)),
+      GateRank.a => (const Color(0xFF3F2329), const Color(0xFF281318), const Color(0xFF14090C)),
+      GateRank.s => (const Color(0xFF2E2146), const Color(0xFF1D132E), const Color(0xFF0D0717)),
+      GateRank.red => (const Color(0xFF451A1E), const Color(0xFF2A0E12), const Color(0xFF140608)),
+    };
+
+    final tl = proj.project(-hw, -hh);
+    final tr = proj.project(hw, -hh);
+    final br = proj.project(hw, hh);
+    final bl = proj.project(-hw, hh);
+
+    final floorPath = Path()
+      ..moveTo(tl.dx, tl.dy)
+      ..lineTo(tr.dx, tr.dy)
+      ..lineTo(br.dx, br.dy)
+      ..lineTo(bl.dx, bl.dy)
+      ..close();
+
+    // Extruded abyss edge under the floating dungeon platform
+    final slabPath = Path()
+      ..moveTo(bl.dx, bl.dy)
+      ..lineTo(br.dx, br.dy)
+      ..lineTo(br.dx, br.dy + 26)
+      ..lineTo(bl.dx, bl.dy + 26)
+      ..close();
+    canvas.drawPath(slabPath, Paint()..color = slabColor);
+
+    canvas.drawPath(
+      floorPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [floorTop, floorBottom],
+        ).createShader(Rect.fromPoints(tl, br)),
+    );
+
+    // Subtle procedural tile grid tinted by biome accent
+    final gridPaint = Paint()
+      ..color = accent.withValues(alpha: 0.20)
+      ..strokeWidth = 1.0;
+    for (var gx = -hw.floor() + 1; gx < hw.ceil(); gx += 2) {
+      final a = proj.project(gx.toDouble(), -hh);
+      final b = proj.project(gx.toDouble(), hh);
+      canvas.drawLine(a, b, gridPaint);
+    }
+    for (var gy = -hh.floor() + 1; gy < hh.ceil(); gy += 2) {
+      final a = proj.project(-hw, gy.toDouble());
+      final b = proj.project(hw, gy.toDouble());
+      canvas.drawLine(a, b, gridPaint);
+    }
+
+    // Central Gate Rune Circle
+    final c = proj.project(0, 0);
+    final pulse = 1.0 + sin(sim.worldTime * 2.0) * 0.03;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: c,
+        width: proj.scale * 5.2 * pulse,
+        height: proj.scale * 5.2 * IsoProjection.ySquash * pulse,
+      ),
+      Paint()
+        ..color = accent.withValues(alpha: 0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    // Arena glowing border
+    canvas.drawPath(
+      floorPath,
+      Paint()
+        ..color = accent.withValues(alpha: 0.65)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4,
+    );
+  }
+
+  void _drawPillar(
+    Canvas canvas,
+    IsoProjection proj,
+    double x,
+    double y,
+    double radius,
+    double height,
+  ) {
+    final base = proj.project(x, y, 0);
+    final top = proj.project(x, y, height);
+    final w = radius * proj.scale * 2.0;
+    final h = radius * proj.scale * IsoProjection.ySquash * 1.4;
+    final accent = Color(sim.currentRank.colorHex);
+
+    // Shadow
+    canvas.drawOval(
+      Rect.fromCenter(center: base + const Offset(0, 5), width: w * 1.25, height: h * 1.25),
+      Paint()..color = const Color(0x88000000),
+    );
+
+    // Pillar shaft
+    final shaft = Rect.fromLTRB(base.dx - w / 2, top.dy, base.dx + w / 2, base.dy);
+    canvas.drawRect(
+      shaft,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
+        ).createShader(shaft),
+    );
+
+    // Glowing rune stripe
+    canvas.drawLine(
+      Offset(base.dx, top.dy + 8),
+      Offset(base.dx, base.dy - 6),
+      Paint()
+        ..color = accent.withValues(alpha: 0.45)
+        ..strokeWidth = 2.2,
+    );
+
+    // Top cap
+    canvas.drawOval(
+      Rect.fromCenter(center: top, width: w, height: h),
+      Paint()..color = const Color(0xFF334155),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: top, width: w, height: h),
+      Paint()
+        ..color = accent.withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+  }
+
+  void _drawHubGatePortal(Canvas canvas, IsoProjection proj) {
+    final base = proj.project(0, -3.8, 0);
+    final w = proj.scale * 4.2;
+    final h = proj.scale * 4.6;
+    final archRect = Rect.fromCenter(
+      center: Offset(base.dx, base.dy - h * 0.48),
+      width: w,
+      height: h,
+    );
+
+    // Outer volumetric aura
+    canvas.drawOval(
+      archRect.inflate(18),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0x6638BDF8),
+            const Color(0x33A855F7),
+            const Color(0x00000000),
+          ],
+        ).createShader(archRect.inflate(22)),
+    );
+
+    // Deep dimensional core
+    canvas.drawOval(
+      archRect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFF38BDF8).withValues(alpha: 0.45),
+            const Color(0xFF581C87).withValues(alpha: 0.65),
+            const Color(0xFF090418),
+          ],
+        ).createShader(archRect),
+    );
+
+    // Rotating glowing rune arcs
+    for (var i = 0; i < 3; i++) {
+      final rot = sim.worldTime * (i.isEven ? 1.0 : -0.75) + i * 1.3;
+      canvas.drawArc(
+        archRect.deflate(i * 10.0),
+        rot,
+        pi * 1.2,
+        false,
+        Paint()
+          ..color = (i == 1 ? const Color(0xFFA855F7) : const Color(0xFF38BDF8))
+              .withValues(alpha: 0.72)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.8 - i * 0.5,
+      );
+    }
+
+    // Ground reflection ring
+    canvas.drawOval(
+      Rect.fromCenter(center: base, width: w * 1.25, height: proj.scale * 1.0),
+      Paint()
+        ..color = const Color(0x5538BDF8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+  }
+
+  void _drawHazards(Canvas canvas, IsoProjection proj) {
+    for (final h in sim.hazards) {
+      final c = proj.project(h.x, h.y);
+      final pulse = 0.92 + sin(sim.worldTime * 3.8 + h.phaseOffset) * 0.08;
+      final w = h.radius * proj.scale * 2.0 * pulse;
+      final ht = w * IsoProjection.ySquash;
+      final color = switch (h.kind) {
+        HazardKind.web => const Color(0xFF94A3B8),
+        HazardKind.frost => const Color(0xFF38BDF8),
+        HazardKind.abyssFire => const Color(0xFFEF4444),
+      };
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: w, height: ht),
+        Paint()..color = color.withValues(alpha: h.kind == HazardKind.web ? 0.22 : 0.26),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: w, height: ht),
+        Paint()
+          ..color = color.withValues(alpha: 0.72)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+      if (h.kind == HazardKind.web) {
+        // Crossed web strands
+        final strand = Paint()
+          ..color = const Color(0xFFE2E8F0).withValues(alpha: 0.45)
+          ..strokeWidth = 1.1;
+        canvas.drawLine(c - Offset(w * 0.4, 0), c + Offset(w * 0.4, 0), strand);
+        canvas.drawLine(c - Offset(0, ht * 0.4), c + Offset(0, ht * 0.4), strand);
+      }
+    }
+  }
+
+  void _drawResourceNodes(Canvas canvas, IsoProjection proj) {
+    for (final n in sim.resourceNodes) {
+      if (n.collected) continue;
+      final c = proj.project(n.x, n.y);
+      final bob = sin(sim.worldTime * 4.2 + n.x) * 4.0;
+      final crystal = c + Offset(0, -10 + bob);
+      final color = switch (n.kind) {
+        ResourceKind.scrapIron => const Color(0xFFCBD5E1),
+        ResourceKind.manaHerb => const Color(0xFF4ADE80),
+        ResourceKind.venomGland => const Color(0xFFA3E635),
+        ResourceKind.frostCrystal => const Color(0xFF38BDF8),
+        ResourceKind.demonEmber => const Color(0xFFFB923C),
+        ResourceKind.abyssHeart => const Color(0xFFC084FC),
+      };
+
+      // Glowing ground ring
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: 32, height: 18),
+        Paint()..color = color.withValues(alpha: 0.28),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: 32, height: 18),
+        Paint()
+          ..color = color.withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+
+      // Diamond crystal shard
+      final diamond = Path()
+        ..moveTo(crystal.dx, crystal.dy - 11)
+        ..lineTo(crystal.dx + 8, crystal.dy)
+        ..lineTo(crystal.dx, crystal.dy + 9)
+        ..lineTo(crystal.dx - 8, crystal.dy)
+        ..close();
+      canvas.drawPath(diamond, Paint()..color = color);
+      canvas.drawPath(
+        diamond,
+        Paint()
+          ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
+  }
+
+  void _drawTelegraphs(Canvas canvas, IsoProjection proj) {
+    for (final t in sim.telegraphs) {
+      final c = proj.project(t.x, t.y);
+      final w = t.radius * proj.scale * 2.0;
+      final h = w * IsoProjection.ySquash;
+      final color = Color(t.colorHex);
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: w, height: h),
+        Paint()..color = color.withValues(alpha: 0.14),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: c,
+          width: w * t.progress,
+          height: h * t.progress,
+        ),
+        Paint()..color = color.withValues(alpha: 0.3),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: w, height: h),
+        Paint()
+          ..color = color.withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
+    }
+  }
+
+  void _drawCorpses(Canvas canvas, IsoProjection proj) {
+    for (final c in sim.corpses) {
+      final p = proj.project(c.x, c.y);
+      final pulse = 0.85 + sin(sim.worldTime * 8) * 0.15;
+      // Vertical ARISE soul beacon beam so players instantly spot extractable shadows
+      final beamRect = Rect.fromLTRB(p.dx - 11, p.dy - 115, p.dx + 11, p.dy);
+      canvas.drawRect(
+        beamRect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [
+              Color(0x99A855F7),
+              Color(0x337C3AED),
+              Color(0x007C3AED),
+            ],
+          ).createShader(beamRect),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: p, width: 44 * pulse, height: 26 * pulse),
+        Paint()..color = const Color(0x997C3AED),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: p, width: 44 * pulse, height: 26 * pulse),
+        Paint()
+          ..color = const Color(0xFFC084FC)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: AppLocale.t('arise'),
+          style: const TextStyle(
+            color: Color(0xFFE9D5FF),
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        textDirection: AppLocale.isAr ? TextDirection.rtl : TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, p + Offset(-tp.width / 2, -26));
+    }
+  }
+
+  void _drawAfterImages(Canvas canvas, IsoProjection proj) {
+    final rarity = sim.equipped[EquipmentSlot.weapon]?.rarity ?? ItemRarity.common;
+    for (final a in sim.afterImages) {
+      ProceduralRig.drawHunter(
+        canvas,
+        proj,
+        x: a.x,
+        y: a.y,
+        facingX: a.facingX,
+        facingY: 0,
+        animPhase: sim.playerAnimPhase,
+        squash: 1.0,
+        flash: 0.1,
+        aura: sim.economy.equippedAura,
+        weaponRarity: rarity,
+        hunterClass: sim.hunterClass,
+        time: sim.worldTime,
+        alpha: (a.ttl / a.maxTtl) * 0.42,
+      );
+    }
+  }
+
+  void _drawSlashArcs(Canvas canvas, IsoProjection proj) {
+    for (final s in sim.slashArcs) {
+      final center = proj.project(s.x, s.y, 0.8);
+      final r = s.range * proj.scale;
+      final alpha = (1.0 - s.progress).clamp(0.0, 1.0);
+      final rect = Rect.fromCenter(
+        center: center,
+        width: r * 1.9,
+        height: r * 1.9 * IsoProjection.ySquash,
+      );
+      canvas.drawArc(
+        rect,
+        s.angle - 1.05,
+        2.1,
+        false,
+        Paint()
+          ..color = Color(s.colorHex).withValues(alpha: alpha * 0.88)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 14 * (1 - s.progress * 0.5)
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawArc(
+        rect,
+        s.angle - 0.9,
+        1.8,
+        false,
+        Paint()
+          ..color = const Color(0xFFFFFFFF).withValues(alpha: alpha * 0.75)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  void _drawProjectiles(Canvas canvas, IsoProjection proj) {
+    for (final p in sim.projectiles) {
+      final pos = proj.project(p.x, p.y, 0.7);
+      final color = Color(p.colorHex);
+      canvas.drawCircle(pos, 7, Paint()..color = color.withValues(alpha: 0.35));
+      canvas.drawCircle(pos, 4, Paint()..color = color);
+      canvas.drawCircle(pos, 2, Paint()..color = const Color(0xFFFFFFFF));
+    }
+  }
+
+  void _drawParticles(Canvas canvas, IsoProjection proj) {
+    for (final p in sim.particles) {
+      final pos = proj.project(p.x, p.y, p.z);
+      final a = (p.ttl / p.maxTtl).clamp(0.0, 1.0);
+      canvas.drawCircle(
+        pos,
+        p.size * a,
+        Paint()..color = Color(p.colorHex).withValues(alpha: a),
+      );
+    }
+  }
+
+  void _drawFloatingTexts(Canvas canvas, IsoProjection proj) {
+    for (final f in sim.floatingTexts) {
+      final pos = proj.project(f.x, f.y, f.z);
+      final a = (f.ttl / f.maxTtl).clamp(0.0, 1.0);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: f.text,
+          style: TextStyle(
+            color: Color(f.colorHex).withValues(alpha: a),
+            fontSize: f.isCrit ? 19 : 14,
+            fontWeight: f.isCrit ? FontWeight.w900 : FontWeight.w700,
+            shadows: const [
+              Shadow(color: Color(0xFF000000), blurRadius: 4, offset: Offset(0, 1)),
+            ],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  void _drawDebugHitboxes(Canvas canvas, IsoProjection proj) {
+    final pPaint = Paint()
+      ..color = const Color(0xFF22C55E)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final ePaint = Paint()
+      ..color = const Color(0xFFEF4444)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final oPaint = Paint()
+      ..color = const Color(0xFFFACC15)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    void ring(double x, double y, double r, Paint paint) {
+      final c = proj.project(x, y);
+      final w = r * proj.scale * 2.0;
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: w, height: w * IsoProjection.ySquash),
+        paint,
+      );
+    }
+
+    ring(sim.playerX, sim.playerY, 0.36, pPaint);
+    for (final e in sim.enemies) {
+      ring(e.x, e.y, e.radius, ePaint);
+    }
+    for (final p in sim.layout.pillars) {
+      ring(p.x, p.y, p.radius, oPaint);
+    }
+  }
+
+  void _drawMiniRadar(Canvas canvas, Size size) {
+    const rw = 88.0;
+    const rh = 64.0;
+    final left = 12.0;
+    final top = 66.0;
+    final rect = Rect.fromLTWH(left, top, rw, rh);
+    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
+
+    // Translucent dark radar background
+    canvas.drawRRect(rrect, Paint()..color = const Color(0x99050B18));
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = Color(sim.currentRank.colorHex).withValues(alpha: 0.72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    Offset mapPoint(double wx, double wy) {
+      final nx = (wx / sim.layout.halfWidth).clamp(-1.0, 1.0);
+      final ny = (wy / sim.layout.halfHeight).clamp(-1.0, 1.0);
+      return Offset(
+        left + rw * 0.5 + nx * (rw * 0.42),
+        top + rh * 0.5 + ny * (rh * 0.40),
+      );
+    }
+
+    // Resource nodes (cyan diamonds/dots)
+    final resPaint = Paint()..color = const Color(0xFF4ADE80);
+    for (final n in sim.resourceNodes) {
+      if (n.collected) continue;
+      canvas.drawCircle(mapPoint(n.x, n.y), 2.1, resPaint);
+    }
+
+    // Extractable ARISE corpses (pulsing violet)
+    final corpsePaint = Paint()..color = const Color(0xFFC084FC);
+    for (final c in sim.corpses) {
+      canvas.drawCircle(mapPoint(c.x, c.y), 2.8, corpsePaint);
+    }
+
+    // Enemies (red dots, larger pulse for boss)
+    final foePaint = Paint()..color = const Color(0xFFEF4444);
+    for (final e in sim.enemies) {
+      canvas.drawCircle(mapPoint(e.x, e.y), e.kind.isBoss ? 4.2 : 2.3, foePaint);
+    }
+
+    // Shadows (soft violet)
+    final shPaint = Paint()..color = const Color(0xFF8B5CF6);
+    for (final s in sim.shadows) {
+      canvas.drawCircle(mapPoint(s.x, s.y), 2.0, shPaint);
+    }
+
+    // Remote co-op peers (gold)
+    final peerPaint = Paint()..color = const Color(0xFFFACC15);
+    for (final p in sim.remoteHunters.values) {
+      canvas.drawCircle(mapPoint(p.x, p.y), 2.8, peerPaint);
+    }
+
+    // Player (bright cyan center dot)
+    final pp = mapPoint(sim.playerX, sim.playerY);
+    canvas.drawCircle(pp, 3.2, Paint()..color = const Color(0xFF38BDF8));
+    canvas.drawCircle(pp, 1.5, Paint()..color = const Color(0xFFFFFFFF));
+  }
+
+  void _drawVignette(Canvas canvas, Size size, GateRank rank) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          radius: 0.85,
+          colors: [
+            const Color(0x00000000),
+            const Color(0x99020617),
+          ],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant DungeonPainter oldDelegate) => true;
+}
+
+class _SortableDrawable {
+  const _SortableDrawable(this.sortY, this.draw);
+  final double sortY;
+  final VoidCallback draw;
+}

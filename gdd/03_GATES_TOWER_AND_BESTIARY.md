@@ -1,0 +1,78 @@
+# 03 — Gates, Tower & Bestiary
+
+> **Source files:** `lib/core/models/enums.dart`, `lib/core/models/entity.dart`, `lib/core/systems/dungeon_generator.dart`, `lib/core/systems/simulation.dart`, `lib/engine/dungeon_painter.dart`, `lib/engine/procedural_rig.dart`
+
+---
+
+## 1. All 7 Gate Ranks (`GateRank`)
+| Rank | Title (EN / AR) | Difficulty Mult | Rec. Lv | Key Cost | Waves | Arena Half-Size | Biome Hazard | Weather |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `e` | Goblin Gate / بوابة الغوبلن | `1.00×` | `1` | **Free (0)** | `3` | `10.0 × 8.5` | None | Rising slate motes |
+| `d` | Spider Cavern / كهف العناكب | `1.45×` | `4` | `1 Key` | `3` | `10.0 × 8.5` | **3× Web** (`0.58×` speed) | Rising green spores |
+| `c` | Lizardman Swamp / مستنقع الزواحف | `2.00×` | `8` | `1 Key` | `3` | `10.0 × 8.5` | None | Rising blue mist |
+| `b` | Ice Elf Tundra / تندرا الجان الجليدي | `2.80×` | `14` | `1 Key` | `3` | `10.0 × 8.5` | **3× Frost** (`8+3*rankIdx` dmg / `1.35s`) | **Falling snow** |
+| `a` | Demon Castle / قلعة الشياطين | `4.00×` | `22` | `1 Key` | `3` | `10.0 × 8.5` | **3× Abyss Fire** (`11+3.5*rankIdx` dmg / `0.95s`) | Rising orange embers |
+| `s` | Shadow Citadel / معقل الظل | `6.00×` | `32` | `1 Key` | `4` | `11.5 × 9.5` | **4× Abyss Fire** | Rising violet motes |
+| `red` | Red Gate: Abyss / البوابة الحمراء | `8.50×` | `40` | `1 Key` | `4` | `11.5 × 9.5` | **4× Abyss Fire** + **Weekly Affix** | Rising crimson storm |
+
+### Procedural Arena Layout (`DungeonGenerator`)
+- **Pillars:** 4 corner-quadrant pillars (`r = 0.72`, `height = 2.2..3.1`) with seeded slight offsets.
+- **Extra Pillars (Rank `B+`):** 2 additional mid-side pillars (`r = 0.62`, `height = 1.9`).
+- **Wave Clear Heal:** Advancing to the next wave restores `+14% Max HP`.
+- **Biome Floor Themes:** Distinct top/bottom gradient, slab color, background glow, and grid tint for all 7 ranks.
+
+---
+
+## 2. Weekly Rotating Red Gate Affixes (`WeeklyAffix`)
+Selected deterministically via `weekNumber % 3`. Only applies inside `GateRank.red`.
+
+| Enum | EN Label | AR Label | Exact Gameplay Effect |
+| :--- | :--- | :--- | :--- |
+| `bloodMoon` | Blood Moon | القمر الدموي | `+30%` enemy speed, `+12` bonus **Shadow Shards** on Gate clear |
+| `manaSurge` | Mana Surge | تدفّق المانا | `-40%` cooldowns (`0.60×`) on all active skills |
+| `ironHorde` | Iron Horde | الجحفل الحديدي | `+25%` enemy HP, `+50%` Silver & Gold drops |
+
+---
+
+## 3. Infinite Abyss Tower (`enterTowerFloor`)
+- **Entry Cost:** **Free (`0 Keys`)**, repeatable indefinitely.
+- **Floor Rank Theme:** `F>=15` → `RED`, `F>=10` → `S`, `F>=6` → `A`, `F>=3` → `C`, else `E`.
+- **Enemy Scaling:** `scale = 0.8 + currentTowerFloor * 0.28`
+- **Enemy Count:** `3 + min(6, currentTowerFloor ~/ 2)`
+- **Boss Floors:** Every `floor % 5 == 0` spawns a Boss at `1.15× scale` and guarantees **`+1 Abyss Heart`** on clear.
+- **Rewards per Floor Clear:**
+  - `silver += 45 + 18 * F`
+  - `gold += 30 + 12 * F`
+  - `manaCrystals += 10 + 3 * F`
+  - `shadowShards += 3 + F`
+  - `seasonXp += 25 + 4 * F`
+  - `+1` random gear piece rolled from the current floor's `GateRank` table.
+- **Best Record:** Persisted in `tower.bestFloor` (`currentFloor` advances automatically on win).
+
+---
+
+## 4. Enemy Bestiary (`EnemyKind`)
+| Enum | EN / AR Name | Base HP | Base DMG | Base Speed | Radius | Procedural Silhouette & AI |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `goblin` | Goblin Stalker / غوبلن متسلل | `58` | `11` | `2.45` | `0.36` | Crouched green silhouette with pointed ears; melee rush |
+| `archer` | Ash Archer / رامي الرماد | `48` | `14` | `2.10` | `0.36` | Hooded cloak + glowing bow; kites at `5.8m`, fires bolts (`speed 6.4`, `cd 2.0s`) |
+| `brute` | Iron Brute / الوحش الحديدي | `125` | `20` | `1.75` | `0.50` | Wide armored shoulders & heavy pauldrons; melee |
+| `frostElf` | Frost Lancer / رمّاح الجليد | `145` | `24` | `2.55` | `0.36` | Tall crystalline body + floating ice spear (`Rank B+` spawn pool) |
+| `boss` | Gate Sovereign / سيد البوابة | `480` | `34` | `2.05` | `0.72` | Horned mantled titan, `0.25×` knockback taken, multi-phase AI |
+
+### Enemy Scaling per Spawn
+- `maxHp = baseHp * diff * hpMult`
+- `damage = baseDamage * (0.75 + diff * 0.35)`
+- `speed = (baseSpeed + rank.index * 0.08) * spdMult`
+
+### Boss Multi-Phase AI State Machine
+- **Phase 1 (`HP >= 50%`):** Alternates (`_bossPatternIndex % 3`):
+  - **Pattern 1 (Ground Slam):** `0.78s` red expanding telegraph (`r = 3.0m`), deals `1.35× dmg` if player is inside.
+  - **Pattern 2 / 3 (Radial Volley):** Fires **`7` red orbs** (`360°`, speed `5.4`, `0.85× dmg`, TTL `2.2s`), cooldown `2.15s`.
+- **Phase 2 Enrage (`HP < 50%`):**
+  - Triggers pulsing crimson ground aura + `b_enraged` banner + shake `8.5`.
+  - Ground slam charges faster (**`0.58s`**) and widens (**`r = 3.4m`**).
+  - Radial volley fires **`10` violet orbs** at speed **`6.6`**, cooldown drops to **`1.55s`**.
+
+### Boss Guaranteed Material Drops
+Every Boss kill drops **`+2`** of the Gate's primary biome material (`e`→Scrap Iron, `d`→Venom Gland, `c`→Mana Herb, `b`→Frost Crystal, `a`→Demon Ember, `s/red`→Abyss Heart). `S` & `RED` Bosses also drop **`+1` bonus Abyss Heart** if not already primary.

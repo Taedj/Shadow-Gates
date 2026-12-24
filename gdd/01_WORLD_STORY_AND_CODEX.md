@@ -1,0 +1,61 @@
+# 01 — World, Story & Codex
+
+> **Source files:** `lib/core/models/codex.dart`, `lib/core/systems/simulation.dart`, `lib/core/i18n/app_locale.dart`
+
+---
+
+## 1. Story Progression Hints (Hub Banner)
+Displayed along the bottom of the Hub screen (`GameSimulation.currentStoryHint` / `app_locale.dart`):
+
+| Condition | English | Arabic |
+| :--- | :--- | :--- |
+| `totalGatesCleared == 0` | Prologue: Clear the E-Rank Goblin Gate to awaken your power. | المقدمة: امسح بوابة الغوبلن (رتبة E) لإيقاظ قوتك. |
+| `totalGatesCleared < 3` | Act I: Extract a Shadow (ARISE) and challenge D/C-Rank Gates. | الفصل الأول: استخرج ظلاً (انهض) وتحدّ بوابات D و C. |
+| `redGatesCleared == 0` | Act II–IV: Push toward S-Rank & survive a Red Gate: Abyss. | الفصول المتقدمة: اصعد نحو رتبة S واهرب من البوابة الحمراء. |
+| `redGatesCleared >= 1` | Season Ready: Master Red Gates & prepare your Shadow Army for Co-op. | الموسم جاهز: أتقن البوابات الحمراء وجهّز جيش الظلال للتعاون. |
+
+---
+
+## 2. One-Time Story Dialog Cards (`StoryDialogCard`)
+Tracked in `seenStoryIds` inside the save file so each card appears only once. Rendered as a slim, translucent top-edge bar so it never blocks combat.
+
+| Story ID | Trigger | Title (EN / AR) | Body (EN / AR) |
+| :--- | :--- | :--- | :--- |
+| `prologue_enter` | Entering `GateRank.e` | `PROLOGUE :: THE SILENT SYSTEM` / `المقدمة :: النظام الصامت` | Abandoned in the Double Dungeon; a glowing interface chose you as its Vessel. Clear Gate waves, dodge red telegraphs, survive. |
+| `first_boss` | First Boss wave spawns | `ACT I :: GATE SOVEREIGN` / `الفصل الأول :: سيد البوابة` | Dungeon ruler awakens! Watch for red slam rings, dash through with Shadow Step, then press `ARISE` on its shadow. |
+| `first_clear` | First Gate cleared (`totalGatesCleared == 1`) | `SYSTEM :: AWAKENING COMPLETE` / `النظام :: اكتمل الاستيقاظ` | First Gate cleared. Visit the `FORGE` to salvage extra loot into Shadow Shards and guarantee-craft Epic or Legendary gear. |
+| `red_gate_enter` | Entering `GateRank.red` | `WARNING :: RED GATE ANOMALY` / `تحذير :: خلل البوابة الحمراء` | The portal seals shut behind you. Only the strongest Hunters escape with Mythic relics intact. |
+
+---
+
+## 3. Codex Catalog (`CodexEntry.catalog`)
+Displayed in **Quest Book → Tab 3 (`الأرشيف` / `CODEX`)**.
+
+### World Lore (`codex_cat_world` / `أسرار العالم`)
+| ID | Accent | Title (EN / AR) | Lore Text (EN) |
+| :--- | :--- | :--- | :--- |
+| `lore_fracture` | `#38BDF8` | The First Fracture (2024) / الشق الأول (2024) | Twelve years ago, seven Gates tore open the skies. Raw Mana awakened 0.4% of humanity into Hunters. |
+| `lore_factions` | `#A855F7` | Dawn Guild & Obsidian Syndicate / نقابة الفجر واتحاد السبج | The Dawn Guild manages Gate permits and fair markets. The Syndicate monopolizes rare Gates and Silver mines. |
+| `lore_system` | `#FACC15` | The Silent System / النظام الصامت | An interface bound solely to you after the Double Dungeon. Its true Architect remains hidden beyond the Red Gate. |
+
+### Bestiary (`codex_cat_bestiary` / `موسوعة الوحوش`)
+| ID | Accent | Title (EN / AR) | Lore Text (EN) |
+| :--- | :--- | :--- | :--- |
+| `mob_goblin` | `#4ADE80` | Goblin Stalker / غوبلن متسلل | Nimble scavengers of E-Rank stone ruins. Weak alone, deadly in swarms. |
+| `mob_archer` | `#FB923C` | Ash Archer / رامي الرماد | Ash-cloaked sharpshooters who kite at range and fire glowing ember bolts. |
+| `mob_brute` | `#94A3B8` | Iron Brute / الوحش الحديدي | Heavy armored giants with massive knockback resistance and crushing blows. |
+| `mob_frostElf` | `#38BDF8` | Frost Lancer / رمّاح الجليد | Crystalline lancers of B-Rank Tundra who strike fast beside freezing rings. |
+| `mob_boss` | `#EF4444` | Gate Sovereign / سيد البوابة | Ruler of the Gate. Enrages below 50% HP, widening slams and unleashing 10 violet orbs. |
+
+---
+
+## 4. Distinct Boss Names by Gate Rank (`boss_<rank>`)
+| Gate Rank | English Boss Name | Arabic Boss Name |
+| :--- | :--- | :--- |
+| `E` | Goblin Warchief | زعيم الغوبلن |
+| `D` | Venomfang Alpha | ألفا ناب السم |
+| `C` | Swamp Tyrant | طاغية المستنقع |
+| `B` | Frost Sovereign | سيد الصقيع |
+| `A` | Baron Vulcan | البارون فولكان |
+| `S` | Gate Sovereign | سيد البوابة |
+| `RED` | Monarch of Ruin | ملك الخراب |
