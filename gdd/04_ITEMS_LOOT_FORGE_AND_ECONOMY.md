@@ -57,7 +57,14 @@
 | `s` | `5.0%` | `15.0%` | `30.0%` | `30.0%` | `15.0%` | `5.00%` | `3` |
 | `red` | `0.0%` | `10.0%` | `25.0%` | `35.0%` | `21.0%` | `9.00%` | `3` |
 
-`PER` drop modifier: `roll = clamp(rng() - dropBonus * 0.18, 0.0, 0.999)`.
+`PER` / `Fortune Eye` drop modifier (**updated in Milestone 1 — `R-03` fix; boundary-hardened in Milestone 1.2**):
+`computeAdjustedDropOdds(rank, dropBonus)` in `lib/core/systems/simulation.dart` applies a **multiplicative luck weight** to each non-zero base rarity probability and re-normalizes so probabilities always sum to `1.0`:
+- `bonus`: finite values clamp to `0.0..0.90`; `NaN` and `-Infinity` map to `0.0`; `+Infinity` maps to `0.90`.
+- `rarityLuckScale`: `common: 0.0`, `uncommon: 0.25`, `rare: 0.60`, `epic: 1.10`, `legendary: 1.60`, `mythic: 2.10`.
+- `weight[r] = base[r] * (1.0 + bonus * rarityLuckScale[r])` (zero base odds remain `0.0`, including `common` in `RED`).
+- `adjusted[r] = weight[r] / sum(weight)`; published base tables and scaling constants are unchanged.
+- `rollRarityFromOdds(odds, roll)` maps a uniform sample in `[0, 1]` to rarities from rarest to common, **skipping zero-probability rarities**. If rounding/`roll == 1.0` leaves the cumulative sum short, it falls back to the lowest-probability rarity with **positive** weight (e.g., `uncommon` in `RED`, never zero-probability `common`). Non-finite rolls are treated as `0.0`.
+- `_rollRarity()` uses an unbiased `_rng.nextDouble()` against the normalized distribution (`debugRollRarity`/seeded tests verify deterministic rolls). High `PER` improves drop quality smoothly without ever clamping rolls to `0.0` or guaranteeing Mythic drops.
 
 ---
 

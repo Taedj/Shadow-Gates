@@ -1,7 +1,7 @@
-String? _memoryBackup;
+const String legacyDesktopSavePath = 'shadow_gates_save.json';
 
-String? loadSave() => _memoryBackup;
+/// Web stub — no legacy relative filesystem save exists on browsers.
+String? loadLegacySave({String path = legacyDesktopSavePath}) => null;
 
-void writeSave(String json) {
-  _memoryBackup = json;
-}
+/// Web stub — nothing to mark.
+bool markLegacySaveMigrated({String path = legacyDesktopSavePath}) => true;

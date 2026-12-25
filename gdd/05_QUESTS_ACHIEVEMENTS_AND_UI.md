@@ -20,6 +20,7 @@
 - **Requirements (resets daily via local `YYYY-M-D`):** `10 Kills` • `3 Resource Gathers` • `1 Gate Cleared`
 - **Reward:** `+2 Keys, +80 Crystals, +15 Shards, +200 Silver, +40 Season XP`, `dailyStreak += 1`.
 - **Day-7 Streak Bonus (`dailyStreak % 7 == 0`):** Drops a free **Legendary** gear item!
+- **Calendar Reset (`ensureDailyReset`):** Compares calendar dates normalized as UTC date-only values (`DateTime.utc(y, m, d)`), so 23h/25h DST transition days cannot change streak behavior. Same date is a no-op; a consecutive calendar day (`diff == 1`) resets daily counters/claim flags while preserving `dailyStreak`; skipping one or more days (`diff > 1`) also resets `dailyStreak` to `0`; a backward clock preserves the streak and resets daily counters for the new date; malformed date keys safely reset the streak. Month, year, and leap-year boundaries follow actual calendar days (`2024-02-28 → 2024-03-01` is a 2-day skip; `2023-02-28 → 2023-03-01` is consecutive).
 
 ## 3. Achievements (`AchievementDef.catalog`)
 | ID | Metric | Target | Crystals | Shards |

@@ -4,12 +4,13 @@ import 'package:flutter/scheduler.dart';
 import '../core/models/commands.dart';
 import '../core/systems/simulation.dart';
 import 'save_store.dart';
+import 'sfx_service.dart';
 import 'ws_transport.dart';
 
 /// Bridges Flutter's Ticker & input to the pure-Dart GameSimulation via GameTransport.
 class GameController extends ChangeNotifier {
   GameController({GameSimulation? simulation})
-      : sim = simulation ?? GameSimulation() {
+    : sim = simulation ?? GameSimulation() {
     final local = LocalLoopbackTransport(sim);
     coop = CoopTransport(
       local: local,
@@ -17,7 +18,9 @@ class GameController extends ChangeNotifier {
         final ev = msg['event'] as String?;
         if (ev == 'boss_state' || ev == 'room_joined') {
           if (msg['room'] is String) coopRoom = msg['room'] as String;
-          if (msg['bossHp'] is num) sharedBossHp = (msg['bossHp'] as num).toDouble();
+          if (msg['bossHp'] is num) {
+            sharedBossHp = (msg['bossHp'] as num).toDouble();
+          }
           notifyListeners();
           return;
         }
@@ -38,9 +41,18 @@ class GameController extends ChangeNotifier {
     transport = coop;
     final saved = SaveStore.load();
     if (saved != null) {
-      sim.importSaveJson(saved);
+      if (!sim.importSaveJson(saved)) {
+        _saveBlocked = true;
+        saveLoadError =
+            sim.lastImportError ?? 'Saved game data could not be imported.';
+        debugPrint(
+          '[GameController] $saveLoadError Original save preserved; auto-save blocked.',
+        );
+      }
     }
+    SfxService.enabled = sim.sfxEnabled;
     _lastSavedVersion = sim.saveVersion;
+    _lastRequestedSaveVersion = _lastSavedVersion;
   }
 
   final GameSimulation sim;
@@ -51,6 +63,19 @@ class GameController extends ChangeNotifier {
   String coopRoom = 'global_gate';
   double? sharedBossHp;
   int _lastSavedVersion = 0;
+  int _lastRequestedSaveVersion = 0;
+  bool _saveBlocked = false;
+
+  /// Non-null when the persisted save existed but failed validation/import.
+  String? saveLoadError;
+
+  /// True when import failed; auto-save is suppressed so the original corrupt
+  /// save is never silently overwritten by a fresh simulation.
+  bool get isSaveBlocked => _saveBlocked;
+
+  /// Simulation version most recently confirmed persisted by SaveStore.
+  @visibleForTesting
+  int get lastSavedSimVersion => _lastSavedVersion;
 
   void joinCoopRoom(String room) {
     coopRoom = room;
@@ -67,6 +92,7 @@ class GameController extends ChangeNotifier {
     }
     return coop.connect('ws://127.0.0.1:8080/ws');
   }
+
   Ticker? _ticker;
   Duration _lastElapsed = Duration.zero;
   int _uiThrottleCounter = 0;
@@ -106,10 +132,38 @@ class GameController extends ChangeNotifier {
   }
 
   void _autoSaveIfNeeded() {
-    if (sim.saveVersion != _lastSavedVersion) {
-      _lastSavedVersion = sim.saveVersion;
-      SaveStore.save(sim.exportSaveJson());
+    if (_saveBlocked) return;
+    if (sim.saveVersion == _lastSavedVersion ||
+        sim.saveVersion == _lastRequestedSaveVersion) {
+      return;
     }
+    final version = sim.saveVersion;
+    _lastRequestedSaveVersion = version;
+    final json = sim.exportSaveJson();
+    final future = SaveStore.save(json);
+    future.then(
+      (ok) {
+        if (ok && version > _lastSavedVersion) {
+          _lastSavedVersion = version;
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        debugPrint('[GameController] Save future error: $error\n$stack');
+      },
+    );
+  }
+
+  /// Explicit recovery hook for a pending/failed save without waiting for a
+  /// newer simulation state change. Updates the saved version only on success.
+  Future<bool> retryPendingSave() async {
+    if (_saveBlocked) return false;
+    final ok = await SaveStore.retryPending();
+    if (ok) {
+      if (_lastRequestedSaveVersion > _lastSavedVersion) {
+        _lastSavedVersion = _lastRequestedSaveVersion;
+      }
+    }
+    return ok;
   }
 
   @override

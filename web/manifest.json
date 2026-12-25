@@ -1,12 +1,12 @@
 {
-    "name": "shadow_gates",
-    "short_name": "shadow_gates",
+    "name": "Shadow Gates",
+    "short_name": "ShadowGates",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#030712",
+    "theme_color": "#030712",
+    "description": "2.5D Action RPG dungeon crawler in Arabic & English.",
+    "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [
         {

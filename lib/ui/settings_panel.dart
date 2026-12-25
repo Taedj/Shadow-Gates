@@ -109,10 +109,12 @@ class SettingsPanel extends StatelessWidget {
                       AppLocale.t('setting_sfx'),
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
                     ),
-                    value: SfxService.enabled,
+                    value: sim.sfxEnabled,
                     activeThumbColor: SystemTheme.success,
                     onChanged: (v) {
+                      sim.sfxEnabled = v;
                       SfxService.enabled = v;
+                      sim.saveVersion++;
                       if (v) SfxService.tap();
                       controller.frameTick.value++;
                     },

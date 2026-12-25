@@ -69,9 +69,11 @@ class GameSimulation {
 
   /// Rotating Weekly Red Gate Affix (deterministic by week number).
   WeeklyAffix get currentWeeklyAffix {
-    final week = DateTime.now().millisecondsSinceEpoch ~/ (1000 * 60 * 60 * 24 * 7);
+    final week =
+        DateTime.now().millisecondsSinceEpoch ~/ (1000 * 60 * 60 * 24 * 7);
     return WeeklyAffix.values[week % WeeklyAffix.values.length];
   }
+
   final Map<EquipmentSlot, GearItem> equipped = {};
   final List<GearItem> inventory = [];
   late DerivedStats derived;
@@ -115,17 +117,17 @@ class GameSimulation {
   final Set<String> claimedQuestIds = {};
 
   int questProgress(QuestDef q) => switch (q.metric) {
-        QuestMetric.gatherNodes => nodesGathered,
-        QuestMetric.slayEnemies => enemiesSlain,
-        QuestMetric.clearGates => economy.totalGatesCleared,
-        QuestMetric.spendStats => statPointsSpent,
-        QuestMetric.extractShadows => shadowsExtracted,
-        QuestMetric.craftGear => itemsCrafted,
-        QuestMetric.clearDCGate => dcGatesCleared,
-        QuestMetric.clearRedGate => economy.redGatesCleared,
-      };
+    QuestMetric.gatherNodes => nodesGathered,
+    QuestMetric.slayEnemies => enemiesSlain,
+    QuestMetric.clearGates => economy.totalGatesCleared,
+    QuestMetric.spendStats => statPointsSpent,
+    QuestMetric.extractShadows => shadowsExtracted,
+    QuestMetric.craftGear => itemsCrafted,
+    QuestMetric.clearDCGate => dcGatesCleared,
+    QuestMetric.clearRedGate => economy.redGatesCleared,
+  };
 
-  // Daily System Trials & Streak (GDD §10.2)
+  // Daily System Trials & Streak (GDD Â§10.2)
   String dailyDateKey = '';
   int dailyKills = 0;
   int dailyGathers = 0;
@@ -133,17 +135,61 @@ class GameSimulation {
   bool dailyTrialClaimed = false;
   int dailyStreak = 0;
 
-  void _ensureDailyReset() {
-    final now = DateTime.now();
-    final key = '${now.year}-${now.month}-${now.day}';
-    if (dailyDateKey != key) {
-      dailyDateKey = key;
-      dailyKills = 0;
-      dailyGathers = 0;
-      dailyGates = 0;
-      dailyTrialClaimed = false;
-      economy.dailyClaimed = false;
+  void _ensureDailyReset({DateTime? now}) {
+    ensureDailyReset(now: now);
+  }
+
+  /// Resets daily counters when the local calendar date changes.
+  /// Resets [dailyStreak] to 0 if more than 1 calendar day was skipped.
+  ///
+  /// Day differences are computed from UTC-normalized calendar dates so DST
+  /// transitions (23h/25h local days) cannot affect streak resets.
+  void ensureDailyReset({DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final today = DateTime(current.year, current.month, current.day);
+    final key = '${today.year}-${today.month}-${today.day}';
+    if (dailyDateKey == key) return;
+
+    if (dailyDateKey.isNotEmpty) {
+      final parts = dailyDateKey.split('-');
+      var validDate = parts.length == 3;
+      DateTime? lastDate;
+      if (validDate) {
+        final y = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        final d = int.tryParse(parts[2]);
+        if (y == null || m == null || d == null || y < 1 || y > 9999) {
+          validDate = false;
+        } else {
+          final candidate = DateTime.utc(y, m, d);
+          if (candidate.year != y ||
+              candidate.month != m ||
+              candidate.day != d) {
+            validDate = false;
+          } else {
+            lastDate = candidate;
+          }
+        }
+      }
+      if (!validDate || lastDate == null) {
+        dailyStreak = 0;
+      } else {
+        final todayUtc = DateTime.utc(today.year, today.month, today.day);
+        final dayDiff = todayUtc.difference(lastDate).inDays;
+        if (dayDiff > 1) {
+          dailyStreak = 0;
+        }
+        // dayDiff == 1 preserves streak; negative (clock moved backwards)
+        // also preserves the streak while counters reset for the new date.
+      }
     }
+
+    dailyDateKey = key;
+    dailyKills = 0;
+    dailyGathers = 0;
+    dailyGates = 0;
+    dailyTrialClaimed = false;
+    economy.dailyClaimed = false;
   }
 
   bool get dailyTrialReady =>
@@ -156,20 +202,20 @@ class GameSimulation {
   final Set<String> claimedAchievementIds = {};
 
   int achievementProgress(AchievementDef a) => switch (a.metric) {
-        AchievementMetric.level => level,
-        AchievementMetric.totalGates => economy.totalGatesCleared,
-        AchievementMetric.enemiesSlain => enemiesSlain,
-        AchievementMetric.shadowsExtracted => shadowsExtracted,
-        AchievementMetric.bestTowerFloor => bestTowerFloor,
-        AchievementMetric.dailyStreak => dailyStreak,
-        AchievementMetric.itemsCrafted => itemsCrafted,
-      };
+    AchievementMetric.level => level,
+    AchievementMetric.totalGates => economy.totalGatesCleared,
+    AchievementMetric.enemiesSlain => enemiesSlain,
+    AchievementMetric.shadowsExtracted => shadowsExtracted,
+    AchievementMetric.bestTowerFloor => bestTowerFloor,
+    AchievementMetric.dailyStreak => dailyStreak,
+    AchievementMetric.itemsCrafted => itemsCrafted,
+  };
 
   bool get hasClaimableAchievement => AchievementDef.catalog.any(
-        (a) =>
-            !claimedAchievementIds.contains(a.id) &&
-            achievementProgress(a) >= a.target,
-      );
+    (a) =>
+        !claimedAchievementIds.contains(a.id) &&
+        achievementProgress(a) >= a.target,
+  );
 
   bool get hasClaimableQuest =>
       dailyTrialReady ||
@@ -183,7 +229,11 @@ class GameSimulation {
   bool showDebugHitboxes = false;
   bool autoAimEnabled = true;
   bool hapticsEnabled = true;
+  bool sfxEnabled = true;
   bool autoBattleEnabled = false;
+
+  /// Exposed for deterministic tests verifying sequence persistence.
+  int get nextSerial => _serial;
 
   // Infinite Abyss Tower (Step 4)
   bool inTowerMode = false;
@@ -195,6 +245,20 @@ class GameSimulation {
   String? activeStoryTitle;
   String? activeStoryBody;
   int saveVersion = 0; // incremented on meaningful state change for auto-save
+
+  /// Last import validation/application error; null after a successful import.
+  String? lastImportError;
+
+  /// Validates a raw version-1 save JSON string without mutating any state.
+  /// Returns null when valid, or a human-readable error message.
+  static String? validateSaveJson(String raw) {
+    try {
+      _ParsedSave.parse(raw);
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
 
   EnemyEntity? get activeBoss {
     for (final e in enemies) {
@@ -211,17 +275,17 @@ class GameSimulation {
       return 'Act I: Extract a Shadow (ARISE) and challenge D/C-Rank Gates.';
     }
     if (economy.redGatesCleared == 0) {
-      return 'Act II–IV: Push toward S-Rank & survive a Red Gate: Abyss.';
+      return 'Act IIâ€“IV: Push toward S-Rank & survive a Red Gate: Abyss.';
     }
     return 'Season Ready: Master Red Gates & prepare your Shadow Army for Co-op Raids.';
   }
 
-  int get xpToNextLevel => level == 0
-      ? 60
-      : (80 + (45 * level) + (12 * pow(level, 1.65))).round();
+  int get xpToNextLevel =>
+      level == 0 ? 60 : (80 + (45 * level) + (12 * pow(level, 1.65))).round();
   double get xpRatio => (xp / xpToNextLevel).clamp(0.0, 1.0);
   int get powerScore {
-    var score = (level * 40) +
+    var score =
+        (level * 40) +
         ((baseStats.str +
                 baseStats.agi +
                 baseStats.vit +
@@ -268,8 +332,12 @@ class GameSimulation {
 
   List<String> get activeSetBonusKeys {
     final keys = <String>[];
-    final rarePlus = equipped.values.where((i) => i.rarity.index >= ItemRarity.rare.index).length;
-    final epicPlus = equipped.values.where((i) => i.rarity.index >= ItemRarity.epic.index).length;
+    final rarePlus = equipped.values
+        .where((i) => i.rarity.index >= ItemRarity.rare.index)
+        .length;
+    final epicPlus = equipped.values
+        .where((i) => i.rarity.index >= ItemRarity.epic.index)
+        .length;
     if (rarePlus >= 2) keys.add('set_bonus_2');
     if (epicPlus >= 4) keys.add('set_bonus_4');
     if (equipped.length >= 6) keys.add('set_bonus_6');
@@ -285,8 +353,12 @@ class GameSimulation {
       weaponDmg += item.effectiveDamage;
       armorDef += item.effectiveDefense;
     }
-    final rarePlus = equipped.values.where((i) => i.rarity.index >= ItemRarity.rare.index).length;
-    final epicPlus = equipped.values.where((i) => i.rarity.index >= ItemRarity.epic.index).length;
+    final rarePlus = equipped.values
+        .where((i) => i.rarity.index >= ItemRarity.rare.index)
+        .length;
+    final epicPlus = equipped.values
+        .where((i) => i.rarity.index >= ItemRarity.epic.index)
+        .length;
     final baseDerived = DerivedStats.compute(
       base: baseStats,
       gear: gearStats,
@@ -303,18 +375,35 @@ class GameSimulation {
     final fortRank = skillRank(SkillNode.fortuneEye);
 
     derived = DerivedStats(
-      maxHp: baseDerived.maxHp * (epicPlus >= 4 ? 1.2 : 1.0) * (1 + vitRank * 0.10),
+      maxHp:
+          baseDerived.maxHp *
+          (epicPlus >= 4 ? 1.2 : 1.0) *
+          (1 + vitRank * 0.10),
       maxMp: baseDerived.maxMp,
-      attack: baseDerived.attack * (rarePlus >= 2 ? 1.12 : 1.0) * (1 + bladeRank * 0.08),
-      skillPower: baseDerived.skillPower *
+      attack:
+          baseDerived.attack *
+          (rarePlus >= 2 ? 1.12 : 1.0) *
+          (1 + bladeRank * 0.08),
+      skillPower:
+          baseDerived.skillPower *
           (subEvolution == SubEvolution.frostWeaver ? 1.2 : 1.0) *
           (1 + arcRank * 0.10),
       defense: baseDerived.defense,
-      moveSpeed: (baseDerived.moveSpeed * (1 + swiftRank * 0.05)).clamp(4.4, 9.2),
-      critChance: (baseDerived.critChance + (epicPlus >= 4 ? 0.15 : 0.0)).clamp(0.05, 0.85),
-      critMultiplier: baseDerived.critMultiplier + (subEvolution == SubEvolution.nightblade ? 0.35 : 0.0),
+      moveSpeed: (baseDerived.moveSpeed * (1 + swiftRank * 0.05)).clamp(
+        4.4,
+        9.2,
+      ),
+      critChance: (baseDerived.critChance + (epicPlus >= 4 ? 0.15 : 0.0)).clamp(
+        0.05,
+        0.85,
+      ),
+      critMultiplier:
+          baseDerived.critMultiplier +
+          (subEvolution == SubEvolution.nightblade ? 0.35 : 0.0),
       dropBonus: (baseDerived.dropBonus + fortRank * 0.10).clamp(0.0, 0.90),
-      maxShadows: (baseDerived.maxShadows + (equipped.length >= 6 ? 2 : 0) + willRank).clamp(2, 12),
+      maxShadows:
+          (baseDerived.maxShadows + (equipped.length >= 6 ? 2 : 0) + willRank)
+              .clamp(2, 12),
     );
     playerHp = min(playerHp, derived.maxHp);
     playerMp = min(playerMp, derived.maxMp);
@@ -350,13 +439,21 @@ class GameSimulation {
         if (cmd.hunterClass != null) {
           hunterClass = cmd.hunterClass!;
           _recomputeDerived();
-          _banner(AppLocale.t('b_class_evolved', {'c': AppLocale.t('class_${hunterClass.name}')}));
+          _banner(
+            AppLocale.t('b_class_evolved', {
+              'c': AppLocale.t('class_${hunterClass.name}'),
+            }),
+          );
         }
       case CommandType.changeSubEvolution:
         if (cmd.subEvolution != null) {
           subEvolution = cmd.subEvolution!;
           _recomputeDerived();
-          _banner(AppLocale.t('b_sub_evolved', {'s': AppLocale.t('sub_${subEvolution.name}')}));
+          _banner(
+            AppLocale.t('b_sub_evolved', {
+              's': AppLocale.t('sub_${subEvolution.name}'),
+            }),
+          );
         }
       case CommandType.equipItem:
         if (cmd.itemId != null) _equipItem(cmd.itemId!);
@@ -372,7 +469,11 @@ class GameSimulation {
         if (cmd.auraSkin != null &&
             economy.unlockedAuras.contains(cmd.auraSkin)) {
           economy.equippedAura = cmd.auraSkin!;
-          _banner(AppLocale.t('b_aura_equipped', {'a': AppLocale.t('aura_${cmd.auraSkin!.name}')}));
+          _banner(
+            AppLocale.t('b_aura_equipped', {
+              'a': AppLocale.t('aura_${cmd.auraSkin!.name}'),
+            }),
+          );
         }
       case CommandType.summonRelic:
         _summonRelic();
@@ -418,10 +519,10 @@ class GameSimulation {
     currentRank = currentTowerFloor >= 15
         ? GateRank.red
         : (currentTowerFloor >= 10
-            ? GateRank.s
-            : (currentTowerFloor >= 6
-                ? GateRank.a
-                : (currentTowerFloor >= 3 ? GateRank.c : GateRank.e)));
+              ? GateRank.s
+              : (currentTowerFloor >= 6
+                    ? GateRank.a
+                    : (currentTowerFloor >= 3 ? GateRank.c : GateRank.e)));
     layout = DungeonGenerator.generate(currentRank);
     phase = GamePhase.inDungeon;
     currentWave = 1;
@@ -461,8 +562,14 @@ class GameSimulation {
     final count = 3 + min(6, currentTowerFloor ~/ 2);
     for (var i = 0; i < count; i++) {
       final a = (i / count) * pi * 2;
-      final x = (cos(a) * 5.6).clamp(-layout.halfWidth + 1.4, layout.halfWidth - 1.4);
-      final y = (sin(a) * 4.8).clamp(-layout.halfHeight + 1.4, layout.halfHeight - 1.4);
+      final x = (cos(a) * 5.6).clamp(
+        -layout.halfWidth + 1.4,
+        layout.halfWidth - 1.4,
+      );
+      final y = (sin(a) * 4.8).clamp(
+        -layout.halfHeight + 1.4,
+        layout.halfHeight - 1.4,
+      );
       _spawnEnemy(_pickEnemyKind(1), x, y, scale);
     }
     if (currentTowerFloor % 5 == 0) {
@@ -516,7 +623,12 @@ class GameSimulation {
       s.y = playerY + (_rng.nextDouble() - 0.5) * 2.0;
     }
     _spawnWave(currentWave);
-    _banner(AppLocale.t('b_gate_entered', {'r': rank.label, 't': '${layout.totalWaves}'}));
+    _banner(
+      AppLocale.t('b_gate_entered', {
+        'r': rank.label,
+        't': '${layout.totalWaves}',
+      }),
+    );
     if (rank == GateRank.e) {
       _triggerStoryOnce(
         'prologue_enter',
@@ -554,8 +666,14 @@ class GameSimulation {
     for (var i = 0; i < count; i++) {
       final angle = (i / count) * pi * 2 + _rng.nextDouble() * 0.4;
       final dist = 5.2 + _rng.nextDouble() * 2.8;
-      final x = (cos(angle) * dist).clamp(-layout.halfWidth + 1.4, layout.halfWidth - 1.4);
-      final y = (sin(angle) * dist).clamp(-layout.halfHeight + 1.4, layout.halfHeight - 1.4);
+      final x = (cos(angle) * dist).clamp(
+        -layout.halfWidth + 1.4,
+        layout.halfWidth - 1.4,
+      );
+      final y = (sin(angle) * dist).clamp(
+        -layout.halfHeight + 1.4,
+        layout.halfHeight - 1.4,
+      );
 
       final kind = _pickEnemyKind(wave);
       _spawnEnemy(kind, x, y, diff);
@@ -584,8 +702,12 @@ class GameSimulation {
 
   void _spawnEnemy(EnemyKind kind, double x, double y, double diff) {
     final isRedAffix = layout.rank == GateRank.red;
-    final hpMult = (isRedAffix && currentWeeklyAffix == WeeklyAffix.ironHorde) ? 1.25 : 1.0;
-    final spdMult = (isRedAffix && currentWeeklyAffix == WeeklyAffix.bloodMoon) ? 1.30 : 1.0;
+    final hpMult = (isRedAffix && currentWeeklyAffix == WeeklyAffix.ironHorde)
+        ? 1.25
+        : 1.0;
+    final spdMult = (isRedAffix && currentWeeklyAffix == WeeklyAffix.bloodMoon)
+        ? 1.30
+        : 1.0;
     enemies.add(
       EnemyEntity(
         id: 'en_${_serial++}',
@@ -611,7 +733,10 @@ class GameSimulation {
     if (paused) return;
 
     // Passive MP regen
-    playerMp = min(derived.maxMp, playerMp + dt * (5.5 + baseStats.intl * 0.22));
+    playerMp = min(
+      derived.maxMp,
+      playerMp + dt * (5.5 + baseStats.intl * 0.22),
+    );
     if (phase == GamePhase.hub) {
       playerAnimPhase += dt * 3.0;
       return;
@@ -655,7 +780,12 @@ class GameSimulation {
       } else if (currentWave < layout.totalWaves) {
         currentWave++;
         _spawnWave(currentWave);
-        _banner(AppLocale.t('b_wave_incoming', {'w': '$currentWave', 't': '${layout.totalWaves}'}));
+        _banner(
+          AppLocale.t('b_wave_incoming', {
+            'w': '$currentWave',
+            't': '${layout.totalWaves}',
+          }),
+        );
         playerHp = min(derived.maxHp, playerHp + derived.maxHp * 0.14);
       } else {
         _handleVictory();
@@ -675,8 +805,14 @@ class GameSimulation {
     if (msg['type'] == CommandType.move.name) {
       final dx = (msg['dx'] as num?)?.toDouble() ?? 0;
       final dy = (msg['dy'] as num?)?.toDouble() ?? 0;
-      peer.x = (peer.x + dx * 0.25).clamp(-layout.halfWidth + 0.5, layout.halfWidth - 0.5);
-      peer.y = (peer.y + dy * 0.25).clamp(-layout.halfHeight + 0.5, layout.halfHeight - 0.5);
+      peer.x = (peer.x + dx * 0.25).clamp(
+        -layout.halfWidth + 0.5,
+        layout.halfWidth - 0.5,
+      );
+      peer.y = (peer.y + dy * 0.25).clamp(
+        -layout.halfHeight + 0.5,
+        layout.halfHeight - 0.5,
+      );
       if (dx.abs() > 0.05) peer.facingX = dx;
       peer.animPhase += 0.4;
     } else if (msg['type'] == CommandType.skill.name) {
@@ -782,7 +918,9 @@ class GameSimulation {
       }
     } else {
       final inWeb = hazards.any(
-        (h) => h.kind == HazardKind.web && _dist(playerX, playerY, h.x, h.y) <= h.radius,
+        (h) =>
+            h.kind == HazardKind.web &&
+            _dist(playerX, playerY, h.x, h.y) <= h.radius,
       );
       final speedMult = inWeb ? 0.58 : 1.0;
       playerVx = moveInputX * derived.moveSpeed * speedMult;
@@ -808,11 +946,15 @@ class GameSimulation {
       return;
     }
 
-    final cdMult = (layout.rank == GateRank.red && currentWeeklyAffix == WeeklyAffix.manaSurge)
+    final cdMult =
+        (layout.rank == GateRank.red &&
+            currentWeeklyAffix == WeeklyAffix.manaSurge)
         ? 0.60
         : (skill == SkillId.slash && subEvolution == SubEvolution.venomDancer
-            ? 0.80
-            : (skill == SkillId.dash ? (1 - skillRank(SkillNode.shadowSwiftness) * 0.05) : 1.0));
+              ? 0.80
+              : (skill == SkillId.dash
+                    ? (1 - skillRank(SkillNode.shadowSwiftness) * 0.05)
+                    : 1.0));
     skillCooldowns[skill] = skill.cooldown * cdMult;
     playerMp -= skill.manaCost;
 
@@ -917,7 +1059,10 @@ class GameSimulation {
           x: playerX,
           y: playerY,
           radius: 4.1,
-          baseDmg: derived.skillPower * 2.1 * (subEvolution == SubEvolution.abyssPyro ? 1.25 : 1.0),
+          baseDmg:
+              derived.skillPower *
+              2.1 *
+              (subEvolution == SubEvolution.abyssPyro ? 1.25 : 1.0),
           knockback: 7.5,
         );
         _burstParticles(playerX, playerY, economy.equippedAura.colorHex, 26);
@@ -979,7 +1124,9 @@ class GameSimulation {
     double knockback,
   ) {
     final comboCritBonus = ((comboCount ~/ 10) * 0.05).clamp(0.0, 0.20);
-    final isCrit = _rng.nextDouble() < (derived.critChance + comboCritBonus).clamp(0.05, 0.95);
+    final isCrit =
+        _rng.nextDouble() <
+        (derived.critChance + comboCritBonus).clamp(0.05, 0.95);
     final dmg = rawDamage * (isCrit ? derived.critMultiplier : 1.0);
     e.hp -= dmg;
     if (e.kind.isBoss) {
@@ -1005,7 +1152,12 @@ class GameSimulation {
         isCrit: isCrit,
       ),
     );
-    _burstParticles(e.x, e.y, isCrit ? 0xFFFACC15 : e.kind.colorHex, isCrit ? 9 : 5);
+    _burstParticles(
+      e.x,
+      e.y,
+      isCrit ? 0xFFFACC15 : e.kind.colorHex,
+      isCrit ? 9 : 5,
+    );
 
     if (e.hp <= 0) {
       _killEnemy(e);
@@ -1018,10 +1170,16 @@ class GameSimulation {
     enemiesSlain++;
     dailyKills++;
     final gainXp = (e.kind.isBoss ? 95 : 18) * layout.rank.difficulty;
-    final ecoMult = ((layout.rank == GateRank.red && currentWeeklyAffix == WeeklyAffix.ironHorde) ? 1.5 : 1.0) *
+    final ecoMult =
+        ((layout.rank == GateRank.red &&
+                currentWeeklyAffix == WeeklyAffix.ironHorde)
+            ? 1.5
+            : 1.0) *
         (1 + skillRank(SkillNode.fortuneEye) * 0.15);
-    final gainGold = (e.kind.isBoss ? 70 : 12) * layout.rank.difficulty * ecoMult;
-    final gainSilver = (e.kind.isBoss ? 95 : 22) * layout.rank.difficulty * ecoMult;
+    final gainGold =
+        (e.kind.isBoss ? 70 : 12) * layout.rank.difficulty * ecoMult;
+    final gainSilver =
+        (e.kind.isBoss ? 95 : 22) * layout.rank.difficulty * ecoMult;
     _grantXp(gainXp.round());
     economy.gold += gainGold.round();
     economy.silver += gainSilver.round();
@@ -1056,8 +1214,11 @@ class GameSimulation {
     }
 
     // Shadow extraction chance ("ARISE!")
-    final extractChance = e.kind.isBoss ? 0.92 : (e.kind == EnemyKind.brute ? 0.48 : 0.28);
-    if (shadows.length < derived.maxShadows && _rng.nextDouble() < extractChance) {
+    final extractChance = e.kind.isBoss
+        ? 0.92
+        : (e.kind == EnemyKind.brute ? 0.48 : 0.28);
+    if (shadows.length < derived.maxShadows &&
+        _rng.nextDouble() < extractChance) {
       corpses.add(
         ExtractableCorpse(
           id: 'corpse_${_serial++}',
@@ -1096,8 +1257,10 @@ class GameSimulation {
             : AppLocale.t('shadow_soldier'),
         sourceKind: closest.kind,
         rank: closest.rank,
-        damage: (closest.kind.isBoss ? 26 : 11) * (1 + closest.rank.index * 0.22),
-        maxHp: (closest.kind.isBoss ? 240 : 95) * (1 + closest.rank.index * 0.18),
+        damage:
+            (closest.kind.isBoss ? 26 : 11) * (1 + closest.rank.index * 0.22),
+        maxHp:
+            (closest.kind.isBoss ? 240 : 95) * (1 + closest.rank.index * 0.18),
         x: closest.x,
         y: closest.y,
       );
@@ -1118,11 +1281,13 @@ class GameSimulation {
         ),
       );
       shakeIntensity = max(shakeIntensity, 6.5);
-      _banner(AppLocale.t('b_extracted', {
-        'n': shadow.name,
-        'c': '${shadows.length}',
-        'm': '${derived.maxShadows}',
-      }));
+      _banner(
+        AppLocale.t('b_extracted', {
+          'n': shadow.name,
+          'c': '${shadows.length}',
+          'm': '${derived.maxShadows}',
+        }),
+      );
     } else {
       floatingTexts.add(
         FloatingText(
@@ -1164,7 +1329,9 @@ class GameSimulation {
           s.y += (dy / d) * 4.5 * dt;
         } else if (s.attackCooldown <= 0) {
           s.attackCooldown = 0.85;
-          final sDmg = s.damage * (subEvolution == SubEvolution.legionCommander ? 1.30 : 1.0);
+          final sDmg =
+              s.damage *
+              (subEvolution == SubEvolution.legionCommander ? 1.30 : 1.0);
           _applyDamageToEnemy(target, sDmg, dx, dy, d, 2.2);
           slashArcs.add(
             SlashArc(
@@ -1179,7 +1346,8 @@ class GameSimulation {
         }
       } else {
         // Orbit around hunter
-        final orbitAngle = worldTime * 1.1 + i * (pi * 2 / max(1, shadows.length));
+        final orbitAngle =
+            worldTime * 1.1 + i * (pi * 2 / max(1, shadows.length));
         final ox = playerX + cos(orbitAngle) * 1.8;
         final oy = playerY + sin(orbitAngle) * 1.4;
         s.x += (ox - s.x) * min(1.0, dt * 4.5);
@@ -1419,11 +1587,13 @@ class GameSimulation {
     lastRunLoot.add(item);
     inventory.add(item);
     saveVersion++;
-    _banner(AppLocale.t('b_tower_cleared', {
-      'f': '$clearedFloor',
-      'c': '$rewardCrystals',
-      'sh': '$rewardShards',
-    }));
+    _banner(
+      AppLocale.t('b_tower_cleared', {
+        'f': '$clearedFloor',
+        'c': '$rewardCrystals',
+        'sh': '$rewardShards',
+      }),
+    );
   }
 
   void _handleVictory() {
@@ -1436,12 +1606,13 @@ class GameSimulation {
     }
     if (currentRank == GateRank.red) economy.redGatesCleared++;
 
-    // Earnable crystals, keys & gold — fair F2P progression!
+    // Earnable crystals, keys & gold â€” fair F2P progression!
     final rewardGold = (75 * currentRank.difficulty).round();
     final rewardCrystals = 14 + currentRank.index * 8;
     economy.gold += rewardGold;
     economy.manaCrystals += rewardCrystals;
-    if (currentRank == GateRank.red && currentWeeklyAffix == WeeklyAffix.bloodMoon) {
+    if (currentRank == GateRank.red &&
+        currentWeeklyAffix == WeeklyAffix.bloodMoon) {
       economy.shadowShards += 12;
     }
     economy.seasonXp += 45 + currentRank.index * 15;
@@ -1462,7 +1633,12 @@ class GameSimulation {
       lastRunLoot.add(item);
       inventory.add(item);
     }
-    _banner(AppLocale.t('b_victory', {'r': currentRank.label, 'c': '$rewardCrystals'}));
+    _banner(
+      AppLocale.t('b_victory', {
+        'r': currentRank.label,
+        'c': '$rewardCrystals',
+      }),
+    );
     saveVersion++;
     if (economy.totalGatesCleared == 1) {
       _triggerStoryOnce(
@@ -1473,16 +1649,86 @@ class GameSimulation {
     }
   }
 
-  ItemRarity _rollRarity(GateRank rank) {
-    final odds = EconomyState.dungeonDropOdds(rank);
-    final roll = (_rng.nextDouble() - derived.dropBonus * 0.18).clamp(0.0, 0.999);
-    var acc = 0.0;
-    for (final rarity in ItemRarity.values.reversed) {
-      acc += odds[rarity] ?? 0;
-      if (roll <= acc) return rarity;
+  /// Computes normalized drop probabilities for [rank] and [dropBonus].
+  /// At `dropBonus <= 0` (or NaN), returns the exact published base odds.
+  /// Higher `dropBonus` multiplicatively boosts rarer weights without ever
+  /// clamping rolls to 0.0 or guaranteeing Mythic drops. Total is always 1.0.
+  /// Non-finite bonus values are handled explicitly: NaN -> 0.0,
+  /// +Infinity -> 0.90, -Infinity -> 0.0.
+  static Map<ItemRarity, double> computeAdjustedDropOdds(
+    GateRank rank,
+    double dropBonus,
+  ) {
+    final baseOdds = EconomyState.dungeonDropOdds(rank);
+    final double bonus;
+    if (dropBonus.isNaN) {
+      bonus = 0.0;
+    } else if (dropBonus == double.infinity) {
+      bonus = 0.90;
+    } else if (dropBonus == double.negativeInfinity) {
+      bonus = 0.0;
+    } else {
+      bonus = dropBonus.clamp(0.0, 0.90).toDouble();
     }
-    return ItemRarity.common;
+    const rarityLuckScale = <ItemRarity, double>{
+      ItemRarity.common: 0.0,
+      ItemRarity.uncommon: 0.25,
+      ItemRarity.rare: 0.60,
+      ItemRarity.epic: 1.10,
+      ItemRarity.legendary: 1.60,
+      ItemRarity.mythic: 2.10,
+    };
+
+    final weighted = <ItemRarity, double>{};
+    var total = 0.0;
+    for (final rarity in ItemRarity.values) {
+      final base = baseOdds[rarity] ?? 0.0;
+      final w = base <= 0.0
+          ? 0.0
+          : base * (1.0 + bonus * (rarityLuckScale[rarity] ?? 0.0));
+      weighted[rarity] = w;
+      total += w;
+    }
+
+    if (!total.isFinite || total <= 0.0) {
+      return Map<ItemRarity, double>.from(baseOdds);
+    }
+    return {
+      for (final rarity in ItemRarity.values)
+        rarity: (weighted[rarity] ?? 0.0) / total,
+    };
   }
+
+  /// Maps a uniform sample in `[0, 1]` to a rarity using [odds].
+  ///
+  /// Zero-probability rarities are never returned. If the cumulative sum is
+  /// short of 1.0 due to floating-point rounding (or for roll == 1.0), the
+  /// fallback is the lowest-probability rarity with a positive weight rather
+  /// than a zero-probability rarity.
+  static ItemRarity rollRarityFromOdds(
+    Map<ItemRarity, double> odds,
+    double roll,
+  ) {
+    final sample = roll.isFinite ? roll.clamp(0.0, 1.0).toDouble() : 0.0;
+    var acc = 0.0;
+    ItemRarity? fallback;
+    for (final rarity in ItemRarity.values.reversed) {
+      final p = odds[rarity] ?? 0.0;
+      if (!(p > 0.0) || !p.isFinite) continue;
+      fallback = rarity;
+      acc += p;
+      if (sample < acc) return rarity;
+    }
+    return fallback ?? ItemRarity.common;
+  }
+
+  ItemRarity _rollRarity(GateRank rank) {
+    final odds = computeAdjustedDropOdds(rank, derived.dropBonus);
+    return rollRarityFromOdds(odds, _rng.nextDouble());
+  }
+
+  /// Deterministic RNG-backed rarity roll exposed for regression tests.
+  ItemRarity debugRollRarity(GateRank rank) => _rollRarity(rank);
 
   void _grantXp(int amount) {
     xp += amount;
@@ -1532,13 +1778,15 @@ class GameSimulation {
     equipped[item.slot] = item;
     if (prev != null) inventory.add(prev);
     _recomputeDerived();
-    _banner(AppLocale.t('b_equipped', {
-      'n': AppLocale.itemDisplayName(
-        slotName: item.slot.name,
-        rarityName: item.rarity.name,
-        fallback: item.name,
-      ),
-    }));
+    _banner(
+      AppLocale.t('b_equipped', {
+        'n': AppLocale.itemDisplayName(
+          slotName: item.slot.name,
+          rarityName: item.rarity.name,
+          fallback: item.name,
+        ),
+      }),
+    );
   }
 
   void _salvageItem(String itemId) {
@@ -1547,7 +1795,12 @@ class GameSimulation {
     final item = inventory.removeAt(idx);
     economy.gold += item.salvageGold;
     economy.shadowShards += item.salvageShards;
-    _banner(AppLocale.t('b_salvaged', {'g': '${item.salvageGold}', 's': '${item.salvageShards}'}));
+    _banner(
+      AppLocale.t('b_salvaged', {
+        'g': '${item.salvageGold}',
+        's': '${item.salvageShards}',
+      }),
+    );
   }
 
   void _enhanceSlot(EquipmentSlot slot) {
@@ -1556,17 +1809,21 @@ class GameSimulation {
     final costGold = 45 + item.enhanceLevel * 35;
     final costShards = 2 + item.enhanceLevel * 2;
     if (economy.gold < costGold || economy.shadowShards < costShards) {
-      _banner(AppLocale.t('b_need_enhance', {'g': '$costGold', 's': '$costShards'}));
+      _banner(
+        AppLocale.t('b_need_enhance', {'g': '$costGold', 's': '$costShards'}),
+      );
       return;
     }
     economy.gold -= costGold;
     economy.shadowShards -= costShards;
     equipped[slot] = item.enhanced();
     _recomputeDerived();
-    _banner(AppLocale.t('b_enhanced', {
-      'slot': AppLocale.t('slot_${slot.name}'),
-      'lv': '${equipped[slot]!.enhanceLevel}',
-    }));
+    _banner(
+      AppLocale.t('b_enhanced', {
+        'slot': AppLocale.t('slot_${slot.name}'),
+        'lv': '${equipped[slot]!.enhanceLevel}',
+      }),
+    );
   }
 
   void _buyKeyPack() {
@@ -1591,7 +1848,9 @@ class GameSimulation {
     economy.manaCrystals -= aura.crystalCost;
     economy.unlockedAuras.add(aura);
     economy.equippedAura = aura;
-    _banner(AppLocale.t('b_aura_equipped', {'a': AppLocale.t('aura_${aura.name}')}));
+    _banner(
+      AppLocale.t('b_aura_equipped', {'a': AppLocale.t('aura_${aura.name}')}),
+    );
   }
 
   void _summonRelic() {
@@ -1604,7 +1863,9 @@ class GameSimulation {
     ItemRarity rarity;
     if (economy.pityCounter >= EconomyState.epicPityThreshold) {
       economy.pityCounter = 0;
-      rarity = _rng.nextDouble() < 0.25 ? ItemRarity.legendary : ItemRarity.epic;
+      rarity = _rng.nextDouble() < 0.25
+          ? ItemRarity.legendary
+          : ItemRarity.epic;
     } else {
       final r = _rng.nextDouble();
       if (r < 0.025) {
@@ -1627,13 +1888,15 @@ class GameSimulation {
     );
     inventory.insert(0, item);
     itemsCrafted++;
-    _banner(AppLocale.t('b_summoned', {
-      'n': AppLocale.itemDisplayName(
-        slotName: item.slot.name,
-        rarityName: item.rarity.name,
-        fallback: item.name,
-      ),
-    }));
+    _banner(
+      AppLocale.t('b_summoned', {
+        'n': AppLocale.itemDisplayName(
+          slotName: item.slot.name,
+          rarityName: item.rarity.name,
+          fallback: item.name,
+        ),
+      }),
+    );
   }
 
   void _claimDailyBonus() {
@@ -1661,28 +1924,30 @@ class GameSimulation {
   }
 
   static int craftShardCost(ItemRarity rarity) => switch (rarity) {
-        ItemRarity.epic => 15,
-        ItemRarity.legendary => 40,
-        ItemRarity.mythic => 90,
-        _ => 10,
-      };
+    ItemRarity.epic => 15,
+    ItemRarity.legendary => 40,
+    ItemRarity.mythic => 90,
+    _ => 10,
+  };
 
   static int craftGoldCost(ItemRarity rarity) => switch (rarity) {
-        ItemRarity.epic => 200,
-        ItemRarity.legendary => 500,
-        ItemRarity.mythic => 1200,
-        _ => 80,
-      };
+    ItemRarity.epic => 200,
+    ItemRarity.legendary => 500,
+    ItemRarity.mythic => 1200,
+    _ => 80,
+  };
 
   void _craftGuaranteedGear(ItemRarity rarity) {
     final shards = craftShardCost(rarity);
     final gold = craftGoldCost(rarity);
     if (economy.shadowShards < shards || economy.gold < gold) {
-      _banner(AppLocale.t('b_need_craft', {
-        's': '$shards',
-        'g': '$gold',
-        'r': AppLocale.t('rarity_${rarity.name}'),
-      }));
+      _banner(
+        AppLocale.t('b_need_craft', {
+          's': '$shards',
+          'g': '$gold',
+          'r': AppLocale.t('rarity_${rarity.name}'),
+        }),
+      );
       return;
     }
     economy.shadowShards -= shards;
@@ -1695,13 +1960,15 @@ class GameSimulation {
     );
     inventory.insert(0, item);
     itemsCrafted++;
-    _banner(AppLocale.t('b_crafted', {
-      'n': AppLocale.itemDisplayName(
-        slotName: item.slot.name,
-        rarityName: item.rarity.name,
-        fallback: item.name,
-      ),
-    }));
+    _banner(
+      AppLocale.t('b_crafted', {
+        'n': AppLocale.itemDisplayName(
+          slotName: item.slot.name,
+          rarityName: item.rarity.name,
+          fallback: item.name,
+        ),
+      }),
+    );
   }
 
   void _salvageByRarity(ItemRarity maxRarity) {
@@ -1718,17 +1985,28 @@ class GameSimulation {
       return false;
     });
     if (count == 0) {
-      _banner(AppLocale.t('b_salvage_none', {'r': AppLocale.t('rarity_${maxRarity.name}')}));
+      _banner(
+        AppLocale.t('b_salvage_none', {
+          'r': AppLocale.t('rarity_${maxRarity.name}'),
+        }),
+      );
       return;
     }
     economy.gold += goldSum;
     economy.shadowShards += shardSum;
-    _banner(AppLocale.t('b_salvage_bulk', {'n': '$count', 'g': '$goldSum', 's': '$shardSum'}));
+    _banner(
+      AppLocale.t('b_salvage_bulk', {
+        'n': '$count',
+        'g': '$goldSum',
+        's': '$shardSum',
+      }),
+    );
   }
 
   String exportSaveJson() {
     return jsonEncode({
       'version': 1,
+      'serial': _serial,
       'level': level,
       'xp': xp,
       'statPoints': statPoints,
@@ -1773,180 +2051,143 @@ class GameSimulation {
       'equipped': equipped.map((k, v) => MapEntry(k.name, v.toJson())),
       'inventory': inventory.map((e) => e.toJson()).toList(),
       'shadows': shadows
-          .map((s) => {
-                'id': s.id,
-                'name': s.name,
-                'sourceKind': s.sourceKind.name,
-                'rank': s.rank.name,
-                'damage': s.baseDamage,
-                'maxHp': s.baseMaxHp,
-                'tier': s.tier.name,
-              })
+          .map(
+            (s) => {
+              'id': s.id,
+              'name': s.name,
+              'sourceKind': s.sourceKind.name,
+              'rank': s.rank.name,
+              'damage': s.baseDamage,
+              'maxHp': s.baseMaxHp,
+              'tier': s.tier.name,
+            },
+          )
           .toList(),
       'seenStoryIds': seenStoryIds.toList(),
       'claimedAchievementIds': claimedAchievementIds.toList(),
       'settings': {
         'autoAimEnabled': autoAimEnabled,
         'hapticsEnabled': hapticsEnabled,
+        'sfxEnabled': sfxEnabled,
+        'autoBattleEnabled': autoBattleEnabled,
       },
-      'tower': {
-        'currentFloor': currentTowerFloor,
-        'bestFloor': bestTowerFloor,
-      },
+      'tower': {'currentFloor': currentTowerFloor, 'bestFloor': bestTowerFloor},
     });
   }
 
+  /// Atomically validates and imports a version-1 save.
+  ///
+  /// Parsing/validation completes before any simulation field is mutated; on
+  /// failure the simulation is unchanged and [lastImportError] is populated.
   bool importSaveJson(String raw) {
+    _ParsedSave parsed;
     try {
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      level = data['level'] as int? ?? 1;
-      xp = data['xp'] as int? ?? 0;
-      statPoints = data['statPoints'] as int? ?? 5;
-      skillPoints = data['skillPoints'] as int? ?? 1;
-      final sr = data['skillRanks'] as Map<String, dynamic>?;
-      if (sr != null) {
-        for (final entry in sr.entries) {
-          final node = SkillNode.values.byName(entry.key);
-          skillRanks[node] = (entry.value as int? ?? 0).clamp(0, 3);
-        }
-      }
-      if (data['hunterClass'] is String) {
-        hunterClass = HunterClass.values.byName(data['hunterClass'] as String);
-      }
-      if (data['subEvolution'] is String) {
-        subEvolution = SubEvolution.values.byName(data['subEvolution'] as String);
-      }
-      final bs = data['baseStats'] as Map<String, dynamic>?;
-      if (bs != null) {
-        baseStats = HunterStats(
-          str: bs['str'] as int? ?? 10,
-          agi: bs['agi'] as int? ?? 10,
-          vit: bs['vit'] as int? ?? 10,
-          intl: bs['intl'] as int? ?? 10,
-          per: bs['per'] as int? ?? 10,
-        );
-      }
-      final eco = data['economy'] as Map<String, dynamic>?;
-      if (eco != null) {
-        economy.silver = eco['silver'] as int? ?? 0;
-        economy.gold = eco['gold'] as int? ?? 180;
-        economy.manaCrystals = eco['manaCrystals'] as int? ?? 140;
-        economy.gateKeys = eco['gateKeys'] as int? ?? 5;
-        economy.shadowShards = eco['shadowShards'] as int? ?? 12;
-        economy.hpPotions = eco['hpPotions'] as int? ?? 2;
-        economy.mpPotions = eco['mpPotions'] as int? ?? 2;
-        final mats = eco['materials'] as Map<String, dynamic>?;
-        if (mats != null) {
-          for (final entry in mats.entries) {
-            final rk = ResourceKind.values.byName(entry.key);
-            economy.materials[rk] = entry.value as int? ?? 0;
-          }
-        }
-        economy.pityCounter = eco['pityCounter'] as int? ?? 0;
-        economy.dailyClaimed = eco['dailyClaimed'] as bool? ?? false;
-        economy.seasonXp = eco['seasonXp'] as int? ?? 0;
-        economy.totalGatesCleared = eco['totalGatesCleared'] as int? ?? 0;
-        economy.redGatesCleared = eco['redGatesCleared'] as int? ?? 0;
-        final auras = (eco['unlockedAuras'] as List<dynamic>?) ?? [];
-        economy.unlockedAuras
-          ..clear()
-          ..add(AuraSkin.none);
-        for (final a in auras) {
-          if (a is String) {
-            economy.unlockedAuras.add(AuraSkin.values.byName(a));
-          }
-        }
-        if (eco['equippedAura'] is String) {
-          economy.equippedAura = AuraSkin.values.byName(eco['equippedAura'] as String);
-        }
-        final cp = (eco['claimedPassLevels'] as List<dynamic>?) ?? [];
-        economy.claimedPassLevels
-          ..clear()
-          ..addAll(cp.whereType<int>());
-      }
-      final eq = data['equipped'] as Map<String, dynamic>?;
-      if (eq != null) {
-        equipped.clear();
-        for (final entry in eq.entries) {
-          final slot = EquipmentSlot.values.byName(entry.key);
-          equipped[slot] = GearItem.fromJson(entry.value as Map<String, dynamic>);
-        }
-      }
-      final inv = data['inventory'] as List<dynamic>?;
-      if (inv != null) {
-        inventory
-          ..clear()
-          ..addAll(inv.map((e) => GearItem.fromJson(e as Map<String, dynamic>)));
-      }
-      final sh = data['shadows'] as List<dynamic>?;
-      if (sh != null) {
-        shadows.clear();
-        for (final s in sh) {
-          final m = s as Map<String, dynamic>;
-          shadows.add(ShadowUnit(
-            id: m['id'] as String,
-            name: m['name'] as String,
-            sourceKind: EnemyKind.values.byName(m['sourceKind'] as String),
-            rank: GateRank.values.byName(m['rank'] as String),
-            damage: (m['damage'] as num).toDouble(),
-            maxHp: (m['maxHp'] as num).toDouble(),
-            x: 0,
-            y: 0,
-            tier: m['tier'] is String
-                ? ShadowTier.values.byName(m['tier'] as String)
-                : ShadowTier.soldier,
-          ));
-        }
-      }
-      final qData = data['quests'] as Map<String, dynamic>?;
-      if (qData != null) {
-        nodesGathered = qData['nodesGathered'] as int? ?? 0;
-        enemiesSlain = qData['enemiesSlain'] as int? ?? 0;
-        statPointsSpent = qData['statPointsSpent'] as int? ?? 0;
-        shadowsExtracted = qData['shadowsExtracted'] as int? ?? 0;
-        itemsCrafted = qData['itemsCrafted'] as int? ?? 0;
-        dcGatesCleared = qData['dcGatesCleared'] as int? ?? 0;
-        final cq = (qData['claimedQuestIds'] as List<dynamic>?) ?? [];
-        claimedQuestIds
-          ..clear()
-          ..addAll(cq.whereType<String>());
-        dailyDateKey = qData['dailyDateKey'] as String? ?? '';
-        dailyKills = qData['dailyKills'] as int? ?? 0;
-        dailyGathers = qData['dailyGathers'] as int? ?? 0;
-        dailyGates = qData['dailyGates'] as int? ?? 0;
-        dailyTrialClaimed = qData['dailyTrialClaimed'] as bool? ?? false;
-        dailyStreak = qData['dailyStreak'] as int? ?? 0;
-        _ensureDailyReset();
-      }
-      final tData = data['tower'] as Map<String, dynamic>?;
-      if (tData != null) {
-        currentTowerFloor = tData['currentFloor'] as int? ?? 1;
-        bestTowerFloor = tData['bestFloor'] as int? ?? 0;
-      }
-      final seen = data['seenStoryIds'] as List<dynamic>?;
-      if (seen != null) {
-        seenStoryIds
-          ..clear()
-          ..addAll(seen.whereType<String>());
-      }
-      final ach = data['claimedAchievementIds'] as List<dynamic>?;
-      if (ach != null) {
-        claimedAchievementIds
-          ..clear()
-          ..addAll(ach.whereType<String>());
-      }
-      final st = data['settings'] as Map<String, dynamic>?;
-      if (st != null) {
-        autoAimEnabled = st['autoAimEnabled'] as bool? ?? true;
-        hapticsEnabled = st['hapticsEnabled'] as bool? ?? true;
-      }
-      _recomputeDerived();
-      playerHp = derived.maxHp;
-      playerMp = derived.maxMp;
-      return true;
-    } catch (_) {
+      parsed = _ParsedSave.parse(raw);
+    } catch (e) {
+      lastImportError = 'Save import failed: $e';
       return false;
     }
+    final backup = exportSaveJson();
+    try {
+      _applyParsedSave(parsed);
+      lastImportError = null;
+      return true;
+    } catch (e) {
+      // Defensive rollback: validation should make apply non-throwing, but a
+      // failed import must never leave a partially mutated simulation.
+      try {
+        _applyParsedSave(_ParsedSave.parse(backup));
+      } catch (_) {}
+      lastImportError = 'Save import failed: $e';
+      return false;
+    }
+  }
+
+  void _applyParsedSave(_ParsedSave p) {
+    level = p.level;
+    xp = p.xp;
+    statPoints = p.statPoints;
+    skillPoints = p.skillPoints;
+    skillRanks
+      ..clear()
+      ..addAll(p.skillRanks ?? {for (final node in SkillNode.values) node: 0});
+    hunterClass = p.hunterClass ?? HunterClass.novice;
+    subEvolution = p.subEvolution ?? SubEvolution.none;
+    baseStats = p.baseStats ?? const HunterStats();
+
+    final eco = p.economy ?? _ParsedEconomy();
+    economy.silver = eco.silver;
+    economy.gold = eco.gold;
+    economy.manaCrystals = eco.manaCrystals;
+    economy.gateKeys = eco.gateKeys;
+    economy.shadowShards = eco.shadowShards;
+    economy.hpPotions = eco.hpPotions;
+    economy.mpPotions = eco.mpPotions;
+    economy.materials
+      ..clear()
+      ..addAll(eco.materials);
+    economy.pityCounter = eco.pityCounter;
+    economy.dailyClaimed = eco.dailyClaimed;
+    economy.seasonXp = eco.seasonXp;
+    economy.totalGatesCleared = eco.totalGatesCleared;
+    economy.redGatesCleared = eco.redGatesCleared;
+    economy.unlockedAuras
+      ..clear()
+      ..addAll(eco.unlockedAuras);
+    economy.equippedAura = eco.equippedAura;
+    economy.claimedPassLevels
+      ..clear()
+      ..addAll(eco.claimedPassLevels);
+
+    final quests = p.quests ?? _ParsedQuests();
+    nodesGathered = quests.nodesGathered;
+    enemiesSlain = quests.enemiesSlain;
+    statPointsSpent = quests.statPointsSpent;
+    shadowsExtracted = quests.shadowsExtracted;
+    itemsCrafted = quests.itemsCrafted;
+    dcGatesCleared = quests.dcGatesCleared;
+    claimedQuestIds
+      ..clear()
+      ..addAll(quests.claimedQuestIds);
+    dailyDateKey = quests.dailyDateKey;
+    dailyKills = quests.dailyKills;
+    dailyGathers = quests.dailyGathers;
+    dailyGates = quests.dailyGates;
+    dailyTrialClaimed = quests.dailyTrialClaimed;
+    dailyStreak = quests.dailyStreak;
+
+    equipped
+      ..clear()
+      ..addAll(p.equipped ?? const <EquipmentSlot, GearItem>{});
+    inventory
+      ..clear()
+      ..addAll(p.inventory ?? const <GearItem>[]);
+    shadows
+      ..clear()
+      ..addAll(p.shadows ?? const <ShadowUnit>[]);
+    seenStoryIds
+      ..clear()
+      ..addAll(p.seenStoryIds ?? const <String>{});
+    claimedAchievementIds
+      ..clear()
+      ..addAll(p.claimedAchievementIds ?? const <String>{});
+
+    final settings = p.settings ?? _ParsedSettings();
+    autoAimEnabled = settings.autoAimEnabled;
+    hapticsEnabled = settings.hapticsEnabled;
+    sfxEnabled = settings.sfxEnabled;
+    autoBattleEnabled = settings.autoBattleEnabled;
+
+    final tower = p.tower ?? _ParsedTower();
+    currentTowerFloor = tower.currentFloor;
+    bestTowerFloor = tower.bestFloor;
+
+    // Restore or safely derive _serial so reloaded saves never collide on IDs.
+    _serial = max(_serial, p.serialFloor);
+    _recomputeDerived();
+    playerHp = derived.maxHp;
+    playerMp = derived.maxMp;
+    _ensureDailyReset();
   }
 
   void debugGrantResources() {
@@ -1965,7 +2206,12 @@ class GameSimulation {
     if (phase != GamePhase.inDungeon) {
       enterGate(currentRank);
     }
-    _spawnEnemy(EnemyKind.boss, 0, -layout.halfHeight + 2.5, layout.rank.difficulty);
+    _spawnEnemy(
+      EnemyKind.boss,
+      0,
+      -layout.halfHeight + 2.5,
+      layout.rank.difficulty,
+    );
     _banner(AppLocale.t('b_dbg_boss'));
   }
 
@@ -2001,14 +2247,15 @@ class GameSimulation {
       serial: _serial++,
     );
     inventory.insert(0, item);
-    itemsCrafted++;
-    _banner(AppLocale.t('b_dbg_epic', {
-      'n': AppLocale.itemDisplayName(
-        slotName: item.slot.name,
-        rarityName: item.rarity.name,
-        fallback: item.name,
-      ),
-    }));
+    _banner(
+      AppLocale.t('b_dbg_epic', {
+        'n': AppLocale.itemDisplayName(
+          slotName: item.slot.name,
+          rarityName: item.rarity.name,
+          fallback: item.name,
+        ),
+      }),
+    );
   }
 
   void _upgradeSkillNode(SkillNode node) {
@@ -2021,10 +2268,12 @@ class GameSimulation {
     skillPoints--;
     skillRanks[node] = current + 1;
     _recomputeDerived();
-    _banner(AppLocale.t('b_node_upgraded', {
-      'n': AppLocale.t('node_${node.name}'),
-      'r': '${current + 1}',
-    }));
+    _banner(
+      AppLocale.t('b_node_upgraded', {
+        'n': AppLocale.t('node_${node.name}'),
+        'r': '${current + 1}',
+      }),
+    );
   }
 
   bool refineScrapToSilver() {
@@ -2052,7 +2301,9 @@ class GameSimulation {
         economy.materials[k] = count - 2;
         economy.shadowShards += 4;
         saveVersion++;
-        _banner(AppLocale.t('b_refined_essence', {'m': AppLocale.t('res_${k.name}')}));
+        _banner(
+          AppLocale.t('b_refined_essence', {'m': AppLocale.t('res_${k.name}')}),
+        );
         return true;
       }
     }
@@ -2061,7 +2312,8 @@ class GameSimulation {
   }
 
   bool respecStats() {
-    final refund = (baseStats.str - 10) +
+    final refund =
+        (baseStats.str - 10) +
         (baseStats.agi - 10) +
         (baseStats.vit - 10) +
         (baseStats.intl - 10) +
@@ -2092,12 +2344,14 @@ class GameSimulation {
     economy.shadowShards += reward.shards;
     economy.gateKeys += reward.keys;
     saveVersion++;
-    _banner(AppLocale.t('b_pass_claimed', {
-      'lv': '$passLevel',
-      'c': '${reward.crystals}',
-      's': '${reward.shards}',
-      'k': '${reward.keys}',
-    }));
+    _banner(
+      AppLocale.t('b_pass_claimed', {
+        'lv': '$passLevel',
+        'c': '${reward.crystals}',
+        's': '${reward.shards}',
+        'k': '${reward.keys}',
+      }),
+    );
     return true;
   }
 
@@ -2141,10 +2395,12 @@ class GameSimulation {
     claimedAchievementIds.add(a.id);
     economy.manaCrystals += a.rewardCrystals;
     economy.shadowShards += a.rewardShards;
-    _banner(AppLocale.t('b_ach_claimed', {
-      'c': '${a.rewardCrystals}',
-      's': '${a.rewardShards}',
-    }));
+    _banner(
+      AppLocale.t('b_ach_claimed', {
+        'c': '${a.rewardCrystals}',
+        's': '${a.rewardShards}',
+      }),
+    );
   }
 
   void resetProgress() {
@@ -2218,10 +2474,12 @@ class GameSimulation {
     economy.manaCrystals += q.rewardCrystals;
     economy.gateKeys += q.rewardKeys;
     _grantXp(q.rewardXp);
-    _banner(AppLocale.t('b_quest_claimed', {
-      's': '${q.rewardSilver}',
-      'c': '${q.rewardCrystals}',
-    }));
+    _banner(
+      AppLocale.t('b_quest_claimed', {
+        's': '${q.rewardSilver}',
+        'c': '${q.rewardCrystals}',
+      }),
+    );
   }
 
   void _claimDailyTrial() {
@@ -2264,10 +2522,12 @@ class GameSimulation {
     if (next == null) return;
     final hearts = economy.materials[ResourceKind.abyssHeart] ?? 0;
     if (economy.shadowShards < next.shardCost || hearts < next.abyssHeartCost) {
-      _banner(AppLocale.t('b_need_evolve', {
-        's': '${next.shardCost}',
-        'h': '${next.abyssHeartCost}',
-      }));
+      _banner(
+        AppLocale.t('b_need_evolve', {
+          's': '${next.shardCost}',
+          'h': '${next.abyssHeartCost}',
+        }),
+      );
       return;
     }
     economy.shadowShards -= next.shardCost;
@@ -2277,10 +2537,12 @@ class GameSimulation {
     s.tier = next;
     s.hp = s.maxHp;
     _burstParticles(s.x, s.y, next.auraColorHex, 18);
-    _banner(AppLocale.t('b_evolved', {
-      'n': s.name,
-      't': AppLocale.t('tier_${next.name}'),
-    }));
+    _banner(
+      AppLocale.t('b_evolved', {
+        'n': s.name,
+        't': AppLocale.t('tier_${next.name}'),
+      }),
+    );
   }
 
   void _craftPotion(bool isHp) {
@@ -2296,9 +2558,11 @@ class GameSimulation {
     } else {
       economy.mpPotions++;
     }
-    _banner(AppLocale.t('b_brewed', {
-      'p': AppLocale.t(isHp ? 'hp_potion' : 'mp_potion'),
-    }));
+    _banner(
+      AppLocale.t('b_brewed', {
+        'p': AppLocale.t(isHp ? 'hp_potion' : 'mp_potion'),
+      }),
+    );
   }
 
   void _usePotion(bool isHp) {
@@ -2341,8 +2605,14 @@ class GameSimulation {
         ResourceNode(
           id: 'res_${_serial++}',
           kind: i == 0 && rank != GateRank.e ? ResourceKind.manaHerb : kind,
-          x: (cos(a) * dist).clamp(-layout.halfWidth + 1.5, layout.halfWidth - 1.5),
-          y: (sin(a) * dist).clamp(-layout.halfHeight + 1.5, layout.halfHeight - 1.5),
+          x: (cos(a) * dist).clamp(
+            -layout.halfWidth + 1.5,
+            layout.halfWidth - 1.5,
+          ),
+          y: (sin(a) * dist).clamp(
+            -layout.halfHeight + 1.5,
+            layout.halfHeight - 1.5,
+          ),
           amount: 1 + (rank.index ~/ 2),
           silverBonus: 20 + rank.index * 15,
         ),
@@ -2370,11 +2640,13 @@ class GameSimulation {
             colorHex: 0xFF7DD3FC,
           ),
         );
-        _banner(AppLocale.t('b_gathered', {
-          'a': '${n.amount}',
-          'r': AppLocale.t('res_${n.kind.name}'),
-          's': '${n.silverBonus}',
-        }));
+        _banner(
+          AppLocale.t('b_gathered', {
+            'a': '${n.amount}',
+            'r': AppLocale.t('res_${n.kind.name}'),
+            's': '${n.silverBonus}',
+          }),
+        );
         saveVersion++;
       }
     }
@@ -2395,8 +2667,14 @@ class GameSimulation {
       hazards.add(
         HazardZone(
           kind: kind,
-          x: (cos(a) * dist).clamp(-layout.halfWidth + 2.0, layout.halfWidth - 2.0),
-          y: (sin(a) * dist).clamp(-layout.halfHeight + 2.0, layout.halfHeight - 2.0),
+          x: (cos(a) * dist).clamp(
+            -layout.halfWidth + 2.0,
+            layout.halfWidth - 2.0,
+          ),
+          y: (sin(a) * dist).clamp(
+            -layout.halfHeight + 2.0,
+            layout.halfHeight - 2.0,
+          ),
           radius: kind == HazardKind.web ? 1.65 : 1.45,
           phaseOffset: i * 1.4,
         ),
@@ -2411,9 +2689,11 @@ class GameSimulation {
       if (h.tickTimer <= 0) {
         h.tickTimer = h.kind == HazardKind.frost ? 1.35 : 0.95;
         if (_dist(playerX, playerY, h.x, h.y) <= h.radius) {
-          _damagePlayer(h.kind == HazardKind.frost
-              ? 8 + currentRank.index * 3.0
-              : 11 + currentRank.index * 3.5);
+          _damagePlayer(
+            h.kind == HazardKind.frost
+                ? 8 + currentRank.index * 3.0
+                : 11 + currentRank.index * 3.5,
+          );
         }
       }
     }
@@ -2440,8 +2720,14 @@ class GameSimulation {
   }
 
   Vec2 _resolveBoundsAndPillars(double x, double y, double radius) {
-    var rx = x.clamp(-layout.halfWidth + radius + 0.2, layout.halfWidth - radius - 0.2);
-    var ry = y.clamp(-layout.halfHeight + radius + 0.2, layout.halfHeight - radius - 0.2);
+    var rx = x.clamp(
+      -layout.halfWidth + radius + 0.2,
+      layout.halfWidth - radius - 0.2,
+    );
+    var ry = y.clamp(
+      -layout.halfHeight + radius + 0.2,
+      layout.halfHeight - radius - 0.2,
+    );
     for (final p in layout.pillars) {
       final dx = rx - p.x;
       final dy = ry - p.y;
@@ -2478,4 +2764,893 @@ class LocalLoopbackTransport implements GameTransport {
   void send(GameCommand command) {
     simulation.applyCommand(command);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Save validation/parsing (version 1). Parsing is pure; GameSimulation only
+// applies a fully validated snapshot in one step.
+// ---------------------------------------------------------------------------
+
+const int _maxSaveCurrency = 1000000000;
+const int _maxSaveCounter = 1000000000;
+const int _maxSaveCounterLarge = 1000000000000;
+const int _maxSaveLevel = 10000;
+const int _maxSaveItemLevel = 1000000;
+const int _maxSaveSerial = 1000000000000;
+const int _maxSaveStat = 1000000;
+const int _maxSaveEnhance = 10000;
+const int _maxSaveStreak = 100000;
+const int _maxSaveFloor = 1000000;
+const int _maxSaveListItems = 100000;
+
+class _ParsedEconomy {
+  int silver = 0;
+  int gold = 180;
+  int manaCrystals = 140;
+  int gateKeys = 5;
+  int shadowShards = 12;
+  int hpPotions = 2;
+  int mpPotions = 2;
+  Map<ResourceKind, int> materials = {
+    for (final kind in ResourceKind.values) kind: 0,
+  };
+  int pityCounter = 0;
+  bool dailyClaimed = false;
+  int seasonXp = 0;
+  int totalGatesCleared = 0;
+  int redGatesCleared = 0;
+  Set<AuraSkin> unlockedAuras = {AuraSkin.none};
+  AuraSkin equippedAura = AuraSkin.none;
+  Set<int> claimedPassLevels = {};
+}
+
+class _ParsedQuests {
+  int nodesGathered = 0;
+  int enemiesSlain = 0;
+  int statPointsSpent = 0;
+  int shadowsExtracted = 0;
+  int itemsCrafted = 0;
+  int dcGatesCleared = 0;
+  Set<String> claimedQuestIds = {};
+  String dailyDateKey = '';
+  int dailyKills = 0;
+  int dailyGathers = 0;
+  int dailyGates = 0;
+  bool dailyTrialClaimed = false;
+  int dailyStreak = 0;
+}
+
+class _ParsedSettings {
+  bool autoAimEnabled = true;
+  bool hapticsEnabled = true;
+  bool sfxEnabled = true;
+  bool autoBattleEnabled = false;
+}
+
+class _ParsedTower {
+  int currentFloor = 1;
+  int bestFloor = 0;
+}
+
+class _ParsedSave {
+  int level = 1;
+  int xp = 0;
+  int statPoints = 5;
+  int skillPoints = 1;
+  Map<SkillNode, int>? skillRanks;
+  HunterClass? hunterClass;
+  SubEvolution? subEvolution;
+  HunterStats? baseStats;
+  _ParsedEconomy? economy;
+  _ParsedQuests? quests;
+  Map<EquipmentSlot, GearItem>? equipped;
+  List<GearItem>? inventory;
+  List<ShadowUnit>? shadows;
+  Set<String>? seenStoryIds;
+  Set<String>? claimedAchievementIds;
+  _ParsedSettings? settings;
+  _ParsedTower? tower;
+  int serialFloor = 1;
+
+  static _ParsedSave parse(String raw) {
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (e) {
+      throw FormatException('Invalid JSON: $e');
+    }
+    final data = _asMap(decoded, 'save');
+    final version = data['version'];
+    if (version is! int || version != 1) {
+      throw FormatException('Unsupported or missing save version: $version');
+    }
+
+    final parsed = _ParsedSave();
+    parsed.level = _reqInt(data, 'level', 'level', 0, _maxSaveLevel);
+    parsed.xp = _optInt(data, 'xp', 'xp', 0, 0, _maxSaveCounterLarge);
+    parsed.statPoints = _optInt(
+      data,
+      'statPoints',
+      'statPoints',
+      5,
+      0,
+      _maxSaveStat,
+    );
+    parsed.skillPoints = _optInt(
+      data,
+      'skillPoints',
+      'skillPoints',
+      1,
+      0,
+      _maxSaveStat,
+    );
+
+    final skillRanksRaw = _optMap(data, 'skillRanks');
+    if (skillRanksRaw != null) {
+      final ranks = <SkillNode, int>{
+        for (final node in SkillNode.values) node: 0,
+      };
+      for (final entry in skillRanksRaw.entries) {
+        final node = _parseEnum(SkillNode.values, entry.key, 'skillRanks');
+        ranks[node] = _optionalIntValue(
+          entry.value,
+          'skillRanks.${entry.key}',
+          0,
+          0,
+          3,
+        );
+      }
+      parsed.skillRanks = ranks;
+    }
+
+    if (_hasValue(data, 'hunterClass')) {
+      parsed.hunterClass = _parseEnum(
+        HunterClass.values,
+        _reqString(data, 'hunterClass', 'hunterClass', maxLength: 64),
+        'hunterClass',
+      );
+    }
+    if (_hasValue(data, 'subEvolution')) {
+      parsed.subEvolution = _parseEnum(
+        SubEvolution.values,
+        _reqString(data, 'subEvolution', 'subEvolution', maxLength: 64),
+        'subEvolution',
+      );
+    }
+
+    final bs = _optMap(data, 'baseStats');
+    if (bs != null) {
+      parsed.baseStats = HunterStats(
+        str: _optInt(bs, 'str', 'baseStats.str', 10, 0, _maxSaveStat),
+        agi: _optInt(bs, 'agi', 'baseStats.agi', 10, 0, _maxSaveStat),
+        vit: _optInt(bs, 'vit', 'baseStats.vit', 10, 0, _maxSaveStat),
+        intl: _optInt(bs, 'intl', 'baseStats.intl', 10, 0, _maxSaveStat),
+        per: _optInt(bs, 'per', 'baseStats.per', 10, 0, _maxSaveStat),
+      );
+    }
+
+    final eco = _optMap(data, 'economy');
+    if (eco != null) {
+      parsed.economy = _parseEconomy(eco);
+    }
+
+    final qData = _optMap(data, 'quests');
+    if (qData != null) {
+      parsed.quests = _parseQuests(qData);
+    }
+
+    final eq = _optMap(data, 'equipped');
+    if (eq != null) {
+      final entries = <EquipmentSlot, GearItem>{};
+      for (final entry in eq.entries) {
+        final slot = _parseEnum(EquipmentSlot.values, entry.key, 'equipped');
+        final item = _parseGearItem(entry.value, 'equipped.${entry.key}');
+        if (item.slot != slot) {
+          throw FormatException(
+            'equipped.${entry.key} item slot "item.${item.slot.name}" does not match map key',
+          );
+        }
+        entries[slot] = item;
+      }
+      parsed.equipped = entries;
+    }
+
+    if (_hasValue(data, 'inventory')) {
+      parsed.inventory = _parseGearList(
+        _reqListValue(data['inventory'], 'inventory'),
+        'inventory',
+      );
+    }
+
+    if (_hasValue(data, 'shadows')) {
+      final list = _reqListValue(data['shadows'], 'shadows');
+      if (list.length > _maxSaveListItems) {
+        throw FormatException('shadows has too many entries');
+      }
+      final shadows = <ShadowUnit>[];
+      for (var i = 0; i < list.length; i++) {
+        shadows.add(_parseShadow(list[i], 'shadows[$i]'));
+      }
+      parsed.shadows = shadows;
+    }
+
+    if (_hasValue(data, 'seenStoryIds')) {
+      parsed.seenStoryIds = _parseStringSet(
+        _reqListValue(data['seenStoryIds'], 'seenStoryIds'),
+        'seenStoryIds',
+      );
+    }
+    if (_hasValue(data, 'claimedAchievementIds')) {
+      parsed.claimedAchievementIds = _parseStringSet(
+        _reqListValue(data['claimedAchievementIds'], 'claimedAchievementIds'),
+        'claimedAchievementIds',
+      );
+    }
+
+    final st = _optMap(data, 'settings');
+    if (st != null) {
+      parsed.settings = _ParsedSettings()
+        ..autoAimEnabled = _optBool(
+          st,
+          'autoAimEnabled',
+          'settings.autoAimEnabled',
+          true,
+        )
+        ..hapticsEnabled = _optBool(
+          st,
+          'hapticsEnabled',
+          'settings.hapticsEnabled',
+          true,
+        )
+        ..sfxEnabled = _optBool(st, 'sfxEnabled', 'settings.sfxEnabled', true)
+        ..autoBattleEnabled = _optBool(
+          st,
+          'autoBattleEnabled',
+          'settings.autoBattleEnabled',
+          false,
+        );
+    }
+
+    final tData = _optMap(data, 'tower');
+    if (tData != null) {
+      parsed.tower = _ParsedTower()
+        ..currentFloor = _optInt(
+          tData,
+          'currentFloor',
+          'tower.currentFloor',
+          1,
+          1,
+          _maxSaveFloor,
+        )
+        ..bestFloor = _optInt(
+          tData,
+          'bestFloor',
+          'tower.bestFloor',
+          0,
+          0,
+          _maxSaveFloor,
+        );
+    }
+
+    // Derive the next serial from the explicit field and all persisted IDs.
+    final serial = _optInt(data, 'serial', 'serial', 1, 1, _maxSaveSerial);
+    var maxSeenSerial = serial - 1;
+    void scanId(String id) {
+      final match = RegExp(r'_(\d+)').firstMatch(id);
+      if (match != null) {
+        final parsedId = int.tryParse(match.group(1)!);
+        if (parsedId != null && parsedId > maxSeenSerial) {
+          maxSeenSerial = parsedId;
+        }
+      }
+    }
+
+    for (final item in parsed.equipped?.values ?? const <GearItem>[]) {
+      scanId(item.id);
+    }
+    for (final item in parsed.inventory ?? const <GearItem>[]) {
+      scanId(item.id);
+    }
+    for (final shadow in parsed.shadows ?? const <ShadowUnit>[]) {
+      scanId(shadow.id);
+    }
+    parsed.serialFloor = maxSeenSerial + 1;
+    return parsed;
+  }
+
+  static _ParsedEconomy _parseEconomy(Map<String, dynamic> eco) {
+    final result = _ParsedEconomy();
+    result.silver = _optInt(
+      eco,
+      'silver',
+      'economy.silver',
+      0,
+      0,
+      _maxSaveCurrency,
+    );
+    result.gold = _optInt(
+      eco,
+      'gold',
+      'economy.gold',
+      180,
+      0,
+      _maxSaveCurrency,
+    );
+    result.manaCrystals = _optInt(
+      eco,
+      'manaCrystals',
+      'economy.manaCrystals',
+      140,
+      0,
+      _maxSaveCurrency,
+    );
+    result.gateKeys = _optInt(
+      eco,
+      'gateKeys',
+      'economy.gateKeys',
+      5,
+      0,
+      _maxSaveCurrency,
+    );
+    result.shadowShards = _optInt(
+      eco,
+      'shadowShards',
+      'economy.shadowShards',
+      12,
+      0,
+      _maxSaveCurrency,
+    );
+    result.hpPotions = _optInt(
+      eco,
+      'hpPotions',
+      'economy.hpPotions',
+      2,
+      0,
+      _maxSaveCurrency,
+    );
+    result.mpPotions = _optInt(
+      eco,
+      'mpPotions',
+      'economy.mpPotions',
+      2,
+      0,
+      _maxSaveCurrency,
+    );
+
+    final mats = _optMap(eco, 'materials');
+    if (mats != null) {
+      final parsedMats = <ResourceKind, int>{
+        for (final kind in ResourceKind.values) kind: 0,
+      };
+      for (final entry in mats.entries) {
+        final kind = _parseEnum(
+          ResourceKind.values,
+          entry.key,
+          'economy.materials',
+        );
+        parsedMats[kind] = _optionalIntValue(
+          entry.value,
+          'economy.materials.${entry.key}',
+          0,
+          0,
+          _maxSaveCurrency,
+        );
+      }
+      result.materials = parsedMats;
+    }
+
+    result.pityCounter = _optInt(
+      eco,
+      'pityCounter',
+      'economy.pityCounter',
+      0,
+      0,
+      _maxSaveListItems,
+    );
+    result.dailyClaimed = _optBool(
+      eco,
+      'dailyClaimed',
+      'economy.dailyClaimed',
+      false,
+    );
+    result.seasonXp = _optInt(
+      eco,
+      'seasonXp',
+      'economy.seasonXp',
+      0,
+      0,
+      _maxSaveCounterLarge,
+    );
+    result.totalGatesCleared = _optInt(
+      eco,
+      'totalGatesCleared',
+      'economy.totalGatesCleared',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.redGatesCleared = _optInt(
+      eco,
+      'redGatesCleared',
+      'economy.redGatesCleared',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+
+    final auras = <AuraSkin>{AuraSkin.none};
+    if (_hasValue(eco, 'unlockedAuras')) {
+      final list = _reqListValue(eco['unlockedAuras'], 'economy.unlockedAuras');
+      if (list.length > _maxSaveListItems) {
+        throw FormatException('economy.unlockedAuras has too many entries');
+      }
+      for (final rawAura in list) {
+        if (rawAura is! String) {
+          throw FormatException(
+            'economy.unlockedAuras entries must be strings',
+          );
+        }
+        auras.add(
+          _parseEnum(AuraSkin.values, rawAura, 'economy.unlockedAuras'),
+        );
+      }
+    }
+    result.unlockedAuras = auras;
+
+    if (_hasValue(eco, 'equippedAura')) {
+      result.equippedAura = _parseEnum(
+        AuraSkin.values,
+        _reqString(eco, 'equippedAura', 'economy.equippedAura', maxLength: 64),
+        'economy.equippedAura',
+      );
+    }
+
+    if (_hasValue(eco, 'claimedPassLevels')) {
+      final list = _reqListValue(
+        eco['claimedPassLevels'],
+        'economy.claimedPassLevels',
+      );
+      if (list.length > _maxSaveListItems) {
+        throw FormatException('economy.claimedPassLevels has too many entries');
+      }
+      final levels = <int>{};
+      for (final rawLevel in list) {
+        if (rawLevel is! int || rawLevel < 1 || rawLevel > 1000) {
+          throw FormatException(
+            'economy.claimedPassLevels entries must be integers in 1..1000',
+          );
+        }
+        levels.add(rawLevel);
+      }
+      result.claimedPassLevels = levels;
+    }
+    return result;
+  }
+
+  static _ParsedQuests _parseQuests(Map<String, dynamic> qData) {
+    final result = _ParsedQuests();
+    result.nodesGathered = _optInt(
+      qData,
+      'nodesGathered',
+      'quests.nodesGathered',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.enemiesSlain = _optInt(
+      qData,
+      'enemiesSlain',
+      'quests.enemiesSlain',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.statPointsSpent = _optInt(
+      qData,
+      'statPointsSpent',
+      'quests.statPointsSpent',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.shadowsExtracted = _optInt(
+      qData,
+      'shadowsExtracted',
+      'quests.shadowsExtracted',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.itemsCrafted = _optInt(
+      qData,
+      'itemsCrafted',
+      'quests.itemsCrafted',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.dcGatesCleared = _optInt(
+      qData,
+      'dcGatesCleared',
+      'quests.dcGatesCleared',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    if (_hasValue(qData, 'claimedQuestIds')) {
+      result.claimedQuestIds = _parseStringSet(
+        _reqListValue(qData['claimedQuestIds'], 'quests.claimedQuestIds'),
+        'quests.claimedQuestIds',
+      );
+    }
+    result.dailyDateKey = _optString(
+      qData,
+      'dailyDateKey',
+      'quests.dailyDateKey',
+      '',
+      maxLength: 20,
+    );
+    _validateDailyDateKey(result.dailyDateKey);
+    result.dailyKills = _optInt(
+      qData,
+      'dailyKills',
+      'quests.dailyKills',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.dailyGathers = _optInt(
+      qData,
+      'dailyGathers',
+      'quests.dailyGathers',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.dailyGates = _optInt(
+      qData,
+      'dailyGates',
+      'quests.dailyGates',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    result.dailyTrialClaimed = _optBool(
+      qData,
+      'dailyTrialClaimed',
+      'quests.dailyTrialClaimed',
+      false,
+    );
+    result.dailyStreak = _optInt(
+      qData,
+      'dailyStreak',
+      'quests.dailyStreak',
+      0,
+      0,
+      _maxSaveStreak,
+    );
+    return result;
+  }
+}
+
+Map<String, dynamic> _asMap(dynamic value, String path) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) return Map<String, dynamic>.from(value);
+  throw FormatException('$path must be a JSON object');
+}
+
+Map<String, dynamic>? _optMap(Map<String, dynamic> map, String key) {
+  if (!_hasValue(map, key)) return null;
+  return _asMap(map[key], key);
+}
+
+List<dynamic> _reqListValue(dynamic value, String path) {
+  if (value is List) return value;
+  throw FormatException('$path must be a list');
+}
+
+bool _hasValue(Map<String, dynamic> map, String key) =>
+    map.containsKey(key) && map[key] != null;
+
+int _optionalIntValue(
+  dynamic value,
+  String path,
+  int defaultValue,
+  int min,
+  int max,
+) {
+  if (value == null) return defaultValue;
+  if (value is! int) throw FormatException('$path must be an integer');
+  if (value < min || value > max) {
+    throw FormatException('$path must be between $min and $max');
+  }
+  return value;
+}
+
+int _optInt(
+  Map<String, dynamic> map,
+  String key,
+  String path,
+  int defaultValue,
+  int min,
+  int max,
+) {
+  if (!_hasValue(map, key)) return defaultValue;
+  return _optionalIntValue(map[key], path, defaultValue, min, max);
+}
+
+int _reqInt(
+  Map<String, dynamic> map,
+  String key,
+  String path,
+  int min,
+  int max,
+) {
+  if (!_hasValue(map, key)) {
+    throw FormatException('$path is required');
+  }
+  final value = map[key];
+  if (value is! int) throw FormatException('$path must be an integer');
+  if (value < min || value > max) {
+    throw FormatException('$path must be between $min and $max');
+  }
+  return value;
+}
+
+String _optString(
+  Map<String, dynamic> map,
+  String key,
+  String path,
+  String defaultValue, {
+  required int maxLength,
+  bool allowEmpty = true,
+}) {
+  if (!_hasValue(map, key)) return defaultValue;
+  final value = map[key];
+  if (value is! String) throw FormatException('$path must be a string');
+  if (!allowEmpty && value.isEmpty) {
+    throw FormatException('$path must not be empty');
+  }
+  if (value.length > maxLength) {
+    throw FormatException('$path exceeds maximum length $maxLength');
+  }
+  return value;
+}
+
+String _reqString(
+  Map<String, dynamic> map,
+  String key,
+  String path, {
+  required int maxLength,
+}) {
+  if (!_hasValue(map, key)) {
+    throw FormatException('$path is required');
+  }
+  final value = map[key];
+  if (value is! String) throw FormatException('$path must be a string');
+  if (value.isEmpty) throw FormatException('$path must not be empty');
+  if (value.length > maxLength) {
+    throw FormatException('$path exceeds maximum length $maxLength');
+  }
+  return value;
+}
+
+bool _optBool(
+  Map<String, dynamic> map,
+  String key,
+  String path,
+  bool defaultValue,
+) {
+  if (!_hasValue(map, key)) return defaultValue;
+  final value = map[key];
+  if (value is! bool) throw FormatException('$path must be a boolean');
+  return value;
+}
+
+double _optDouble(
+  Map<String, dynamic> map,
+  String key,
+  String path,
+  double defaultValue,
+  double min,
+  double max,
+) {
+  if (!_hasValue(map, key)) return defaultValue;
+  final value = map[key];
+  if (value is! num) throw FormatException('$path must be a number');
+  final result = value.toDouble();
+  if (!result.isFinite || result < min || result > max) {
+    throw FormatException(
+      '$path must be a finite number between $min and $max',
+    );
+  }
+  return result;
+}
+
+double _reqDouble(
+  Map<String, dynamic> map,
+  String key,
+  String path,
+  double min,
+  double max,
+) {
+  if (!_hasValue(map, key)) {
+    throw FormatException('$path is required');
+  }
+  final value = map[key];
+  if (value is! num) throw FormatException('$path must be a number');
+  final result = value.toDouble();
+  if (!result.isFinite || result < min || result > max) {
+    throw FormatException(
+      '$path must be a finite number between $min and $max',
+    );
+  }
+  return result;
+}
+
+T _parseEnum<T extends Enum>(List<T> values, String raw, String path) {
+  for (final value in values) {
+    if (value.name == raw) return value;
+  }
+  throw FormatException('$path has unknown value "$raw"');
+}
+
+Set<String> _parseStringSet(List<dynamic> list, String path) {
+  if (list.length > _maxSaveListItems) {
+    throw FormatException('$path has too many entries');
+  }
+  final result = <String>{};
+  for (final raw in list) {
+    if (raw is! String) {
+      throw FormatException('$path entries must be strings');
+    }
+    if (raw.isEmpty || raw.length > 128) {
+      throw FormatException('$path contains an invalid identifier');
+    }
+    result.add(raw);
+  }
+  return result;
+}
+
+void _validateDailyDateKey(String key) {
+  if (key.isEmpty) return;
+  final match = RegExp(r'^(\d{4,})-(\d{1,2})-(\d{1,2})$').firstMatch(key);
+  if (match == null) {
+    throw FormatException('quests.dailyDateKey has invalid format');
+  }
+  final y = int.parse(match.group(1)!);
+  final m = int.parse(match.group(2)!);
+  final d = int.parse(match.group(3)!);
+  if (y < 1 || y > 9999) {
+    throw FormatException('quests.dailyDateKey year is out of range');
+  }
+  final candidate = DateTime.utc(y, m, d);
+  if (candidate.year != y || candidate.month != m || candidate.day != d) {
+    throw FormatException('quests.dailyDateKey is not a valid date');
+  }
+}
+
+List<GearItem> _parseGearList(List<dynamic> list, String path) {
+  if (list.length > _maxSaveListItems) {
+    throw FormatException('$path has too many entries');
+  }
+  final result = <GearItem>[];
+  for (var i = 0; i < list.length; i++) {
+    result.add(_parseGearItem(list[i], '$path[$i]'));
+  }
+  return result;
+}
+
+GearItem _parseGearItem(dynamic raw, String path) {
+  final json = _asMap(raw, path);
+  final id = _reqString(json, 'id', '$path.id', maxLength: 128);
+  final name = _reqString(json, 'name', '$path.name', maxLength: 200);
+  final slot = _parseEnum(
+    EquipmentSlot.values,
+    _reqString(json, 'slot', '$path.slot', maxLength: 64),
+    '$path.slot',
+  );
+  final rarity = _parseEnum(
+    ItemRarity.values,
+    _reqString(json, 'rarity', '$path.rarity', maxLength: 64),
+    '$path.rarity',
+  );
+  final level = _reqInt(json, 'level', '$path.level', 0, _maxSaveItemLevel);
+  final bonusStats = HunterStats(
+    str: _optInt(json, 'str', '$path.str', 0, 0, _maxSaveStat),
+    agi: _optInt(json, 'agi', '$path.agi', 0, 0, _maxSaveStat),
+    vit: _optInt(json, 'vit', '$path.vit', 0, 0, _maxSaveStat),
+    intl: _optInt(json, 'intl', '$path.intl', 0, 0, _maxSaveStat),
+    per: _optInt(json, 'per', '$path.per', 0, 0, _maxSaveStat),
+  );
+  final weaponDamage = _optDouble(
+    json,
+    'weaponDamage',
+    '$path.weaponDamage',
+    0,
+    0.0,
+    _maxSaveCurrency.toDouble(),
+  );
+  final armorDefense = _optDouble(
+    json,
+    'armorDefense',
+    '$path.armorDefense',
+    0,
+    0.0,
+    _maxSaveCurrency.toDouble(),
+  );
+  final enhanceLevel = _optInt(
+    json,
+    'enhanceLevel',
+    '$path.enhanceLevel',
+    0,
+    0,
+    _maxSaveEnhance,
+  );
+  final isCosmeticSpecial = _optBool(
+    json,
+    'isCosmeticSpecial',
+    '$path.isCosmeticSpecial',
+    false,
+  );
+  return GearItem(
+    id: id,
+    name: name,
+    slot: slot,
+    rarity: rarity,
+    level: level,
+    bonusStats: bonusStats,
+    weaponDamage: weaponDamage,
+    armorDefense: armorDefense,
+    enhanceLevel: enhanceLevel,
+    isCosmeticSpecial: isCosmeticSpecial,
+  );
+}
+
+ShadowUnit _parseShadow(dynamic raw, String path) {
+  final json = _asMap(raw, path);
+  final id = _reqString(json, 'id', '$path.id', maxLength: 128);
+  final name = _reqString(json, 'name', '$path.name', maxLength: 200);
+  final sourceKind = _parseEnum(
+    EnemyKind.values,
+    _reqString(json, 'sourceKind', '$path.sourceKind', maxLength: 64),
+    '$path.sourceKind',
+  );
+  final rank = _parseEnum(
+    GateRank.values,
+    _reqString(json, 'rank', '$path.rank', maxLength: 64),
+    '$path.rank',
+  );
+  final damage = _reqDouble(
+    json,
+    'damage',
+    '$path.damage',
+    0.0,
+    _maxSaveCurrency.toDouble(),
+  );
+  final maxHp = _reqDouble(
+    json,
+    'maxHp',
+    '$path.maxHp',
+    0.0,
+    _maxSaveCurrency.toDouble(),
+  );
+  final tier = _hasValue(json, 'tier')
+      ? _parseEnum(
+          ShadowTier.values,
+          _reqString(json, 'tier', '$path.tier', maxLength: 64),
+          '$path.tier',
+        )
+      : ShadowTier.soldier;
+  return ShadowUnit(
+    id: id,
+    name: name,
+    sourceKind: sourceKind,
+    rank: rank,
+    damage: damage,
+    maxHp: maxHp,
+    x: 0,
+    y: 0,
+    tier: tier,
+  );
 }

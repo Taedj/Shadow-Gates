@@ -693,6 +693,7 @@ class _ThumbArcControls extends StatelessWidget {
                 InkWell(
                   onTap: () {
                     sim.autoBattleEnabled = !sim.autoBattleEnabled;
+                    sim.saveVersion++;
                     if (!sim.autoBattleEnabled) {
                       controller.send(const GameCommand(type: CommandType.move));
                     }

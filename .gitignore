@@ -49,4 +49,5 @@ app.*.map.json
 
 # Local runtime save artifacts
 shadow_gates_save.json
+shadow_gates_save.json.migrated
 server/leaderboard.json

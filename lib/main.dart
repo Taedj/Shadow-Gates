@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/i18n/app_locale.dart';
+import 'engine/save_store.dart';
 import 'ui/game_screen.dart';
 import 'ui/system_theme.dart';
 import 'ui/title_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SaveStore.init();
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,

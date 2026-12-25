@@ -616,7 +616,7 @@ class DungeonPainter extends CustomPainter {
             ],
           ),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: AppLocale.isAr ? TextDirection.rtl : TextDirection.ltr,
       )..layout();
       tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
     }
