@@ -1,0 +1,9 @@
+# Only public delivery files belong in this checkout.
+/*
+!/.gitignore
+!/README.md
+!/content/
+/content/*
+!/content/maps/
+/content/maps/*
+!/content/maps/world.json

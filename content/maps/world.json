@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "maps": {
+    "city_main": {
+      "size": [64, 64],
+      "objects": {
+        "city_main_north_gate": [0, -28],
+        "city_main_gate_portal": [0, -3.8],
+        "city_main_plaza_fountain": [0, -8],
+        "city_main_guild_hall": [-6, 2],
+        "city_main_guild_hall_wing": [6, 2]
+      },
+      "spawns": {
+        "plaza": [0, 0],
+        "north_gate_arrival": [0, -25]
+      }
+    },
+    "wilderness_north": {
+      "size": [160, 120],
+      "objects": {
+        "wilderness_north_south_gate": [0, 56],
+        "wilderness_north_old_tree": [-22, 9],
+        "wilderness_north_standing_stone": [5, 15],
+        "wilderness_north_pine_tree": [15, -40],
+        "wilderness_north_boulder": [-15, -35],
+        "wilderness_north_trail_marker": [0, -45],
+        "wilderness_north_lookout_rock": [12, -40]
+      },
+      "spawns": {
+        "south_gate_arrival": [0, 53]
+      }
+    }
+  }
+}
