@@ -8,71 +8,98 @@ import '../core/models/entity.dart';
 import '../core/models/enums.dart';
 import '../core/models/quest.dart';
 import '../core/systems/simulation.dart';
+import 'game_controller.dart';
 import 'iso_projection.dart';
+import 'overworld_renderer.dart';
 import 'procedural_rig.dart';
 
 class DungeonPainter extends CustomPainter {
-  DungeonPainter(this.sim, {required this.repaintListenable})
+  DungeonPainter(this.sim, {
+    required this.readCamera,
+    required this.repaintListenable,
+  })
       : super(repaint: repaintListenable);
 
   final GameSimulation sim;
+  final CameraSnapshot Function() readCamera;
   final Listenable repaintListenable;
+  final _overworld = OverworldRenderer();
+  final _drawables = <WorldDrawable>[];
+  final _ariseLabels = <AppLanguage, TextPainter>{};
+
+  static double baseScaleForViewport(double width, double height) =>
+      min(width / 23.0, height / 15.0).clamp(24.0, 56.0);
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     final center = Offset(size.width * 0.5, size.height * 0.54);
-    final baseScale = min(size.width / 23.0, size.height / 15.0).clamp(24.0, 56.0);
+    final camera = readCamera();
 
     // Subtle camera follow + juice screen shake
     final rngShakeX = sin(sim.worldTime * 80) * sim.shakeIntensity;
     final rngShakeY = cos(sim.worldTime * 95) * sim.shakeIntensity;
-    final camX = sim.phase == GamePhase.inDungeon ? sim.playerX * 0.35 : 0.0;
-    final camY = sim.phase == GamePhase.inDungeon ? sim.playerY * 0.35 : 0.0;
-
     final proj = IsoProjection(
       center: Offset(center.dx + rngShakeX, center.dy + rngShakeY),
-      scale: baseScale,
-      cameraX: camX,
-      cameraY: camY,
+      scale: camera.baseScale * camera.zoom,
+      cameraX: camera.x,
+      cameraY: camera.y,
     );
 
-    _drawBackground(canvas, size, sim.currentRank);
-    _drawFloor(canvas, proj);
-    if (sim.phase == GamePhase.hub) {
-      _drawHubGatePortal(canvas, proj);
-    }
-    _drawHazards(canvas, proj);
-    _drawResourceNodes(canvas, proj);
-    _drawTelegraphs(canvas, proj);
-    _drawCorpses(canvas, proj);
-    _drawAfterImages(canvas, proj);
-
-    // Depth-sorted 2.5D draw list (pillars, player, shadows, enemies)
-    final drawables = <_SortableDrawable>[];
-
-    for (final p in sim.layout.pillars) {
-      drawables.add(_SortableDrawable(
-        p.y,
-        () => _drawPillar(canvas, proj, p.x, p.y, p.radius, p.height),
-      ));
+    final inHub = sim.phase == GamePhase.hub;
+    final drawables = _drawables;
+    if (inHub) {
+      canvas.save();
+      canvas.clipRect(Offset.zero & size);
+      final regionId = sim.overworldRegionId;
+      _overworld.paintGround(canvas, size, proj, regionId, map: sim.overworldMap);
+      for (final prop in _overworld.visibleProps(
+        size, proj, regionId, objects: sim.overworldObjects,
+      )) {
+        drawables.add(WorldDrawable(
+          prop.y,
+          prop.variant == 'hub_portal'
+              ? () => _drawHubGatePortal(canvas, proj, prop.x, prop.y)
+              : () => _overworld.paintProp(canvas, proj, prop),
+          id: prop.id,
+        ));
+      }
+    } else {
+      _drawBackground(canvas, size, sim.currentRank);
+      _drawFloor(canvas, proj);
+      _drawHazards(canvas, proj);
+      _drawResourceNodes(canvas, proj);
+      _drawTelegraphs(canvas, proj);
+      _drawCorpses(canvas, proj);
+      _drawAfterImages(canvas, proj);
+      for (final p in sim.layout.pillars) {
+        drawables.add(WorldDrawable(
+          p.y,
+          () => _drawPillar(canvas, proj, p.x, p.y, p.radius, p.height),
+        ));
+      }
     }
 
     for (final s in sim.shadows) {
-      drawables.add(_SortableDrawable(
+      drawables.add(WorldDrawable(
         s.y,
         () => ProceduralRig.drawShadowUnit(canvas, proj, s, sim.worldTime),
+        id: s.id,
+        priority: 1,
       ));
     }
 
-    for (final e in sim.enemies) {
-      drawables.add(_SortableDrawable(
-        e.y,
-        () => ProceduralRig.drawEnemy(canvas, proj, e, sim.worldTime),
-      ));
+    if (!inHub) {
+      for (final e in sim.enemies) {
+        drawables.add(WorldDrawable(
+          e.y,
+          () => ProceduralRig.drawEnemy(canvas, proj, e, sim.worldTime),
+        ));
+      }
     }
 
     for (final peer in sim.remoteHunters.values) {
-      drawables.add(_SortableDrawable(
+      drawables.add(WorldDrawable(
         peer.y,
         () => ProceduralRig.drawHunter(
           canvas,
@@ -90,12 +117,14 @@ class DungeonPainter extends CustomPainter {
           time: sim.worldTime,
           alpha: 0.88,
         ),
+        id: peer.id,
+        priority: 2,
       ));
     }
 
     final weaponRarity =
         sim.equipped[EquipmentSlot.weapon]?.rarity ?? ItemRarity.common;
-    drawables.add(_SortableDrawable(
+    drawables.add(WorldDrawable(
       sim.playerY,
       () => ProceduralRig.drawHunter(
         canvas,
@@ -111,24 +140,32 @@ class DungeonPainter extends CustomPainter {
         weaponRarity: weaponRarity,
         hunterClass: sim.hunterClass,
         time: sim.worldTime,
-        isMoving: sim.moveInputX.abs() > 0.05 || sim.moveInputY.abs() > 0.05,
+        isMoving: sim.playerVx.abs() > 0.05 || sim.playerVy.abs() > 0.05,
       ),
+      priority: 3,
     ));
 
-    drawables.sort((a, b) => a.sortY.compareTo(b.sortY));
+    drawables.sort(
+      inHub ? WorldDrawable.compareDepth : (a, b) => a.sortY.compareTo(b.sortY),
+    );
     for (final d in drawables) {
       d.draw();
     }
+    drawables.clear();
 
-    _drawSlashArcs(canvas, proj);
-    _drawProjectiles(canvas, proj);
-    _drawParticles(canvas, proj);
-    _drawFloatingTexts(canvas, proj);
+    if (!inHub) {
+      _drawSlashArcs(canvas, proj);
+      _drawProjectiles(canvas, proj);
+      _drawParticles(canvas, proj);
+      _drawFloatingTexts(canvas, proj);
+    }
     if (sim.showDebugHitboxes) {
       _drawDebugHitboxes(canvas, proj);
     }
     _drawVignette(canvas, size, sim.currentRank);
-    if (sim.phase == GamePhase.inDungeon) {
+    if (inHub) {
+      canvas.restore();
+    } else if (sim.phase == GamePhase.inDungeon) {
       _drawMiniRadar(canvas, size);
     }
   }
@@ -306,8 +343,8 @@ class DungeonPainter extends CustomPainter {
     );
   }
 
-  void _drawHubGatePortal(Canvas canvas, IsoProjection proj) {
-    final base = proj.project(0, -3.8, 0);
+  void _drawHubGatePortal(Canvas canvas, IsoProjection proj, double x, double y) {
+    final base = proj.project(x, y);
     final w = proj.scale * 4.2;
     final h = proj.scale * 4.6;
     final archRect = Rect.fromCenter(
@@ -476,6 +513,21 @@ class DungeonPainter extends CustomPainter {
   }
 
   void _drawCorpses(Canvas canvas, IsoProjection proj) {
+    if (sim.corpses.isEmpty) return;
+    final label = _ariseLabels.putIfAbsent(
+      AppLocale.current.value,
+      () => TextPainter(
+        text: TextSpan(
+          text: AppLocale.t('arise'),
+          style: const TextStyle(
+            color: Color(0xFFE9D5FF),
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        textDirection: AppLocale.isAr ? TextDirection.rtl : TextDirection.ltr,
+      )..layout(),
+    );
     for (final c in sim.corpses) {
       final p = proj.project(c.x, c.y);
       final pulse = 0.85 + sin(sim.worldTime * 8) * 0.15;
@@ -506,18 +558,7 @@ class DungeonPainter extends CustomPainter {
           ..strokeWidth = 2.0,
       );
 
-      final tp = TextPainter(
-        text: TextSpan(
-          text: AppLocale.t('arise'),
-          style: const TextStyle(
-            color: Color(0xFFE9D5FF),
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        textDirection: AppLocale.isAr ? TextDirection.rtl : TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, p + Offset(-tp.width / 2, -26));
+      label.paint(canvas, p + Offset(-label.width / 2, -26));
     }
   }
 
@@ -619,6 +660,7 @@ class DungeonPainter extends CustomPainter {
         textDirection: AppLocale.isAr ? TextDirection.rtl : TextDirection.ltr,
       )..layout();
       tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+      tp.dispose();
     }
   }
 
@@ -646,6 +688,7 @@ class DungeonPainter extends CustomPainter {
     }
 
     ring(sim.playerX, sim.playerY, 0.36, pPaint);
+    if (sim.phase == GamePhase.hub) return;
     for (final e in sim.enemies) {
       ring(e.x, e.y, e.radius, ePaint);
     }
@@ -734,11 +777,15 @@ class DungeonPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant DungeonPainter oldDelegate) => true;
-}
+  bool shouldRepaint(covariant DungeonPainter oldDelegate) =>
+      !identical(oldDelegate.sim, sim) ||
+      !identical(oldDelegate.readCamera, readCamera) ||
+      !identical(oldDelegate.repaintListenable, repaintListenable);
 
-class _SortableDrawable {
-  const _SortableDrawable(this.sortY, this.draw);
-  final double sortY;
-  final VoidCallback draw;
+  void dispose() {
+    for (final label in _ariseLabels.values) {
+      label.dispose();
+    }
+    _ariseLabels.clear();
+  }
 }

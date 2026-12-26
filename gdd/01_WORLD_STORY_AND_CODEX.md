@@ -2,6 +2,23 @@
 
 > **Source files:** `lib/core/models/codex.dart`, `lib/core/systems/simulation.dart`, `lib/core/i18n/app_locale.dart`
 
+## Independent overworld maps (M2.6 prototype)
+
+The [map and travel contract](WORLD_MAP_CONTRACT.md) defines the active map, spawn points, doors, paths and markers. On-device movement and camera checks are `Pending`.
+
+| Region ID | Bounds (X × Y) | Static content |
+| :--- | :--- | :--- |
+| `city_main` | `[-32, 32] × [-32, 32]` | Six objects including the dungeon portal at `(0, -3.8)` and north door at `(0, -28)`. |
+| `wilderness_north` | `[-80, 80] × [-60, 60]` | Eight objects including the south door at `(0, 56)`, standing stone, old tree and lookout. |
+
+`WorldCatalog.kInitialWorldContent` holds the palettes and ordered, immutable prop lists. Each map uses local coordinates and walk bounds inset by two units. Movement clamps independently on each axis.
+
+The hunter starts at the city plaza. Within two units of the north door, the primary action travels to `(0, 53)` in the wilderness. The south door returns to `(0, -25)` in the city. The camera snaps within the destination bounds. The renderer draws the active map and sorts visible props by ground Y, priority and ID. Approaching a wilderness landmark within five units reveals it for the session.
+
+The table describes bundled defaults. A [World Editor](../tool/world_editor/index.html) revision overrides dimensions and existing placements during a debug session. Doors, discovery markers and connected trail endpoints follow their associated objects.
+
+**World sources** · `lib/core/models/world_map.dart`, `lib/core/models/world_map_patch.dart`, `lib/core/models/world_object.dart`, `lib/core/models/world_content.dart`, `lib/core/systems/simulation.dart`
+
 ---
 
 ## 1. Story Progression Hints (Hub Banner)

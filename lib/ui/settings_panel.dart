@@ -1,6 +1,12 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/i18n/app_locale.dart';
+import '../core/models/enums.dart';
+import '../core/models/world_map_patch.dart';
 import '../engine/game_controller.dart';
 import '../engine/sfx_service.dart';
 import 'system_theme.dart';
@@ -55,6 +61,8 @@ class SettingsPanel extends StatelessWidget {
                     ],
                   ),
                   const Divider(color: Colors.white24, height: 14),
+                  if (kDebugMode && sim.phase == GamePhase.hub)
+                    _MapImport(controller: controller),
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
@@ -155,6 +163,61 @@ class SettingsPanel extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MapImport extends StatefulWidget {
+  const _MapImport({required this.controller});
+  final GameController controller;
+
+  @override
+  State<_MapImport> createState() => _MapImportState();
+}
+
+class _MapImportState extends State<_MapImport> {
+  static const _picker = MethodChannel('shadow_gates/maps');
+  bool _busy = false;
+  bool _failed = false;
+
+  Future<void> _pick() async {
+    setState(() => _busy = true);
+    try {
+      final bytes = await _picker.invokeMethod<Uint8List>('pick');
+      if (!mounted || bytes == null) return;
+      final patch = WorldMapPatch.parse(utf8.decode(bytes));
+      widget.controller.applyMapPatch(patch);
+      _failed = false;
+    } on Exception {
+      _failed = true;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final revision = widget.controller.sim.mapRevision;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.map_outlined, color: SystemTheme.border),
+      title: Text(AppLocale.t('editor_import')),
+      onTap: _busy ? null : _pick,
+      subtitle: _failed
+          ? Text(AppLocale.t('editor_invalid'))
+          : revision == null
+              ? null
+              : Text(AppLocale.t('editor_applied', {'revision': '$revision'})),
+      trailing: revision == null
+          ? const Icon(Icons.file_open_outlined)
+          : IconButton(
+              tooltip: AppLocale.t('editor_revert'),
+              icon: const Icon(Icons.undo),
+              onPressed: _busy ? null : () {
+                widget.controller.applyMapPatch(null);
+                setState(() => _failed = false);
+              },
+            ),
     );
   }
 }

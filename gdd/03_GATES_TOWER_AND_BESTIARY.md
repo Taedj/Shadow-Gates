@@ -49,6 +49,10 @@ Selected deterministically via `weekNumber % 3`. Only applies inside `GateRank.r
   - `+1` random gear piece rolled from the current floor's `GateRank` table.
 - **Best Record:** Persisted in `tower.bestFloor` (`currentFloor` advances automatically on win).
 
+### Return to the overworld
+
+Gate and Tower entry place the hunter at `(0, 0)` in the instance and keep the overworld location in memory. Gate retries and consecutive Tower floors preserve that location. Returning to the hub restores the coordinates and their region and clears movement input and velocity.
+
 ---
 
 ## 4. Enemy Bestiary (`EnemyKind`)

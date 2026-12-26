@@ -20,14 +20,14 @@ void main() {
     await tester.tap(find.text('اضغط للاستيقاظ'));
     await tester.pump(const Duration(milliseconds: 80));
 
-    expect(find.text('دخول البوابة'), findsOneWidget);
-    expect(find.text('المتجر'), findsOneWidget);
+    expect(find.byTooltip('دخول البوابة'), findsOneWidget);
+    expect(find.byTooltip('المتجر'), findsOneWidget);
 
     // Toggle to English and verify
     await tester.tap(find.text('EN'));
     await tester.pump(const Duration(milliseconds: 80));
-    expect(find.text('ENTER GATE'), findsOneWidget);
-    expect(find.text('SHOP'), findsOneWidget);
+    expect(find.byTooltip('ENTER GATE'), findsOneWidget);
+    expect(find.byTooltip('SHOP'), findsOneWidget);
     AppLocale.setLanguage(AppLanguage.ar);
   });
 

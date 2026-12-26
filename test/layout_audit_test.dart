@@ -17,8 +17,8 @@ import 'package:shadow_gates/ui/title_screen.dart';
 
 void main() {
   final sizes = <String, Size>{
-    'desktop_1280x720': const Size(1280, 720),
-    'mobile_844x390': const Size(844, 390),
+    'android_tablet_1280x720': const Size(1280, 720),
+    'android_phone_844x390': const Size(844, 390),
   };
 
   Future<void> pumpAtSize(WidgetTester tester, Size size, Widget child) async {
@@ -54,7 +54,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       // Open Gates & enter E-Rank (Arabic RTL default)
-      await tester.tap(find.text('دخول البوابة'));
+      await tester.tap(find.byTooltip('دخول البوابة'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
 

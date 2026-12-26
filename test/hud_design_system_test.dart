@@ -1,0 +1,1366 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shadow_gates/core/i18n/app_locale.dart';
+import 'package:shadow_gates/core/models/enums.dart';
+import 'package:shadow_gates/core/models/quest.dart';
+import 'package:shadow_gates/engine/game_controller.dart';
+import 'package:shadow_gates/engine/iso_projection.dart';
+import 'package:shadow_gates/engine/save_store.dart';
+import 'package:shadow_gates/ui/character_panel.dart';
+import 'package:shadow_gates/ui/forge_panel.dart';
+import 'package:shadow_gates/ui/game_screen.dart';
+import 'package:shadow_gates/ui/gate_select_screen.dart';
+import 'package:shadow_gates/ui/hud/hud_assets.dart';
+import 'package:shadow_gates/ui/hud/hud_layout.dart';
+import 'package:shadow_gates/ui/hud/hud_layout_spec.dart';
+import 'package:shadow_gates/ui/hud/hud_minimap.dart';
+import 'package:shadow_gates/ui/hud/hud_nameplate.dart';
+import 'package:shadow_gates/ui/hud/hud_widgets.dart';
+import 'package:shadow_gates/ui/quest_panel.dart';
+import 'package:shadow_gates/ui/settings_panel.dart';
+import 'package:shadow_gates/ui/sg_joystick.dart';
+import 'package:shadow_gates/ui/shop_panel.dart';
+
+const List<Size> kRequiredViewports = [
+  Size(640, 360),
+  Size(720, 360),
+  Size(800, 360),
+  Size(844, 390),
+  Size(915, 412),
+  Size(960, 432),
+  Size(1280, 720),
+];
+
+const List<EdgeInsets> kSafePaddings = [
+  EdgeInsets.zero,
+  EdgeInsets.fromLTRB(24, 20, 18, 12),
+  EdgeInsets.fromLTRB(48, 0, 12, 0),
+];
+
+void expectRectInside(Rect rect, Size size, String label) {
+  expect(rect.left, greaterThanOrEqualTo(-1e-6), reason: '$label left');
+  expect(rect.top, greaterThanOrEqualTo(-1e-6), reason: '$label top');
+  expect(rect.right, lessThanOrEqualTo(size.width + 1e-6), reason: '$label right');
+  expect(
+    rect.bottom,
+    lessThanOrEqualTo(size.height + 1e-6),
+    reason: '$label bottom',
+  );
+}
+
+Future<GameController> pumpGame(
+  WidgetTester tester, {
+  required Size size,
+  required AppLanguage language,
+  EdgeInsets padding = const EdgeInsets.fromLTRB(24, 20, 18, 12),
+}) async {
+  final originalLanguage = AppLocale.current.value;
+  AppLocale.setLanguage(language);
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  tester.view.padding = FakeViewPadding(
+    left: padding.left,
+    top: padding.top,
+    right: padding.right,
+    bottom: padding.bottom,
+  );
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    tester.view.resetPadding();
+    AppLocale.setLanguage(originalLanguage);
+  });
+  await tester.pumpWidget(
+    ValueListenableBuilder<AppLanguage>(
+      valueListenable: AppLocale.current,
+      builder: (_, active, _) => MaterialApp(
+        builder: (_, child) => Directionality(
+          textDirection: active == AppLanguage.ar
+              ? TextDirection.rtl
+              : TextDirection.ltr,
+          child: child!,
+        ),
+        home: const GameScreen(),
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 20));
+  return tester.widget<HudMinimap>(find.byType(HudMinimap)).controller;
+}
+
+Future<void> pumpFrames(WidgetTester tester, [int frames = 5]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+}
+
+Future<void> enterDungeon(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('hud_primary_action')));
+  await tester.pump();
+  await tester.tap(find.text(AppLocale.t('enter_free')).first);
+  await tester.pump();
+  final ok = find.text(AppLocale.t('ok'));
+  if (ok.evaluate().isNotEmpty) {
+    await tester.tap(ok);
+    await tester.pump();
+  }
+}
+
+Future<void> closeModal(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.close));
+  await tester.pump();
+  await pumpFrames(tester, 3);
+}
+
+void main() {
+  setUp(() {
+    SaveStore.resetForTesting();
+    SaveStore.configureForTesting(
+      writer: (_, _) async => true,
+      retryDelays: const [],
+    );
+  });
+  tearDown(SaveStore.resetForTesting);
+
+  group('Responsive HUD geometry', () {
+    for (final viewport in kRequiredViewports) {
+      for (final padding in kSafePaddings) {
+        test(
+          'layout invariants at ${viewport.width.toInt()}x${viewport.height.toInt()} '
+          'safe=$padding',
+          () {
+            final layout = HudLayout.resolve(
+              size: viewport,
+              safePadding: padding,
+            );
+            final metrics = layout.metrics;
+            const eps = 1e-6;
+
+            // 1. No overlapping interactive hitboxes anywhere.
+            expect(layout.overlappingHitAreas(), isEmpty);
+
+            // 2. Size hierarchy: minimap > joystick > primary > secondary.
+            expect(metrics.minimapDiameter, greaterThan(metrics.joystickDiameter));
+            expect(metrics.joystickDiameter, greaterThan(metrics.primaryDiameter));
+            expect(metrics.primaryDiameter, greaterThan(metrics.secondaryDiameter));
+
+            // 3. Every interactive target meets the 48dp minimum.
+            expect(metrics.primaryHitSize, greaterThanOrEqualTo(48));
+            expect(metrics.secondaryHitSize, greaterThanOrEqualTo(48));
+            expect(metrics.shortcutHitSize, greaterThanOrEqualTo(48));
+            expect(metrics.utilityHitSize, greaterThanOrEqualTo(48));
+            expect(layout.questPillTouchRect.height, greaterThanOrEqualTo(48));
+
+            // 4. Circular controls stay circular (square visual/hit bounds).
+            expect(layout.minimapRect.width, closeTo(layout.minimapRect.height, eps));
+            expect(layout.portraitRect.width, closeTo(layout.portraitRect.height, eps));
+            expect(layout.joystickRect.width, closeTo(layout.joystickRect.height, eps));
+            expect(layout.primaryRect.width, closeTo(layout.primaryRect.height, eps));
+            for (final shortcut in layout.shortcutRects) {
+              expect(shortcut.width, closeTo(shortcut.height, eps));
+              expect(shortcut.width, greaterThanOrEqualTo(48 - eps));
+            }
+            expect(layout.settingsRect.width, closeTo(layout.settingsRect.height, eps));
+            expect(layout.menuRect.width, closeTo(layout.menuRect.height, eps));
+            expect(layout.radialSlots, hasLength(7));
+            for (final slot in layout.radialSlots) {
+              expect(slot.rect.width, closeTo(slot.rect.height, eps));
+              expect(slot.visualRect.width, closeTo(slot.visualRect.height, eps));
+              expect(slot.hitSize, greaterThanOrEqualTo(48));
+              expect(slot.hitSize, greaterThanOrEqualTo(slot.visualSize - eps));
+              expect(slot.hitRadius, closeTo(slot.hitSize / 2, eps));
+            }
+
+            // 5. Anchors: black-ghost fixed corners, never mirrored.
+            final leftEdge = padding.left + metrics.margin;
+            final rightEdge = viewport.width - padding.right - metrics.margin;
+            final topEdge = padding.top + metrics.margin;
+            final bottomEdge = viewport.height - padding.bottom - metrics.margin;
+            expect(layout.portraitRect.left, closeTo(leftEdge, eps));
+            expect(layout.portraitRect.top, closeTo(topEdge, eps));
+            expect(
+              layout.statusPanelRect.left,
+              closeTo(layout.portraitRect.right - metrics.portraitOverlap, eps),
+            );
+            expect(layout.joystickRect.left, closeTo(leftEdge, eps));
+            expect(layout.joystickRect.bottom, closeTo(bottomEdge, eps));
+            expect(layout.minimapRect.right, closeTo(rightEdge, eps));
+            expect(layout.minimapRect.top, closeTo(topEdge, eps));
+            expect(layout.primaryRect.right, closeTo(rightEdge, eps));
+            expect(layout.primaryRect.bottom, closeTo(bottomEdge, eps));
+            expect(layout.joystickRect.center.dx, lessThan(viewport.width / 2));
+            expect(layout.primaryRect.center.dx, greaterThan(viewport.width / 2));
+            expect(layout.minimapRect.center.dx, greaterThan(viewport.width / 2));
+            expect(layout.minimapRect.center.dy, lessThan(viewport.height / 2));
+            expect(layout.joystickRect.center.dy, greaterThan(viewport.height / 2));
+            expect(layout.primaryRect.center.dy, greaterThan(viewport.height / 2));
+
+            // 6. Three horizontal shortcuts under the status cluster.
+            expect(layout.shortcutRects, hasLength(3));
+            for (var i = 0; i < 3; i++) {
+              expect(layout.shortcutRects[i].top, closeTo(layout.shortcutRects[0].top, eps));
+              expect(layout.shortcutRects[i].left, greaterThan(layout.shortcutRects[0].left - eps));
+              expect(
+                layout.shortcutRects[i].top,
+                greaterThanOrEqualTo(math.max(layout.portraitRect.bottom, layout.statusPanelRect.bottom) - eps),
+              );
+            }
+
+            // 7. Currency strip directly under minimap.
+            expect(
+              layout.currencyStripRect.top,
+              closeTo(layout.minimapRect.bottom + metrics.gap, eps),
+            );
+            expect(layout.currencyStripRect.width, closeTo(layout.minimapRect.width, eps));
+
+            // 8. Quest pill bottom-center, between joystick and radial cluster.
+            expect(
+              layout.questPillRect.center.dx,
+              closeTo(viewport.width / 2, eps),
+            );
+            expect(layout.questPillRect.bottom, closeTo(bottomEdge, eps));
+            expect(layout.questPillRect.width, greaterThanOrEqualTo(80));
+            expect(layout.questPillTouchRect.width, closeTo(layout.questPillRect.width, eps));
+            expect(layout.questPillTouchRect.bottom, lessThanOrEqualTo(bottomEdge + eps));
+
+            // 9. Radial ring order/angles and distances from primary center.
+            for (var i = 0; i < layout.radialSlots.length; i++) {
+              final slot = layout.radialSlots[i];
+              final expectedRing =
+                  i < 3 ? HudRadialRing.inner : HudRadialRing.outer;
+              final expectedAngle = i < 3
+                  ? HudLayoutSpec.innerRadialAngles[i]
+                  : HudLayoutSpec.outerRadialAngles[i - 3];
+              expect(slot.ring, expectedRing);
+              expect(slot.angleDegrees, expectedAngle);
+              expect(slot.index, i);
+              final offset = slot.center - layout.primaryRect.center;
+              final expectedRadius = i < 3
+                  ? metrics.radialInnerRadius
+                  : metrics.radialOuterRadius;
+              expect(offset.distance, closeTo(expectedRadius, eps));
+              final angle = ((math.atan2(offset.dy, offset.dx) * 180 / math.pi) %
+                          360 +
+                      360) %
+                  360;
+              expect(angle, closeTo(expectedAngle % 360, 1e-4));
+            }
+
+            // 10. All zones remain inside the viewport and safe area.
+            expectRectInside(layout.portraitRect, viewport, 'portrait');
+            expectRectInside(layout.statusPanelRect, viewport, 'statusPanel');
+            expectRectInside(layout.regionPillRect, viewport, 'regionPill');
+            expectRectInside(layout.minimapRect, viewport, 'minimap');
+            expectRectInside(layout.settingsRect, viewport, 'settings');
+            expectRectInside(layout.menuRect, viewport, 'menu');
+            expectRectInside(layout.currencyStripRect, viewport, 'currency');
+            expectRectInside(layout.questPillRect, viewport, 'questPill');
+            expectRectInside(layout.questPillTouchRect, viewport, 'questPillTouch');
+            expectRectInside(layout.joystickRect, viewport, 'joystick');
+            expectRectInside(layout.primaryRect, viewport, 'primary');
+            expectRectInside(layout.bossBarRect, viewport, 'bossBar');
+            expectRectInside(layout.saveStatusRect, viewport, 'saveStatus');
+            expectRectInside(layout.statusBannerRect, viewport, 'statusBanner');
+            expectRectInside(layout.comboRect, viewport, 'combo');
+            expectRectInside(layout.hubStoryRect, viewport, 'hubStory');
+            expectRectInside(layout.menuPopupRect, viewport, 'menuPopup');
+            for (final slot in layout.radialSlots) {
+              expectRectInside(slot.rect, viewport, 'radial_${slot.index}');
+            }
+            for (final area in layout.hitAreas) {
+              if (area.isCircle) {
+                expect(area.center!.dx - area.radius!, greaterThanOrEqualTo(padding.left - eps));
+                expect(area.center!.dx + area.radius!, lessThanOrEqualTo(viewport.width - padding.right + eps));
+                expect(area.center!.dy - area.radius!, greaterThanOrEqualTo(padding.top - eps));
+                expect(area.center!.dy + area.radius!, lessThanOrEqualTo(viewport.height - padding.bottom + eps));
+              } else {
+                expect(area.rect!.left, greaterThanOrEqualTo(padding.left - eps));
+                expect(area.rect!.right, lessThanOrEqualTo(viewport.width - padding.right + eps));
+                expect(area.rect!.top, greaterThanOrEqualTo(padding.top - eps));
+                expect(area.rect!.bottom, lessThanOrEqualTo(viewport.height - padding.bottom + eps));
+              }
+            }
+          },
+        );
+      }
+    }
+
+    test('circle sizes scale primarily with viewport height', () {
+      final narrow = HudLayout.resolve(
+        size: const Size(640, 360),
+        safePadding: EdgeInsets.zero,
+      ).metrics;
+      final wide = HudLayout.resolve(
+        size: const Size(960, 360),
+        safePadding: EdgeInsets.zero,
+      ).metrics;
+      expect(narrow.minimapDiameter, closeTo(wide.minimapDiameter, 1e-6));
+      expect(narrow.joystickDiameter, closeTo(wide.joystickDiameter, 1e-6));
+      expect(narrow.primaryDiameter, closeTo(wide.primaryDiameter, 1e-6));
+      expect(narrow.secondaryDiameter, closeTo(wide.secondaryDiameter, 1e-6));
+
+      final handheld = HudLayout.resolve(
+        size: const Size(844, 390),
+        safePadding: EdgeInsets.zero,
+      ).metrics;
+      final tablet = HudLayout.resolve(
+        size: const Size(1280, 720),
+        safePadding: EdgeInsets.zero,
+      ).metrics;
+      expect(tablet.minimapDiameter, greaterThan(handheld.minimapDiameter));
+      expect(tablet.joystickDiameter, greaterThan(handheld.joystickDiameter));
+      expect(tablet.primaryDiameter, greaterThan(handheld.primaryDiameter));
+      expect(tablet.secondaryDiameter, greaterThan(handheld.secondaryDiameter));
+      expect(tablet.unit, greaterThan(handheld.unit));
+    });
+
+    test('safe-area insets shift anchors without changing circle sizes', () {
+      final zero = HudLayout.resolve(
+        size: const Size(844, 390),
+        safePadding: EdgeInsets.zero,
+      );
+      final inset = HudLayout.resolve(
+        size: const Size(844, 390),
+        safePadding: const EdgeInsets.fromLTRB(24, 20, 18, 12),
+      );
+      expect(inset.portraitRect.left - zero.portraitRect.left, closeTo(24, 1e-6));
+      expect(inset.portraitRect.top - zero.portraitRect.top, closeTo(20, 1e-6));
+      expect(inset.minimapRect.right - zero.minimapRect.right, closeTo(-18, 1e-6));
+      expect(inset.minimapRect.top - zero.minimapRect.top, closeTo(20, 1e-6));
+      expect(inset.joystickRect.left - zero.joystickRect.left, closeTo(24, 1e-6));
+      expect(inset.joystickRect.bottom - zero.joystickRect.bottom, closeTo(-12, 1e-6));
+      expect(inset.primaryRect.right - zero.primaryRect.right, closeTo(-18, 1e-6));
+      expect(inset.primaryRect.bottom - zero.primaryRect.bottom, closeTo(-12, 1e-6));
+      expect(inset.metrics.minimapDiameter, closeTo(zero.metrics.minimapDiameter, 1e-6));
+      expect(inset.metrics.joystickDiameter, closeTo(zero.metrics.joystickDiameter, 1e-6));
+    });
+  });
+
+  group('Circular hit testing and HUD control states', () {
+    testWidgets('circular hitbox rejects square corners and accepts center',
+        (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  left: 100,
+                  top: 100,
+                  child: HudCircleButton(
+                    key: const Key('circle'),
+                    actionId: 'test',
+                    label: 'TEST',
+                    hitSize: 48,
+                    visualSize: 40,
+                    onTap: () => taps++,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final origin = tester.getTopLeft(find.byKey(const Key('circle')));
+      // Top-left corner of the 48x48 square is outside the circular hitbox.
+      await tester.tapAt(origin + const Offset(1, 1));
+      await tester.pump();
+      expect(taps, 0);
+      // Center hits cleanly.
+      await tester.tapAt(origin + const Offset(24, 24));
+      await tester.pump();
+      expect(taps, 1);
+    });
+
+    testWidgets('pressed, disabled, selected, cooldown and notification states',
+        (tester) async {
+      var taps = 0;
+      Widget host(HudCircleButton button) => MaterialApp(
+            home: Scaffold(body: Center(child: button)),
+          );
+
+      HudCircleButton make({
+        bool enabled = true,
+        bool selected = false,
+        double cooldown = 0,
+        bool notification = false,
+      }) =>
+          HudCircleButton(
+            key: const Key('btn'),
+            actionId: 'act',
+            label: 'ACT',
+            hitSize: 48,
+            visualSize: 48,
+            enabled: enabled,
+            selected: selected,
+            cooldown: cooldown,
+            cooldownMax: 4,
+            notification: notification,
+            iconAssetId: HudLayoutSpec.assetIconGate,
+            onTap: () => taps++,
+          );
+
+      // Pressed scale animation.
+      await tester.pumpWidget(host(make()));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('btn'))),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      final pressedScale = tester.widget<AnimatedScale>(
+        find.descendant(
+          of: find.byKey(const Key('btn')),
+          matching: find.byType(AnimatedScale),
+        ),
+      );
+      expect(pressedScale.scale, closeTo(0.92, 1e-6));
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 160));
+      final releasedScale = tester.widget<AnimatedScale>(
+        find.descendant(
+          of: find.byKey(const Key('btn')),
+          matching: find.byType(AnimatedScale),
+        ),
+      );
+      expect(releasedScale.scale, 1.0);
+      expect(taps, 1);
+
+      // Disabled: not interactive and tapping does nothing.
+      await tester.pumpWidget(host(make(enabled: false)));
+      final disabled = tester.widget<HudCircleButton>(
+        find.byKey(const Key('btn')),
+      );
+      expect(disabled.interactive, isFalse);
+      expect(disabled.disabled, isTrue);
+      await tester.tap(find.byKey(const Key('btn')));
+      await tester.pump();
+      expect(taps, 1);
+
+      // Selected + notification + cooldown render all state affordances.
+      await tester.pumpWidget(
+        host(make(selected: true, notification: true, cooldown: 2.5)),
+      );
+      final cooling = tester.widget<HudCircleButton>(
+        find.byKey(const Key('btn')),
+      );
+      expect(cooling.selected, isTrue);
+      expect(cooling.onCooldown, isTrue);
+      expect(cooling.interactive, isFalse);
+      expect(find.byKey(const Key('hud_notify_act')), findsOneWidget);
+      expect(find.text('2.5'), findsOneWidget);
+      final semantics = tester
+          .widgetList<Semantics>(
+            find.descendant(
+              of: find.byKey(const Key('btn')),
+              matching: find.byType(Semantics),
+            ),
+          )
+          .where((s) => s.properties.selected ?? false);
+      expect(semantics, isNotEmpty);
+      await tester.tap(find.byKey(const Key('btn')));
+      await tester.pump();
+      expect(taps, 1);
+    });
+
+    testWidgets('asset registry resolves descriptors and allows art overrides',
+        (tester) async {
+      expect(
+        SgHudAssets.descriptor(HudLayoutSpec.assetIconGate)!.kind,
+        HudAssetKind.icon,
+      );
+      for (final className in HudLayoutSpec.portraitClasses) {
+        final descriptor =
+            SgHudAssets.descriptor(HudLayoutSpec.portraitAssetFor(className));
+        expect(descriptor, isNotNull);
+        expect(descriptor!.kind, HudAssetKind.portrait);
+      }
+      expect(SgHudAssets.descriptor('sg.hud.unknown'), isNull);
+
+      const overrideKey = Key('art_override');
+      SgHudAssets.registerOverride(
+        HudLayoutSpec.assetIconGate,
+        (context, visual) => SizedBox(
+          key: overrideKey,
+          width: visual.size,
+          height: visual.size,
+          child: const ColoredBox(color: Colors.purple),
+        ),
+      );
+      addTearDown(() => SgHudAssets.removeOverride(HudLayoutSpec.assetIconGate));
+      expect(SgHudAssets.hasOverride(HudLayoutSpec.assetIconGate), isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Center(
+              child: SgHudAssets.resolve(
+                context,
+                HudLayoutSpec.assetIconGate,
+                size: 32,
+                accent: Colors.cyan,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(overrideKey), findsOneWidget);
+
+      SgHudAssets.removeOverride(HudLayoutSpec.assetIconGate);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Center(
+              child: SgHudAssets.resolve(
+                context,
+                HudLayoutSpec.assetIconGate,
+                size: 32,
+                accent: Colors.cyan,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(overrideKey), findsNothing);
+      expect(find.byIcon(Icons.blur_circular), findsOneWidget);
+    });
+  });
+
+  group('HUD across required viewports and locales', () {
+    for (final viewport in kRequiredViewports) {
+      for (final language in AppLanguage.values) {
+        testWidgets(
+          'GameScreen HUD renders at ${viewport.width.toInt()}x${viewport.height.toInt()} '
+          'in ${language.name}',
+          (tester) async {
+            final controller = await pumpGame(
+              tester,
+              size: viewport,
+              language: language,
+            );
+            final sim = controller.sim;
+            expect(tester.takeException(), isNull);
+
+            // Every major HUD zone exists.
+            for (final key in const [
+              'hud_portrait',
+              'hud_status_panel',
+              'hud_minimap',
+              'hud_currency_strip',
+              'hud_settings',
+              'hud_menu',
+              'hud_primary_action',
+              'hud_quest_pill',
+              'hud_player_nameplate',
+              'hud_shortcut_language',
+              'hud_shortcut_debug',
+              'hud_shortcut_pause',
+              'hud_region_pill',
+            ]) {
+              expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+            }
+            expect(find.byType(SgJoystick), findsOneWidget);
+            for (final id in const [
+              'hub_sword',
+              'hub_skills',
+              'hub_quests',
+              'hub_forge',
+              'hub_hero',
+              'hub_shadows',
+              'hub_shop',
+            ]) {
+              expect(find.byKey(Key('hud_radial_$id')), findsOneWidget, reason: id);
+            }
+
+            // Hub primary and radial labels localize correctly.
+            expect(
+              find.byTooltip(AppLocale.t('enter_gate')),
+              findsOneWidget,
+            );
+            expect(find.byTooltip(AppLocale.t('shop')), findsOneWidget);
+            expect(
+              find.byTooltip(AppLocale.t('enter_gate')).evaluate().length,
+              1,
+            );
+            expect(
+              find.byTooltip(AppLocale.t('shop')).evaluate().length,
+              1,
+            );
+
+            // Region label uses locale text direction.
+            final regionText = tester.widget<Text>(
+              find.byKey(const Key('hud_region_label')),
+            );
+            expect(regionText.data, AppLocale.t('region_city_main'));
+            expect(
+              Directionality.of(tester.element(find.byKey(const Key('hud_region_label')))),
+              language == AppLanguage.ar
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+            );
+
+            // Quest pill binds to the first unclaimed objective and shows
+            // localized title/progress.
+            final firstQuest = QuestDef.catalog.first;
+            expect(
+              tester.widget<Text>(find.byKey(const Key('hud_quest_title'))).data,
+              AppLocale.t('${firstQuest.id}_title'),
+            );
+            expect(
+              tester
+                  .widget<Text>(find.byKey(const Key('hud_quest_progress')))
+                  .data,
+              AppLocale.t('hud_quest_progress', {
+                'c': '${sim.questProgress(firstQuest).clamp(0, firstQuest.target)}',
+                't': '${firstQuest.target}',
+              }),
+            );
+
+            // Fixed corner anchors survive RTL/LTR (no gameplay mirroring).
+            final joystickCenter = tester.getCenter(find.byType(SgJoystick));
+            final primaryCenter =
+                tester.getCenter(find.byKey(const Key('hud_primary_action')));
+            final minimapCenter =
+                tester.getCenter(find.byKey(const Key('hud_minimap')));
+            final portraitCenter =
+                tester.getCenter(find.byKey(const Key('hud_portrait')));
+            expect(joystickCenter.dx, lessThan(viewport.width / 2));
+            expect(joystickCenter.dy, greaterThan(viewport.height / 2));
+            expect(primaryCenter.dx, greaterThan(viewport.width / 2));
+            expect(primaryCenter.dy, greaterThan(viewport.height / 2));
+            expect(minimapCenter.dx, greaterThan(viewport.width / 2));
+            expect(minimapCenter.dy, lessThan(viewport.height / 2));
+            expect(portraitCenter.dx, lessThan(viewport.width / 2));
+            expect(portraitCenter.dy, lessThan(viewport.height / 2));
+
+            // Shortcuts under the status cluster form a horizontal row.
+            final shortcutRects = [
+              for (final key in const [
+                'hud_shortcut_language',
+                'hud_shortcut_debug',
+                'hud_shortcut_pause',
+              ])
+                tester.getRect(find.byKey(Key(key))),
+            ];
+            for (final rect in shortcutRects) {
+              expect(rect.top, closeTo(shortcutRects[0].top, 0.5));
+              expect(rect.width, closeTo(rect.height, 0.5));
+            }
+            expect(shortcutRects[1].left, greaterThan(shortcutRects[0].left));
+            expect(shortcutRects[2].left, greaterThan(shortcutRects[1].left));
+            final statusRect =
+                tester.getRect(find.byKey(const Key('hud_status_panel')));
+            expect(shortcutRects[0].top, greaterThan(statusRect.bottom - 0.5));
+
+            // Currency strip under minimap and bound to live economy.
+            final currencyRect =
+                tester.getRect(find.byKey(const Key('hud_currency_strip')));
+            expect(currencyRect.top, greaterThanOrEqualTo(minimapCenter.dy + 10));
+            expect(
+              tester.widget<Text>(find.byKey(const Key('hud_currency_gold'))).data,
+              '${sim.economy.gold}',
+            );
+            expect(
+              tester.widget<Text>(find.byKey(const Key('hud_currency_keys'))).data,
+              '${sim.economy.gateKeys}',
+            );
+
+            // No text overflows / render exceptions.
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+
+    testWidgets('language shortcut switches AR/EN copy without moving controls',
+        (tester) async {
+      const size = Size(844, 390);
+      final controller = await pumpGame(
+        tester,
+        size: size,
+        language: AppLanguage.ar,
+      );
+      // Reset to Arabic explicitly because pumpGame preserves initial map.
+      AppLocale.setLanguage(AppLanguage.ar);
+      await tester.pump();
+      expect(AppLocale.isAr, isTrue);
+      expect(find.byTooltip(AppLocale.t('enter_gate')), findsOneWidget);
+      expect(find.byTooltip('دخول البوابة'), findsOneWidget);
+      final beforeJoystick = tester.getRect(find.byType(SgJoystick));
+      final beforePrimary =
+          tester.getRect(find.byKey(const Key('hud_primary_action')));
+      final beforeMinimap = tester.getRect(find.byKey(const Key('hud_minimap')));
+      final beforeSettings = tester.getRect(find.byKey(const Key('hud_settings')));
+
+      await tester.tap(find.byKey(const Key('hud_shortcut_language')));
+      await tester.pump();
+      await pumpFrames(tester, 2);
+      expect(AppLocale.isAr, isFalse);
+      expect(find.byTooltip('ENTER GATE'), findsOneWidget);
+      expect(find.byTooltip('دخول البوابة'), findsNothing);
+      expect(controller.sim.phase, GamePhase.hub);
+
+      expect(tester.getRect(find.byType(SgJoystick)), beforeJoystick);
+      expect(
+        tester.getRect(find.byKey(const Key('hud_primary_action'))),
+        beforePrimary,
+      );
+      expect(find.byKey(const Key('hud_minimap')).evaluate(), isNotEmpty);
+      expect(tester.getRect(find.byKey(const Key('hud_minimap'))), beforeMinimap);
+      expect(tester.getRect(find.byKey(const Key('hud_settings'))), beforeSettings);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+      expect(find.byTooltip(AppLocale.t('tt_settings')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final viewport in const [Size(640, 360), Size(1280, 720)]) {
+      for (final language in AppLanguage.values) {
+        testWidgets(
+          'dungeon HUD, quick menu and pause overlays fit at '
+          '${viewport.width.toInt()}x${viewport.height.toInt()} in ${language.name}',
+          (tester) async {
+            await pumpGame(tester, size: viewport, language: language);
+            await enterDungeon(tester);
+            await pumpFrames(tester, 4);
+            expect(find.byKey(const Key('hud_primary_action')), findsOneWidget);
+            expect(find.text(AppLocale.t('slash')), findsOneWidget);
+            expect(find.byKey(const Key('hud_radial_arise')), findsOneWidget);
+            expect(find.byKey(const Key('hud_radial_auto')), findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            await tester.tap(find.byKey(const Key('hud_menu')));
+            await tester.pump();
+            expect(find.byKey(const Key('hud_quick_menu')), findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            await tester.tap(find.byKey(const Key('hud_menu_barrier')));
+            await tester.pump();
+            expect(find.byKey(const Key('hud_quick_menu')), findsNothing);
+
+            await tester.tap(find.byKey(const Key('hud_shortcut_pause')));
+            await tester.pump();
+            expect(find.text(AppLocale.t('paused')), findsOneWidget);
+            expect(find.text(AppLocale.t('resume')), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+  });
+
+  group('Real game-state bindings', () {
+    testWidgets('status bars, level, rank, CP and currency track simulation',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+
+      HudStatBar bar(String key) =>
+          tester.widget<HudStatBar>(find.byKey(Key(key)));
+      expect(
+        bar('hud_hp_bar').ratio,
+        closeTo(sim.playerHp / sim.derived.maxHp, 0.02),
+      );
+      expect(
+        bar('hud_mp_bar').ratio,
+        closeTo(sim.playerMp / sim.derived.maxMp, 0.02),
+      );
+      expect(bar('hud_xp_bar').ratio, closeTo(sim.xpRatio, 1e-3));
+
+      // Mutate live state and wait for the throttled HUD refresh.
+      sim.playerHp = sim.derived.maxHp * 0.4;
+      sim.playerMp = sim.derived.maxMp * 0.25;
+      sim.level = 7;
+      sim.xp = (sim.xpToNextLevel * 0.5).floor();
+      sim.economy.silver = 4321;
+      sim.economy.gold = 99;
+      sim.economy.manaCrystals = 77;
+      sim.economy.gateKeys = 3;
+      await pumpFrames(tester, 6);
+
+      expect(
+        bar('hud_hp_bar').ratio,
+        closeTo(sim.playerHp / sim.derived.maxHp, 0.02),
+      );
+      expect(
+        bar('hud_mp_bar').ratio,
+        closeTo(sim.playerMp / sim.derived.maxMp, 0.02),
+      );
+      expect(bar('hud_xp_bar').ratio, closeTo(sim.xpRatio, 1e-3));
+      expect(bar('hud_hp_bar').ratio, lessThan(0.75));
+      expect(bar('hud_mp_bar').ratio, lessThan(0.6));
+      expect(find.textContaining('${AppLocale.t('lv')}7'), findsOneWidget);
+      expect(find.textContaining('${AppLocale.t('cp')} '), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_currency_silver'))).data,
+        '4321',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_currency_gold'))).data,
+        '99',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_currency_crystals'))).data,
+        '77',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_currency_keys'))).data,
+        '3',
+      );
+
+      // Notification dot reflects live claimable/point state.
+      expect(find.byKey(const Key('hud_notify_hub_hero')), findsOneWidget);
+      sim.statPoints = 0;
+      await pumpFrames(tester, 6);
+      expect(find.byKey(const Key('hud_notify_hub_hero')), findsNothing);
+      sim.statPoints = 3;
+      await pumpFrames(tester, 6);
+      expect(find.byKey(const Key('hud_notify_hub_hero')), findsOneWidget);
+
+      // Minimap painter stays bound to the live simulation.
+      final minimapPaint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byKey(const Key('hud_minimap')),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+      expect(minimapPaint.painter, isA<HudMinimapPainter>());
+      expect((minimapPaint.painter! as HudMinimapPainter).sim, same(sim));
+    });
+
+    testWidgets('quest pill switches between active, claimable and daily states',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      final first = QuestDef.catalog.first;
+      expect(find.byKey(const Key('hud_quest_claim_dot')), findsNothing);
+
+      sim.nodesGathered = first.target;
+      await pumpFrames(tester, 6);
+      expect(find.byKey(const Key('hud_quest_claim_dot')), findsOneWidget);
+      expect(find.byKey(const Key('hud_notify_hub_quests')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_quest_progress'))).data,
+        AppLocale.t('hud_quest_progress', {
+          'c': '${first.target}',
+          't': '${first.target}',
+        }),
+      );
+
+      // Claim all quests so the pill falls through to the daily trial state.
+      sim.claimedQuestIds.addAll(QuestDef.catalog.map((q) => q.id));
+      sim.dailyDateKey = '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}';
+      sim.dailyTrialClaimed = false;
+      sim.dailyKills = 10;
+      sim.dailyGathers = 3;
+      sim.dailyGates = 1;
+      await pumpFrames(tester, 6);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_quest_title'))).data,
+        AppLocale.t('hud_quest_daily'),
+      );
+      expect(find.byKey(const Key('hud_quest_claim_dot')), findsOneWidget);
+
+      // Claim the daily trial so the pill shows all-done.
+      sim.dailyTrialClaimed = true;
+      await pumpFrames(tester, 6);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_quest_title'))).data,
+        AppLocale.t('hud_quest_done'),
+      );
+      expect(find.byKey(const Key('hud_quest_claim_dot')), findsNothing);
+
+      // Tapping the pill opens the quest book.
+      await tester.tap(find.byKey(const Key('hud_quest_pill')));
+      await tester.pump();
+      expect(find.byType(QuestPanel), findsOneWidget);
+      expect(find.byType(SgJoystick), findsNothing);
+      await closeModal(tester);
+      expect(find.byType(SgJoystick), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Hub HUD actions and quick menu', () {
+    testWidgets('radial secondaries and primary open their real panels',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+
+      Future<void> openAndClose(
+        String key,
+        Type expectedPanel, {
+        void Function()? verify,
+      }) async {
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pump();
+        expect(find.byType(expectedPanel), findsOneWidget, reason: key);
+        expect(find.byType(SgJoystick), findsNothing, reason: key);
+        verify?.call();
+        await closeModal(tester);
+        expect(find.byType(expectedPanel), findsNothing, reason: key);
+        expect(find.byType(SgJoystick), findsOneWidget, reason: key);
+      }
+
+      await openAndClose('hud_primary_action', GateSelectPanel);
+      await openAndClose('hud_radial_hub_sword', GateSelectPanel);
+      await openAndClose(
+        'hud_radial_hub_skills',
+        CharacterPanel,
+        verify: () {
+          final context = tester.element(find.byType(TabBar));
+          expect(DefaultTabController.of(context).index, 0);
+        },
+      );
+      await openAndClose('hud_radial_hub_quests', QuestPanel);
+      await openAndClose('hud_radial_hub_forge', ForgePanel);
+      await openAndClose('hud_radial_hub_hero', CharacterPanel);
+      await openAndClose(
+        'hud_radial_hub_shadows',
+        CharacterPanel,
+        verify: () {
+          final context = tester.element(find.byType(TabBar));
+          expect(DefaultTabController.of(context).index, 2);
+        },
+      );
+      await openAndClose('hud_radial_hub_shop', ShopPanel);
+      await openAndClose('hud_settings', SettingsPanel);
+
+      // Hub pause shortcut is contextually unavailable.
+      final pauseButton = tester.widget<HudCircleButton>(
+        find.byKey(const Key('hud_shortcut_pause')),
+      );
+      expect(pauseButton.enabled, isFalse);
+      expect(pauseButton.onTap, isNull);
+      expect(sim.phase, GamePhase.hub);
+    });
+
+    testWidgets('three-dot menu opens compact quick menu and routes to panels',
+        (tester) async {
+      await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      await tester.tap(find.byKey(const Key('hud_menu')));
+      await tester.pump();
+      expect(find.byKey(const Key('hud_quick_menu')), findsOneWidget);
+      expect(find.byType(SgJoystick), findsNothing);
+      expect(find.byKey(const Key('hud_menu_item_gates')), findsOneWidget);
+      expect(find.byKey(const Key('hud_menu_item_character')), findsOneWidget);
+      expect(find.byKey(const Key('hud_menu_item_forge')), findsOneWidget);
+      expect(find.byKey(const Key('hud_menu_item_quests')), findsOneWidget);
+      expect(find.byKey(const Key('hud_menu_item_shop')), findsOneWidget);
+
+      // Barrier closes the menu.
+      await tester.tapAt(const Offset(10, 200));
+      await tester.pump();
+      expect(find.byKey(const Key('hud_quick_menu')), findsNothing);
+      expect(find.byType(SgJoystick), findsOneWidget);
+
+      // Selecting an entry closes the menu and opens the target panel.
+      await tester.tap(find.byKey(const Key('hud_menu')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('hud_menu_item_shop')));
+      await tester.pump();
+      expect(find.byKey(const Key('hud_quick_menu')), findsNothing);
+      expect(find.byType(ShopPanel), findsOneWidget);
+      await closeModal(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('debug shortcut toggles overlay while pause remains disabled in hub',
+        (tester) async {
+      await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      expect(find.byIcon(Icons.bug_report), findsOneWidget); // shortcut icon
+      await tester.tap(find.byKey(const Key('hud_shortcut_debug')));
+      await tester.pump();
+      // Debug overlay adds its own bug_report icon in its header.
+      expect(find.byIcon(Icons.bug_report), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('hud_shortcut_debug')));
+      await tester.pump();
+      expect(find.byIcon(Icons.bug_report), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Dungeon HUD content, cooldowns and contextual actions', () {
+    testWidgets('entering a gate swaps to dungeon radial content and labels',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      await enterDungeon(tester);
+      expect(sim.phase, GamePhase.inDungeon);
+      await pumpFrames(tester, 3);
+
+      // Region pill becomes encounter summary; hub label disappears.
+      expect(find.byKey(const Key('hud_region_pill')), findsOneWidget);
+      expect(find.text(AppLocale.t('region_city_main')), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hud_region_label'))).data,
+        contains(AppLocale.t('wave_short')),
+      );
+
+      // Contextual primary label + dungeon secondaries.
+      final primary = tester.widget<HudCircleButton>(
+        find.byKey(const Key('hud_primary_action')),
+      );
+      expect(primary.label, AppLocale.t('slash'));
+      expect(primary.enabled, isTrue);
+      expect(primary.interactive, isTrue);
+      for (final id in const [
+        'dash',
+        'storm',
+        'domain',
+        'arise',
+        'auto',
+        'hp_potion',
+        'mp_potion',
+      ]) {
+        expect(find.byKey(Key('hud_radial_$id')), findsOneWidget, reason: id);
+      }
+      for (final id in const ['hub_sword', 'hub_shop', 'hub_forge']) {
+        expect(find.byKey(Key('hud_radial_$id')), findsNothing, reason: id);
+      }
+      expect(find.byTooltip(AppLocale.t('enter_gate')), findsNothing);
+
+      // ARISE is contextually unavailable without corpses.
+      final arise = tester.widget<HudCircleButton>(
+        find.byKey(const Key('hud_radial_arise')),
+      );
+      expect(sim.canAriseNearby, isFalse);
+      expect(arise.enabled, isFalse);
+      expect(arise.interactive, isFalse);
+
+      // Pause shortcut becomes enabled in active dungeon.
+      final pause = tester.widget<HudCircleButton>(
+        find.byKey(const Key('hud_shortcut_pause')),
+      );
+      expect(pause.enabled, isTrue);
+      expect(pause.interactive, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('contextual primary, potions, auto and cooldown states bind live',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      await enterDungeon(tester);
+      await pumpFrames(tester, 2);
+      final primaryFinder = find.byKey(const Key('hud_primary_action'));
+
+      // Slash casts immediately and puts the primary on cooldown.
+      final arcsBefore = sim.slashArcs.length;
+      await tester.tap(primaryFinder);
+      await tester.pump();
+      expect(sim.skillCooldowns[SkillId.slash]!, greaterThan(0));
+      expect(sim.slashArcs.length, greaterThan(arcsBefore));
+      expect(
+        tester.widget<HudCircleButton>(primaryFinder).onCooldown,
+        isTrue,
+      );
+      // While cooling down the button is not interactive: no second cast.
+      final arcsAfterCast = sim.slashArcs.length;
+      final cooldownAfterCast = sim.skillCooldowns[SkillId.slash]!;
+      final notInteractive = tester.widget<HudCircleButton>(primaryFinder);
+      expect(notInteractive.interactive, isFalse);
+      await tester.tap(primaryFinder);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(sim.slashArcs.length, lessThanOrEqualTo(arcsAfterCast));
+      expect(
+        sim.skillCooldowns[SkillId.slash]!,
+        lessThan(cooldownAfterCast),
+      );
+
+      // Auto battle toggle reflects selected state and saves.
+      final autoFinder = find.byKey(const Key('hud_radial_auto'));
+      expect(tester.widget<HudCircleButton>(autoFinder).selected, isFalse);
+      await tester.tap(autoFinder);
+      await tester.pump();
+      expect(sim.autoBattleEnabled, isTrue);
+      await pumpFrames(tester, 6);
+      expect(tester.widget<HudCircleButton>(autoFinder).selected, isTrue);
+      await tester.tap(autoFinder);
+      await tester.pump();
+      expect(sim.autoBattleEnabled, isFalse);
+
+      // HP potion disabled at zero, enabled with stock, and consumes on use.
+      final hpFinder = find.byKey(const Key('hud_radial_hp_potion'));
+      final initialPotions = sim.economy.hpPotions;
+      expect(initialPotions, greaterThan(0));
+      expect(tester.widget<HudCircleButton>(hpFinder).enabled, isTrue);
+      sim.playerHp = sim.derived.maxHp * 0.4;
+      await pumpFrames(tester, 6);
+      final hpBefore = sim.playerHp;
+      await tester.tap(hpFinder);
+      await tester.pump();
+      expect(sim.economy.hpPotions, initialPotions - 1);
+      expect(sim.playerHp, greaterThan(hpBefore));
+
+      sim.economy.hpPotions = 0;
+      sim.economy.mpPotions = 0;
+      await pumpFrames(tester, 6);
+      expect(tester.widget<HudCircleButton>(hpFinder).enabled, isFalse);
+      final mpFinder = find.byKey(const Key('hud_radial_mp_potion'));
+      expect(tester.widget<HudCircleButton>(mpFinder).enabled, isFalse);
+      final hpAtZero = sim.playerHp;
+      await tester.tap(hpFinder);
+      await tester.pump();
+      expect(sim.playerHp, hpAtZero);
+
+      // Forced cooldown disables the primary interaction until ready.
+      sim.skillCooldowns[SkillId.slash] = 3.0;
+      await pumpFrames(tester, 2);
+      final cooling = tester.widget<HudCircleButton>(primaryFinder);
+      expect(cooling.cooldown, greaterThan(1.0));
+      expect(cooling.interactive, isFalse);
+      final cooldownLabels = tester
+          .widgetList<Text>(
+            find.descendant(of: primaryFinder, matching: find.byType(Text)),
+          )
+          .map((t) => t.data ?? '');
+      expect(
+        cooldownLabels.any((label) => RegExp(r'^\d+\.\d$').hasMatch(label)),
+        isTrue,
+      );
+      sim.skillCooldowns[SkillId.slash] = 0.0;
+      await pumpFrames(tester, 6);
+      expect(
+        tester.widget<HudCircleButton>(primaryFinder).interactive,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Multi-touch, pointer cancellation and camera independence', () {
+    testWidgets('hub joystick drives movement and resets on pointer cancel',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      final joystick = find.byType(SgJoystick);
+      expect(normalizeJoystick(const Offset(100, 0), 48, 8).dx, 1.0);
+      expect(normalizeJoystick(const Offset(4, 0), 48, 8).dx, 0.0);
+
+      final gesture = await tester.startGesture(tester.getCenter(joystick));
+      await gesture.moveBy(const Offset(42, 0));
+      await pumpFrames(tester, 2);
+      expect(sim.moveInputX, isPositive);
+      expect(sim.moveInputY, closeTo(0, 1e-6));
+
+      // Pointer cancellation must kill movement and reset the knob.
+      await gesture.cancel();
+      await pumpFrames(tester, 2);
+      expect(sim.moveInputX, 0);
+      expect(sim.moveInputY, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('simultaneous joystick + action input, extra pointer ignored',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      await enterDungeon(tester);
+      await pumpFrames(tester, 2);
+      final joystick = find.byType(SgJoystick);
+
+      final movePointer = await tester.startGesture(tester.getCenter(joystick));
+      await movePointer.moveBy(const Offset(40, 0));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(sim.moveInputX, isPositive);
+
+      // A second pointer tapping the primary action does not steal the
+      // joystick or cancel movement, and still fires the action.
+      final arcsBefore = sim.slashArcs.length;
+      final actionPointer = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('hud_primary_action'))),
+      );
+      await actionPointer.up();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(sim.skillCooldowns[SkillId.slash]!, greaterThan(0));
+      expect(sim.slashArcs.length, greaterThan(arcsBefore));
+      expect(sim.moveInputX, isPositive);
+
+      // A third pointer touching the joystick is ignored while the owner
+      // pointer is still held.
+      final otherPointer = await tester.startGesture(
+        tester.getCenter(joystick),
+      );
+      await otherPointer.moveBy(const Offset(-40, 0));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(sim.moveInputX, isPositive);
+
+      await otherPointer.up();
+      await movePointer.up();
+      await pumpFrames(tester, 2);
+      expect(sim.moveInputX, 0);
+      expect(sim.moveInputY, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('HUD geometry stays fixed while camera follows the player',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      await pumpFrames(tester, 2);
+
+      Rect rectOf(String key) => tester.getRect(find.byKey(Key(key)));
+      final keys = [
+        'hud_primary_action',
+        'hud_minimap',
+        'hud_settings',
+        'hud_menu',
+        'hud_quest_pill',
+        'hud_radial_hub_sword',
+        'hud_radial_hub_skills',
+        'hud_radial_hub_forge',
+        'hud_radial_hub_shop',
+        'hud_shortcut_language',
+      ];
+      final before = {for (final k in keys) k: rectOf(k)};
+      final joystickBefore = tester.getRect(find.byType(SgJoystick));
+      final cameraBefore = controller.cameraSnapshot;
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(SgJoystick)),
+      );
+      await gesture.moveBy(const Offset(44, -20));
+      await pumpFrames(tester, 18);
+      await gesture.up();
+      await pumpFrames(tester, 6);
+
+      final cameraAfter = controller.cameraSnapshot;
+      expect(
+        cameraAfter.x != cameraBefore.x || cameraAfter.y != cameraBefore.y,
+        isTrue,
+        reason: 'camera should follow player movement',
+      );
+      for (final k in keys) {
+        expect(rectOf(k), before[k], reason: k);
+      }
+      expect(tester.getRect(find.byType(SgJoystick)), joystickBefore);
+
+      // World nameplate projection does depend on player/camera state.
+      final nameplateBefore = HudWorldNameplate.resolveRect(
+        viewport: const Size(844, 390),
+        camera: cameraBefore,
+        playerX: sim.playerX,
+        playerY: sim.playerY,
+      );
+      final nameplateAfter = HudWorldNameplate.resolveRect(
+        viewport: const Size(844, 390),
+        camera: cameraAfter,
+        playerX: sim.playerX + 2,
+        playerY: sim.playerY - 1,
+      );
+      expect(nameplateAfter, isNot(nameplateBefore));
+
+      // Same projection as DungeonPainter / IsoProjection.
+      final scale = cameraAfter.baseScale * cameraAfter.zoom;
+      final proj = IsoProjection(
+        center: const Offset(844 * 0.5, 390 * 0.54),
+        scale: scale,
+        cameraX: cameraAfter.x,
+        cameraY: cameraAfter.y,
+      );
+      final ground = proj.project(sim.playerX + 2, sim.playerY - 1, 0);
+      final head = proj.project(
+        sim.playerX + 2,
+        sim.playerY - 1,
+        HudWorldNameplate.playerHeadHeight,
+      );
+      expect(head.dx, closeTo(ground.dx, 1e-6));
+      expect(head.dy, lessThan(ground.dy));
+      expect(
+        nameplateAfter.center.dx,
+        closeTo(head.dx, 1e-6),
+      );
+
+      // Nameplate is non-interactive and painted outside the world cache.
+      final ignorePointer = tester.widget<IgnorePointer>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('hud_player_nameplate')),
+              matching: find.byType(IgnorePointer),
+            )
+            .first,
+      );
+      expect(ignorePointer.ignoring, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('pause hides joystick and clears input; resume restores',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      await enterDungeon(tester);
+      await pumpFrames(tester, 2);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(SgJoystick)),
+      );
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(sim.moveInputX, isPositive);
+
+      await tester.tap(find.byKey(const Key('hud_shortcut_pause')));
+      await tester.pump();
+      expect(sim.paused, isTrue);
+      expect(find.byType(SgJoystick), findsNothing);
+      expect(sim.moveInputX, 0);
+
+      // Moves from the still-held pointer are neutralized during pause.
+      await gesture.moveBy(const Offset(30, 0));
+      await pumpFrames(tester, 2);
+      expect(sim.moveInputX, 0);
+      await gesture.up();
+
+      await tester.tap(find.text(AppLocale.t('resume')));
+      await tester.pump();
+      expect(sim.paused, isFalse);
+      expect(find.byType(SgJoystick), findsOneWidget);
+      expect(sim.moveInputX, 0);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

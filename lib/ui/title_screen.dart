@@ -1,9 +1,12 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/i18n/app_locale.dart';
 import 'system_theme.dart';
+import 'design_system.dart';
+import 'apk_update_button.dart';
 
 class TitleScreen extends StatefulWidget {
   const TitleScreen({super.key, required this.onAwaken});
@@ -35,7 +38,7 @@ class _TitleScreenState extends State<TitleScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: SystemTheme.bg,
+      backgroundColor: SgTokens.bg,
       body: Stack(
         children: [
           // Animated 2.5D Gate Portal background
@@ -66,6 +69,8 @@ class _TitleScreenState extends State<TitleScreen>
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                            const ApkUpdateButton(),
                           OutlinedButton.icon(
                             onPressed: AppLocale.toggle,
                             icon: const Icon(Icons.language, size: 15, color: SystemTheme.border),

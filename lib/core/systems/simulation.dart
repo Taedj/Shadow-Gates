@@ -11,10 +11,16 @@ import '../models/item.dart';
 import '../models/quest.dart';
 import '../models/shadow_unit.dart';
 import '../models/stats.dart';
+import '../models/world.dart';
+import '../models/world_content.dart';
+import '../models/world_map.dart';
+import '../models/world_map_patch.dart';
+import '../models/world_object.dart';
 import 'dungeon_generator.dart';
 
 class GameSimulation {
   GameSimulation({int seed = 42}) : _rng = Random(seed) {
+    _resetOverworld();
     _ensureDailyReset();
     _seedStarterGear();
     _recomputeDerived();
@@ -24,6 +30,77 @@ class GameSimulation {
 
   final Random _rng;
   int _serial = 1;
+
+  String _overworldMapId = cityMapId;
+  WorldMapPatch? _mapPatch;
+  WorldPosition? _overworldReturnPosition;
+  final _discoveredLandmarks = <String, Set<String>>{};
+
+  /// The active overworld map is retained during Gate and Tower runs.
+  WorldMap get _overworldMap => _mapFor(_overworldMapId)!;
+  WorldMap get overworldMap => _overworldMap;
+  String get overworldRegionId => _overworldMapId;
+  List<WorldObject> get overworldObjects => _mapPatch?.objects[_overworldMapId] ??
+      WorldCatalog.kInitialWorldContent[_overworldMapId]!.objects;
+  int? get mapRevision => _mapPatch?.revision;
+
+  WorldMap? _mapFor(String id) => _mapPatch?.maps[id] ?? worldMaps[id];
+
+  void applyMapPatch(WorldMapPatch? patch) {
+    if (phase != GamePhase.hub) return;
+    _mapPatch = patch;
+    _discoveredLandmarks.clear();
+    final startId = worldMaps[_overworldMapId]!.spawnPoints.keys.first;
+    final spawn = _overworldMap.spawnPoints[startId]!;
+    playerX = spawn.x;
+    playerY = spawn.y;
+    moveInputX = moveInputY = playerVx = playerVy = 0;
+  }
+
+  Iterable<MapLandmark> get visibleMapLandmarks => _overworldMap.landmarks.where(
+    (marker) => marker.always ||
+        (_discoveredLandmarks[_overworldMap.id]?.contains(marker.id) ?? false),
+  );
+
+  bool _within(WorldPosition position, double radius) {
+    final dx = position.x - playerX;
+    final dy = position.y - playerY;
+    return dx * dx + dy * dy <= radius * radius;
+  }
+
+  TravelDoor? get nearbyTravelDoor {
+    if (phase != GamePhase.hub || paused) return null;
+    for (final door in _overworldMap.travelDoors) {
+      if (_within(door.position, door.radius)) return door;
+    }
+    return null;
+  }
+
+  void _travel(String? doorId) {
+    final door = nearbyTravelDoor;
+    if (door == null || door.id != doorId) return;
+    final destination = _mapFor(door.targetMapId);
+    final spawn = destination?.spawnPoints[door.targetSpawnId];
+    if (destination == null || spawn == null ||
+        !destination.walkBounds.contains(spawn)) {
+      return;
+    }
+    _overworldMapId = destination.id;
+    playerX = spawn.x;
+    playerY = spawn.y;
+    moveInputX = moveInputY = playerVx = playerVy = 0;
+  }
+
+  void _resetOverworld() {
+    _overworldMapId = cityMapId;
+    final spawn = _overworldMap.spawnPoints[startingSpawnId]!;
+    playerX = spawn.x;
+    playerY = spawn.y;
+    playerVx = 0;
+    playerVy = 0;
+    _overworldReturnPosition = null;
+    _discoveredLandmarks.clear();
+  }
 
   // Game phase & arena
   GamePhase phase = GamePhase.hub;
@@ -413,7 +490,7 @@ class GameSimulation {
     switch (cmd.type) {
       case CommandType.move:
         final len = sqrt(cmd.dx * cmd.dx + cmd.dy * cmd.dy);
-        if (len > 0.001) {
+        if (len.isFinite && len > 0.001) {
           final clampLen = min(1.0, len);
           moveInputX = (cmd.dx / len) * clampLen;
           moveInputY = (cmd.dy / len) * clampLen;
@@ -433,6 +510,9 @@ class GameSimulation {
         if (cmd.gateRank != null) enterGate(cmd.gateRank!);
       case CommandType.returnHub:
         returnToHub();
+      case CommandType.travelDoor:
+        _travel(cmd.doorId);
+        return;
       case CommandType.allocateStat:
         if (cmd.statKey != null) _allocateStat(cmd.statKey!);
       case CommandType.changeClass:
@@ -514,6 +594,19 @@ class GameSimulation {
     statusBannerTimer = 2.8;
   }
 
+  void _enterDungeon() {
+    if (phase == GamePhase.hub) {
+      _overworldReturnPosition = WorldPosition(playerX, playerY);
+      moveInputX = 0;
+      moveInputY = 0;
+    }
+    phase = GamePhase.inDungeon;
+    playerX = 0;
+    playerY = 0;
+    playerVx = 0;
+    playerVy = 0;
+  }
+
   void enterTowerFloor() {
     inTowerMode = true;
     currentRank = currentTowerFloor >= 15
@@ -524,12 +617,8 @@ class GameSimulation {
                     ? GateRank.a
                     : (currentTowerFloor >= 3 ? GateRank.c : GateRank.e)));
     layout = DungeonGenerator.generate(currentRank);
-    phase = GamePhase.inDungeon;
+    _enterDungeon();
     currentWave = 1;
-    playerX = 0;
-    playerY = 0;
-    playerVx = 0;
-    playerVy = 0;
     comboCount = 0;
     comboTimer = 0;
     lastRunLoot.clear();
@@ -589,12 +678,8 @@ class GameSimulation {
     }
     currentRank = rank;
     layout = DungeonGenerator.generate(rank);
-    phase = GamePhase.inDungeon;
+    _enterDungeon();
     currentWave = 1;
-    playerX = 0;
-    playerY = 0;
-    playerVx = 0;
-    playerVy = 0;
     comboCount = 0;
     comboTimer = 0;
     lastRunLoot.clear();
@@ -645,9 +730,16 @@ class GameSimulation {
   }
 
   void returnToHub() {
+    if (phase != GamePhase.hub) {
+      playerX = _overworldReturnPosition?.x ?? 0;
+      playerY = _overworldReturnPosition?.y ?? 0;
+      _overworldReturnPosition = null;
+    }
     phase = GamePhase.hub;
     moveInputX = 0;
     moveInputY = 0;
+    playerVx = 0;
+    playerVy = 0;
     enemies.clear();
     corpses.clear();
     projectiles.clear();
@@ -738,7 +830,7 @@ class GameSimulation {
       playerMp + dt * (5.5 + baseStats.intl * 0.22),
     );
     if (phase == GamePhase.hub) {
-      playerAnimPhase += dt * 3.0;
+      _updateOverworldPlayer(dt);
       return;
     }
 
@@ -895,6 +987,29 @@ class GameSimulation {
         _useSkill(SkillId.slash);
       }
     }
+  }
+
+  void _updateOverworldPlayer(double dt) {
+    if (dt <= 0) return;
+    final startX = playerX;
+    final startY = playerY;
+    final distance = derived.moveSpeed * dt;
+    final bounds = _overworldMap.walkBounds;
+
+    playerX = (startX + moveInputX * distance).clamp(bounds.minX, bounds.maxX);
+    playerY = (startY + moveInputY * distance).clamp(bounds.minY, bounds.maxY);
+
+    final activeMap = _overworldMap;
+    for (final marker in activeMap.landmarks) {
+      if (!marker.always && _within(marker.position, landmarkDiscoveryRadius)) {
+        (_discoveredLandmarks[activeMap.id] ??= {}).add(marker.id);
+      }
+    }
+
+    playerVx = (playerX - startX) / dt;
+    playerVy = (playerY - startY) / dt;
+    final moving = playerX != startX || playerY != startY;
+    playerAnimPhase += dt * (moving ? 8.5 + derived.moveSpeed * 0.6 : 3.0);
   }
 
   void _updatePlayer(double dt) {
@@ -2456,6 +2571,7 @@ class GameSimulation {
     inTowerMode = false;
     seenStoryIds.clear();
     dismissStory();
+    _resetOverworld();
     returnToHub();
     _banner(AppLocale.t('setting_reset_done'));
     saveVersion++;

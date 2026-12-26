@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shadow Gates · World Editor</title>
+  <link rel="stylesheet" href="editor.css">
+  <script src="editor.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><i>◈</i>Shadow Gates</div>
+    <h1 data-ar="محرر العالم">World Editor</h1>
+    <div class="actions">
+      <button id="language">العربية</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <button id="open" data-ar="فتح ملف">Open JSON</button>
+      <button id="export" class="primary" data-ar="تصدير لأندرويد ↓">Export for Android ↓</button>
+    </div>
+  </header>
+  <main>
+    <aside>
+      <h2 data-ar="الخريطة">Map</h2>
+      <select id="map" aria-label="Map">
+        <option value="city_main" data-ar="المدينة الرئيسية">Main City</option>
+        <option value="wilderness_north" data-ar="البرية الشمالية">Northern Wilderness</option>
+      </select>
+      <div class="pair">
+        <label><span data-ar="العرض">Width</span><input id="width" type="number" min="64" max="512"></label>
+        <label><span data-ar="الارتفاع">Height</span><input id="height" type="number" min="64" max="512"></label>
+      </div>
+      <h2 data-ar="العناصر">Objects</h2>
+      <div id="objects"></div>
+      <h2 data-ar="نقاط الوصول">Spawn points</h2>
+      <div id="spawns"></div>
+    </aside>
+    <section id="view">
+      <div class="toolbar">
+        <button id="undo" data-ar="تراجع">↶ Undo</button>
+        <button id="redo" data-ar="إعادة">↷ Redo</button>
+        <label><input type="checkbox" id="snap" checked> <span data-ar="محاذاة">Snap</span></label>
+        <label><input type="checkbox" id="grid" checked> <span data-ar="شبكة">Grid</span></label>
+      </div>
+      <canvas id="canvas" aria-label="Map preview"></canvas>
+      <div class="status"><span id="pointer" dir="ltr">X — &nbsp; Y —</span><span id="status" role="status"></span></div>
+    </section>
+    <aside>
+      <h2 data-ar="خصائص العنصر">Inspector</h2>
+      <h3 id="name"></h3>
+      <code id="id"></code>
+      <div class="pair">
+        <label>X<input id="x" type="number" step="0.1"></label>
+        <label>Y<input id="y" type="number" step="0.1"></label>
+      </div>
+      <p id="hint"></p>
+      <button id="reset" data-ar="إعادة الموضع">Reset position</button>
+      <hr>
+      <h2 data-ar="معاينة على أندرويد">Android preview</h2>
+      <p data-ar="انقل ملف JSON إلى الهاتف. في نسخة التطوير افتح الإعدادات من الخريطة واختر استيراد العالم لهذه الجلسة.">Copy the exported JSON to your phone. In the debug game, open Settings on the world map and choose “Import world for this session”.</p>
+      <p data-ar="عند الاستيراد ينتقل اللاعب إلى نقطة البداية في الخريطة الحالية.">Import moves the player to the current map’s starting point.</p>
+      <div id="revision"></div>
+    </aside>
+  </main>
+</body>
+</html>

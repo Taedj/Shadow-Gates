@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Shadow Gates - 2.5D ARPG
+title Shadow Gates - Android Launcher
 cd /d "%~dp0"
 
 set "FLUTTER_CMD=C:\src\flutter\bin\flutter.bat"
@@ -15,35 +15,21 @@ if not exist "%FLUTTER_CMD%" (
 )
 
 echo ========================================
-echo       SHADOW GATES - LAUNCHER
+echo    SHADOW GATES - ANDROID LAUNCHER
 echo ========================================
-echo  1. Run on Windows Desktop
-echo  2. Run on Web (Chrome)
-echo  3. Run on Connected Phone (Auto Wireless Connect)
-echo  4. Run Tests
+echo  1. Run on Connected Android Phone (Auto Wireless Connect)
+echo  2. Build Android Debug APK
+echo  3. Run Tests
+echo  4. Run Static Analysis
 echo ========================================
 set "choice=1"
 set /p choice="Select option (default 1): "
 
-if "%choice%"=="1" goto windows
-if "%choice%"=="2" goto web
-if "%choice%"=="3" goto device
-if "%choice%"=="4" goto tests
-goto windows
-
-:windows
-echo.
-echo Starting Shadow Gates on Windows (first build can take 30-60 seconds)...
-echo.
-call "%FLUTTER_CMD%" run -d windows
-goto end
-
-:web
-echo.
-echo Starting Shadow Gates on Chrome...
-echo.
-call "%FLUTTER_CMD%" run -d chrome
-goto end
+if "%choice%"=="1" goto device
+if "%choice%"=="2" goto build_apk
+if "%choice%"=="3" goto tests
+if "%choice%"=="4" goto analyze
+goto device
 
 :device
 echo.
@@ -58,8 +44,23 @@ if defined ANDROID_ID (
     echo Starting Shadow Gates on %ANDROID_ID%...
     call "%FLUTTER_CMD%" run -d %ANDROID_ID%
 ) else (
-    echo Starting Shadow Gates on default device...
-    call "%FLUTTER_CMD%" run
+    echo [ERROR] No authorized Android device detected.
+    echo Connect via USB or pair wirelessly, then retry.
+)
+goto end
+
+:build_apk
+echo.
+echo Building Android Debug APK...
+echo.
+call "%FLUTTER_CMD%" build apk --debug
+if errorlevel 1 (
+    echo.
+    echo [WARN] Default flutter build failed (see R-18 Kotlin incremental cache).
+    echo Retrying with Gradle -Pkotlin.incremental=false...
+    pushd android
+    call gradlew.bat :app:assembleDebug -Pkotlin.incremental=false
+    popd
 )
 goto end
 
@@ -68,6 +69,15 @@ echo.
 echo Running Shadow Gates tests...
 echo.
 call "%FLUTTER_CMD%" test
+goto end
+
+:analyze
+echo.
+echo Running Flutter and server analysis...
+echo.
+call "%FLUTTER_CMD%" analyze
+if errorlevel 1 goto end
+dart analyze server/coop_server.dart
 goto end
 
 :end

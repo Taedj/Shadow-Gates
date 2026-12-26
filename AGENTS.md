@@ -1,6 +1,7 @@
 # Shadow Gates — Project Memory & Agent Directives
 
 > Persistent project-level instructions. Read and follow these before planning or changing the project.
+> **Start every session by reading [`gdd/COMPASS.md`](gdd/COMPASS.md)** for the full rulebook, current progress, risks, and open decisions.
 
 ## Platform Focus (Updated 2026-12-24)
 - **Active target: Mobile only.** Focus all development, verification, builds, and documentation on the mobile version (Android first; iOS only if/when its host shell exists and is requested).

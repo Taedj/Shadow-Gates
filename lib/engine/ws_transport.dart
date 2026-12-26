@@ -38,7 +38,7 @@ class CoopTransport implements GameTransport {
   @override
   void send(GameCommand command) {
     local.send(command);
-    if (isConnected) {
+    if (isConnected && command.type != CommandType.travelDoor) {
       impl.sendWsJson(command.toJson());
     }
   }

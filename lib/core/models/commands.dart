@@ -31,6 +31,7 @@ enum CommandType {
   enterTowerFloor,
   claimAchievement,
   upgradeSkillNode,
+  travelDoor,
 }
 
 class GameCommand {
@@ -52,6 +53,7 @@ class GameCommand {
     this.shadowId,
     this.achievementId,
     this.skillNode,
+    this.doorId,
     this.isHpPotion = true,
     this.timestampMs = 0,
   });
@@ -73,6 +75,7 @@ class GameCommand {
   final String? shadowId;
   final String? achievementId;
   final SkillNode? skillNode;
+  final String? doorId;
   final bool isHpPotion;
   final int timestampMs;
 
@@ -93,6 +96,7 @@ class GameCommand {
         if (shadowId != null) 'shadowId': shadowId,
         if (achievementId != null) 'achievementId': achievementId,
         if (skillNode != null) 'skillNode': skillNode!.name,
+        if (doorId != null) 'doorId': doorId,
         'ts': timestampMs,
       };
 }

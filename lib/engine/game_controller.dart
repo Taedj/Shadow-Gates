@@ -1,11 +1,25 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../core/camera/camera2d.dart';
 import '../core/models/commands.dart';
+import '../core/models/enums.dart';
+import '../core/models/world.dart';
+import '../core/models/world_map_patch.dart';
+import '../core/systems/dungeon_generator.dart';
 import '../core/systems/simulation.dart';
 import 'save_store.dart';
 import 'sfx_service.dart';
 import 'ws_transport.dart';
+
+typedef CameraSnapshot = ({
+  double x,
+  double y,
+  double zoom,
+  double baseScale,
+  double? viewportWidth,
+  double? viewportHeight,
+});
 
 /// Bridges Flutter's Ticker & input to the pure-Dart GameSimulation via GameTransport.
 class GameController extends ChangeNotifier {
@@ -43,6 +57,7 @@ class GameController extends ChangeNotifier {
     if (saved != null) {
       if (!sim.importSaveJson(saved)) {
         _saveBlocked = true;
+        corruptSaveRaw = saved;
         saveLoadError =
             sim.lastImportError ?? 'Saved game data could not be imported.';
         debugPrint(
@@ -53,9 +68,83 @@ class GameController extends ChangeNotifier {
     SfxService.enabled = sim.sfxEnabled;
     _lastSavedVersion = sim.saveVersion;
     _lastRequestedSaveVersion = _lastSavedVersion;
+    _syncCameraBounds();
   }
 
   final GameSimulation sim;
+  final _camera = Camera2D(followStrength: 10, lookAhead: 0.08);
+  DungeonLayout? _cameraArena;
+  bool _cameraBoundsInitialized = false;
+
+  String? _cameraMapId;
+
+  /// Camera state in world coordinates and logical viewport dimensions.
+  CameraSnapshot get cameraSnapshot => (
+    x: _camera.positionX,
+    y: _camera.positionY,
+    zoom: _camera.zoom,
+    baseScale: _camera.projectionScale,
+    viewportWidth: _camera.viewportWidth,
+    viewportHeight: _camera.viewportHeight,
+  );
+
+  /// Applies the canvas layout without notifying widgets during layout.
+  void updateViewport(double width, double height, double scale) {
+    if (!width.isFinite ||
+        width <= 0 ||
+        !height.isFinite ||
+        height <= 0 ||
+        !scale.isFinite ||
+        scale <= 0) {
+      return;
+    }
+    if (width == _camera.viewportWidth &&
+        height == _camera.viewportHeight &&
+        scale == _camera.projectionScale) {
+      return;
+    }
+
+    final x = _camera.positionX;
+    final y = _camera.positionY;
+    _camera.setProjectionScale(scale);
+    _camera.setViewport(width, height);
+    // Clamp the original position against the final layout dimensions.
+    _camera.snapTo(x, y);
+  }
+
+  bool _syncCameraBounds() {
+    final arena = sim.phase == GamePhase.hub ? null : sim.layout;
+    final map = arena == null ? sim.overworldMap : null;
+    if (_cameraBoundsInitialized &&
+        identical(_cameraArena, arena) &&
+        _cameraMapId == map?.id) {
+      return false;
+    }
+
+    _cameraBoundsInitialized = true;
+    _cameraArena = arena;
+    _cameraMapId = map?.id;
+    final RegionBounds bounds;
+    if (arena != null) {
+      bounds = RegionBounds(
+        minX: -arena.halfWidth,
+        minY: -arena.halfHeight,
+        maxX: arena.halfWidth,
+        maxY: arena.halfHeight,
+      );
+    } else {
+      bounds = map!.bounds;
+    }
+    _camera.setBounds(
+      minX: bounds.minX,
+      minY: bounds.minY,
+      maxX: bounds.maxX,
+      maxY: bounds.maxY,
+    );
+    _camera.snapTo(sim.playerX, sim.playerY);
+    return true;
+  }
+
   late final CoopTransport coop;
   late final GameTransport transport;
   bool coopConnected = false;
@@ -68,6 +157,10 @@ class GameController extends ChangeNotifier {
 
   /// Non-null when the persisted save existed but failed validation/import.
   String? saveLoadError;
+
+  /// Exact persisted JSON that failed to import, kept read-only for recovery
+  /// backup/export until the player explicitly starts a new game.
+  String? corruptSaveRaw;
 
   /// True when import failed; auto-save is suppressed so the original corrupt
   /// save is never silently overwritten by a fresh simulation.
@@ -112,9 +205,22 @@ class GameController extends ChangeNotifier {
         : (elapsed - _lastElapsed).inMicroseconds / 1000000.0;
     _lastElapsed = elapsed;
 
+    final hadShake = sim.shakeIntensity > 0;
     sim.tick(dt);
     _autoSaveIfNeeded();
-    frameTick.value++;
+    final changedScene = _syncCameraBounds();
+    if (!sim.paused) {
+      _camera.setTarget(
+        sim.playerX,
+        sim.playerY,
+        vx: sim.playerVx,
+        vy: sim.playerVy,
+      );
+      _camera.update(dt.clamp(0.0, 0.05));
+    }
+    if (!sim.paused || hadShake || changedScene) {
+      frameTick.value++;
+    }
 
     // Refresh Flutter HUD overlays smoothly ~15Hz
     _uiThrottleCounter++;
@@ -126,9 +232,19 @@ class GameController extends ChangeNotifier {
 
   void send(GameCommand command) {
     transport.send(command);
+    _syncCameraBounds();
     _autoSaveIfNeeded();
     notifyListeners();
     frameTick.value++;
+  }
+
+  void applyMapPatch(WorldMapPatch? patch) {
+    if (sim.phase != GamePhase.hub) return;
+    sim.applyMapPatch(patch);
+    _cameraBoundsInitialized = false;
+    _syncCameraBounds();
+    frameTick.value++;
+    notifyListeners();
   }
 
   void _autoSaveIfNeeded() {
@@ -163,7 +279,84 @@ class GameController extends ChangeNotifier {
         _lastSavedVersion = _lastRequestedSaveVersion;
       }
     }
+    notifyListeners();
     return ok;
+  }
+
+  /// Re-reads the active save slot and retries importing it. On failure the
+  /// corrupt original stays untouched and auto-save remains blocked.
+  Future<bool> retryLoadSave() async {
+    if (!_saveBlocked) return true;
+    final String? raw;
+    try {
+      raw = await SaveStore.reloadPersisted();
+    } catch (e, st) {
+      debugPrint('[GameController] retryLoadSave failed: $e\n$st');
+      saveLoadError = 'Retry load failed: $e';
+      notifyListeners();
+      return false;
+    }
+    if (raw == null || raw.isEmpty) {
+      corruptSaveRaw = null;
+      saveLoadError = null;
+      notifyListeners();
+      return false;
+    }
+    corruptSaveRaw = raw;
+    if (!sim.importSaveJson(raw)) {
+      saveLoadError =
+          sim.lastImportError ?? 'Saved game data still could not be imported.';
+      notifyListeners();
+      return false;
+    }
+    _saveBlocked = false;
+    saveLoadError = null;
+    corruptSaveRaw = null;
+    _lastSavedVersion = sim.saveVersion;
+    _lastRequestedSaveVersion = sim.saveVersion;
+    SfxService.enabled = sim.sfxEnabled;
+    notifyListeners();
+    return true;
+  }
+
+  /// Writes the unreadable raw save into a separate recovery slot without
+  /// touching the active save key.
+  Future<bool> preserveCorruptSaveBackup() async {
+    final raw = corruptSaveRaw;
+    if (raw == null) return false;
+    final ok = await SaveStore.preserveRecoveryBackup(raw);
+    notifyListeners();
+    return ok;
+  }
+
+  /// Explicitly starts a fresh game after corrupt-save recovery. The original
+  /// raw save is preserved in the recovery slot first; if that backup fails,
+  /// the active save is left untouched and auto-save stays blocked.
+  Future<bool> startNewGameAfterCorruptSave() async {
+    if (!_saveBlocked) return false;
+    final raw = corruptSaveRaw;
+    if (raw != null) {
+      final backedUp = await SaveStore.preserveRecoveryBackup(raw);
+      if (!backedUp) {
+        notifyListeners();
+        return false;
+      }
+    }
+    sim.resetProgress();
+    _saveBlocked = false;
+    saveLoadError = null;
+    corruptSaveRaw = null;
+    _lastSavedVersion = -1;
+    _lastRequestedSaveVersion = sim.saveVersion;
+    notifyListeners();
+
+    final version = sim.saveVersion;
+    final ok = await SaveStore.save(sim.exportSaveJson());
+    if (ok) {
+      _lastSavedVersion = version;
+    }
+    notifyListeners();
+    return true;
   }
 
   @override

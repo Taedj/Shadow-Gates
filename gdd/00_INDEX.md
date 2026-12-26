@@ -1,8 +1,10 @@
 # Shadow Gates (بوابات الظل) — Codebase-Exact Game Design Document
 
 > **Source of Truth:** Extracted directly from the live verified codebase in `d:\work\Dev\Game\` (`lib/`, `server/`, `assets/`, `tool/`, `test/`).  
-> **Build Status:** `flutter analyze`: **0 issues** • `flutter test`: **69/69 passing** (`1280×720` desktop + `844×390` mobile RTL; no on-device persistence run yet)  
-> **Platforms:** Android (`sensorLandscape`, custom launcher icons, tested on `RMX3850` Android 16), Windows Desktop, Chrome Web  
+> **GitHub APK updater** · All 298 tests passed. Flutter and server analysis found zero issues. Android debug APK `1.0.1+2` `Build-Verified` via R-18. Device checks `Pending`. See the [updater report](../audit/APK_UPDATER.md).
+>
+> **Active target** · Android (`sensorLandscape`, phone and tablet). Device checks are `Pending`.
+>
 > **Languages:** Arabic (**Default, RTL**) & English (**LTR**) — live toggle
 
 ---
@@ -12,7 +14,9 @@
 | File | Contents |
 | :--- | :--- |
 | **[COMPASS.md](COMPASS.md)** | **Living Progress Tracker:** % progress by track, open `P0–P3` risk checklist, design decisions, and dated change log |
-| **[01_WORLD_STORY_AND_CODEX.md](01_WORLD_STORY_AND_CODEX.md)** | World lore, factions, one-time System story dialog cards, Hub story progression hints, Boss names, and full Codex catalog (World Lore & Bestiary) |
+| **[WORLD_MAP_CONTRACT.md](WORLD_MAP_CONTRACT.md)** | M2.6 prototype data and acceptance criteria for independent maps, travel doors and minimaps |
+| **[GITHUB_CONTENT_DELIVERY_PLAN.md](GITHUB_CONTENT_DELIVERY_PLAN.md)** | GitHub APK release instructions and proposed data delivery roadmap |
+| **[01_WORLD_STORY_AND_CODEX.md](01_WORLD_STORY_AND_CODEX.md)** | Initial regions and static objects, world lore, factions, one-time System story dialog cards, Hub story progression hints, Boss names, and full Codex catalog (World Lore & Bestiary) |
 | **[02_CLASSES_STATS_AND_SKILLS.md](02_CLASSES_STATS_AND_SKILLS.md)** | `Lv.0` start, XP curve, 5 base stats, exact `DerivedStats` & combat damage pipeline, 4 Classes, 6 Sub-Evolutions, 4 Active Skills, 6 Passive Skill Tree nodes, Stat Respec, Combo Crit Streak, Auto-Aim & Auto-Battle AI |
 | **[03_GATES_TOWER_AND_BESTIARY.md](03_GATES_TOWER_AND_BESTIARY.md)** | All 7 Gate Ranks (`E` → `RED`), biome palettes & weather particles, dungeon generator layout, hazards, 3 Weekly Red Gate Affixes, Infinite Abyss Tower scaling, all 5 enemy archetypes, and Boss Phase 1/2 AI |
 | **[04_ITEMS_LOOT_FORGE_AND_ECONOMY.md](04_ITEMS_LOOT_FORGE_AND_ECONOMY.md)** | 6 rarities, 6 equipment slots, full item name tables, generation/enhancement/salvage/CP math, published drop odds, 3 Set Bonuses, Shadow Army extraction & 4-tier evolution, Forge crafting/refining/potions, currencies, world materials, Shop, Relic Altar pity, Prestige Auras, and Hunter Pass |
@@ -20,7 +24,7 @@
 | **[06_DATA_SCHEMA_AND_MULTIPLAYER.md](06_DATA_SCHEMA_AND_MULTIPLAYER.md)** | Complete `SharedPreferences` save schema (`shadow_gates_save_v1`) + legacy desktop migration, `server/leaderboard.json`, all `GameCommand` types, WebSocket Co-op & HTTP API protocol, `Dockerfile`, `.wav` SFX & icon generator tools, and test suite |
 
 ### Technical Audit Folder (`audit/`)
-[PROJECT_AUDIT.md](../audit/PROJECT_AUDIT.md) • [CURRENT_ARCHITECTURE.md](../audit/CURRENT_ARCHITECTURE.md) • [EXISTING_ASSETS_CATALOG.md](../audit/EXISTING_ASSETS_CATALOG.md) • [RENDERING_AND_ANIMATION_AUDIT.md](../audit/RENDERING_AND_ANIMATION_AUDIT.md) • [DUNGEON_AND_CAMERA_AUDIT.md](../audit/DUNGEON_AND_CAMERA_AUDIT.md) • [GAMEPLAY_SYSTEMS_AUDIT.md](../audit/GAMEPLAY_SYSTEMS_AUDIT.md) • [TECHNICAL_RISKS.md](../audit/TECHNICAL_RISKS.md)
+[PROJECT_AUDIT.md](../audit/PROJECT_AUDIT.md) • [CURRENT_ARCHITECTURE.md](../audit/CURRENT_ARCHITECTURE.md) • [EXISTING_ASSETS_CATALOG.md](../audit/EXISTING_ASSETS_CATALOG.md) • [RENDERING_AND_ANIMATION_AUDIT.md](../audit/RENDERING_AND_ANIMATION_AUDIT.md) • [DUNGEON_AND_CAMERA_AUDIT.md](../audit/DUNGEON_AND_CAMERA_AUDIT.md) • [GAMEPLAY_SYSTEMS_AUDIT.md](../audit/GAMEPLAY_SYSTEMS_AUDIT.md) • [TECHNICAL_RISKS.md](../audit/TECHNICAL_RISKS.md) • [HUD_DESIGN_SYSTEM_REPORT.md](../audit/HUD_DESIGN_SYSTEM_REPORT.md)
 
 ---
 
@@ -32,27 +36,34 @@ lib/
 ├── core/                         # PURE DART (zero Flutter imports — shareable with server)
 │   ├── i18n/app_locale.dart      # Complete AR/EN strings + itemDisplayName()
 │   ├── models/                   # enums, stats, item, shadow_unit, entity, economy,
-│   │                             # quest, achievement, codex, commands
-│   └── systems/                  # dungeon_generator.dart, simulation.dart
+│   │                             # quest, achievement, codex, commands, world, world_object, world_content
+│   └── systems/                  # dungeon_generator.dart, simulation.dart, region_manager.dart
 ├── engine/                       # Flutter 2.5D rendering, I/O, audio, WebSocket
 │   ├── iso_projection.dart       # 2.5D oblique projection (ySquash = 0.66)
 │   ├── procedural_rig.dart       # Hunter, weapon glow, Shadows, 5 Enemy silhouettes, Boss enrage
-│   ├── dungeon_painter.dart      # Biomes, weather, Hub portal, ARISE beams, Mini-Radar, hitboxes
-│   ├── game_controller.dart      # 60Hz Ticker, ~15Hz HUD throttle, Auto-save, Co-op sync
+│   ├── dungeon_painter.dart      # Biomes, weather, Hub portal, ARISE beams, hitboxes
+│   ├── overworld_renderer.dart   # Region surfaces, roads, viewport culling and procedural props
+│   ├── game_controller.dart      # Ticker, Camera2D, paused repaint gating, HUD throttle, auto-save, Co-op sync
 │   ├── save_store*.dart          # SharedPreferences SaveStore + legacy desktop migration / Web stub
 │   ├── ws_transport*.dart        # Conditional WebSocket / Web stub
 │   └── sfx_service.dart          # Lightweight SFX cue service
-└── ui/                           # Solo Leveling "System" overlays
-    ├── title_screen.dart         # Animated portal boot screen
-    ├── game_screen.dart          # Hub, slim HUD, thumb-arc controls, Pause, Result
-    ├── gate_select_screen.dart   # Abyss Tower card + E->RED Gates
-    ├── character_panel.dart      # Stats/Class/Sub-Evo/Skill Tree/Respec, Gear/Set/CP, Shadows
-    ├── forge_panel.dart          # Materials strip, Craft, Salvage, Refine, Potions, Enhance
-    ├── quest_panel.dart          # 3 tabs: Quests (+Daily Trial), Achievements, Codex
-    ├── shop_panel.dart           # Daily Gift, Hunter Pass Track (Lv.1-5), Relic Altar, Auras
-    ├── settings_panel.dart       # Language, Auto-Aim, Haptics, SFX, Hitboxes, Reset
-    ├── story_dialog.dart         # Slim non-blocking top-edge story card
-    └── debug_overlay.dart        # F9 Debug Panel + 19.5:9 Mobile Frame + Co-op controls
+├── ui/                           # Solo Leveling "System" overlays
+│   ├── design_system.dart      # Dark fantasy SgTokens palette + 48dp touch token
+│   ├── hud/                    # Centralized responsive HUD: layout spec/metrics/layout,
+│   │                           # asset registry, widgets, status cluster, minimap, top-right,
+│   │                           # region, quest pill, radial cluster, quick menu, nameplate
+│   ├── sg_joystick.dart        # Restyled circular joystick (pointer-owner contract)
+│   ├── save_recovery.dart      # Save-status indicator + corrupt-save recovery UI
+│   ├── title_screen.dart       # Animated portal boot screen
+│   ├── game_screen.dart        # Fullscreen world + responsive HUD, Pause, Result
+│   ├── gate_select_screen.dart # Abyss Tower card + E->RED Gates
+│   ├── character_panel.dart    # Stats/Class/Sub-Evo/Skill Tree/Respec, Gear/Set/CP, Shadows
+│   ├── forge_panel.dart        # Materials strip, Craft, Salvage, Refine, Potions, Enhance
+│   ├── quest_panel.dart        # 3 tabs: Quests (+Daily Trial), Achievements, Codex
+│   ├── shop_panel.dart         # Daily Gift, Hunter Pass Track (Lv.1-5), Relic Altar, Auras
+│   ├── settings_panel.dart     # Language, Auto-Aim, Haptics, SFX, Hitboxes, Reset
+│   ├── story_dialog.dart       # Slim non-blocking top-edge story card
+│   └── debug_overlay.dart      # F9 Debug Panel + 19.5:9 Mobile Frame + Co-op controls
 ```
 
 ---

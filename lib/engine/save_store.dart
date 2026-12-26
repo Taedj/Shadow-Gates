@@ -70,6 +70,15 @@ class _SaveWaiter {
 abstract class SaveStore {
   static const String saveKey = 'shadow_gates_save_v1';
 
+  /// Separate slot used only when recovery explicitly preserves an unreadable
+  /// active save before the player starts a new game.
+  static const String recoveryBackupKey =
+      'shadow_gates_save_v1_corrupt_backup';
+
+  /// Bumped whenever observable save lifecycle state changes so UI can react
+  /// to real persistence outcomes without polling.
+  static final ValueNotifier<int> changes = ValueNotifier<int>(0);
+
   static const String _legacyMarkerWarning =
       'Legacy save persisted, but the migration marker could not be written.';
 
@@ -104,6 +113,7 @@ abstract class SaveStore {
 
   static String? lastError;
   static DateTime? lastSavedAt;
+  static bool recoveryBackupSaved = false;
   static LegacyMigrationResult legacyMigrationResult =
       LegacyMigrationResult.notNeeded;
 
@@ -124,6 +134,10 @@ abstract class SaveStore {
   static List<Duration> get _retryDelays =>
       _retryDelaysOverride ?? _defaultRetryDelays;
 
+  static void _notifyChanged() {
+    changes.value = changes.value + 1;
+  }
+
   /// Must be called once during app startup before `runApp`.
   static Future<void> init() async {
     _retryTimer?.cancel();
@@ -131,6 +145,7 @@ abstract class SaveStore {
     lastError = null;
     legacyMigrationResult = LegacyMigrationResult.notNeeded;
     _legacyMarkerPending = false;
+    recoveryBackupSaved = false;
 
     _persistedJson = null;
     try {
@@ -139,6 +154,7 @@ abstract class SaveStore {
       lastError = 'SaveStore.init failed: $e';
       debugPrint('[SaveStore] $lastError\n$st');
       _initialized = false;
+      _notifyChanged();
       return;
     }
 
@@ -154,6 +170,7 @@ abstract class SaveStore {
           lastError = 'Legacy save read failed: $e';
           debugPrint('[SaveStore] $lastError\n$st');
           _initialized = true;
+          _notifyChanged();
           return;
         }
 
@@ -171,6 +188,7 @@ abstract class SaveStore {
             lastError = 'Legacy save validation failed: $validationError';
             debugPrint('[SaveStore] $lastError');
             _initialized = true;
+            _notifyChanged();
             return;
           }
 
@@ -191,6 +209,7 @@ abstract class SaveStore {
                 'Failed to migrate legacy save file to SharedPreferences.';
             debugPrint('[SaveStore] $lastError');
             _initialized = true;
+            _notifyChanged();
             return;
           }
 
@@ -205,16 +224,43 @@ abstract class SaveStore {
       _persistedSeq = 0;
       _latestRequestSeq = 0;
       _initialized = true;
+      _notifyChanged();
     } catch (e, st) {
       lastError = 'SaveStore.init failed: $e';
       debugPrint('[SaveStore] $lastError\n$st');
       _initialized = false;
+      _notifyChanged();
     }
   }
 
   /// Returns the latest confirmed persisted save JSON, never an unconfirmed
   /// write from a failed or in-flight save.
   static String? load() => _persistedJson;
+
+  /// Re-reads the active save slot from storage without writing anything.
+  /// Used by corrupt-save recovery to retry loading after external repair.
+  static Future<String?> reloadPersisted() async {
+    final raw = await _readKey(saveKey);
+    _persistedJson = raw;
+    _notifyChanged();
+    return raw;
+  }
+
+  /// Preserves [raw] in a separate non-active slot so a corrupt original is
+  /// never lost when the player explicitly starts a new game.
+  static Future<bool> preserveRecoveryBackup(String raw) async {
+    try {
+      final ok = await _writeKey(recoveryBackupKey, raw);
+      if (ok) {
+        recoveryBackupSaved = true;
+        _notifyChanged();
+      }
+      return ok;
+    } catch (e, st) {
+      debugPrint('[SaveStore] preserveRecoveryBackup failed: $e\n$st');
+      return false;
+    }
+  }
 
   /// Requests [json] to be persisted.
   ///
@@ -244,6 +290,7 @@ abstract class SaveStore {
       _saveStatus = SaveStatus.idle;
       _attemptMarkLegacy(seq);
       _resolveWaitersUpTo(seq, true);
+      _notifyChanged();
       return waiter.completer.future;
     }
 
@@ -255,6 +302,7 @@ abstract class SaveStore {
       // The in-flight write completion will observe the newer sequence and
       // start this payload next. Never overlap platform writes.
       _saveStatus = SaveStatus.saving;
+      _notifyChanged();
       return waiter.completer.future;
     }
 
@@ -270,6 +318,7 @@ abstract class SaveStore {
     }
     if (_legacyMarkerPending) {
       _attemptMarkLegacy(_requestCounter);
+      _notifyChanged();
     }
     return Future<bool>.value(lastError == null);
   }
@@ -287,6 +336,7 @@ abstract class SaveStore {
   static void _startWrite(String json, int seq, int attempt) {
     _writeInFlight = true;
     _saveStatus = attempt == 0 ? SaveStatus.saving : SaveStatus.retrying;
+    _notifyChanged();
     unawaited(_performWrite(json, seq, attempt));
   }
 
@@ -314,12 +364,14 @@ abstract class SaveStore {
       _resolveWaitersUpTo(seq, true);
 
       if (_latestRequestSeq > seq && _latestRequestedJson != null) {
+        _notifyChanged();
         _startWrite(_latestRequestedJson!, _latestRequestSeq, 0);
         return;
       }
 
       _saveStatus = SaveStatus.idle;
       _attemptMarkLegacy(seq);
+      _notifyChanged();
       return;
     }
 
@@ -339,6 +391,7 @@ abstract class SaveStore {
     final delays = _retryDelays;
     if (attempt < delays.length) {
       _saveStatus = SaveStatus.retrying;
+      _notifyChanged();
       _retryTimer?.cancel();
       _retryTimer = Timer(delays[attempt], () {
         _retryTimer = null;
@@ -351,6 +404,7 @@ abstract class SaveStore {
 
     _saveStatus = SaveStatus.failed;
     _resolveWaitersUpTo(seq, false);
+    _notifyChanged();
   }
 
   static void _resolveWaitersUpTo(int seq, bool result) {
@@ -366,20 +420,24 @@ abstract class SaveStore {
     _waiters.removeWhere(resolved.contains);
   }
 
-  static Future<String?> _readPersisted() async {
+  static Future<String?> _readPersisted() => _readKey(saveKey);
+
+  static Future<String?> _readKey(String key) async {
     final reader = _readerOverride;
-    if (reader != null) return reader(saveKey);
-    final prefs = await SharedPreferences.getInstance();
-    _prefs = prefs;
+    if (reader != null) return reader(key);
+    final prefs = _prefs ??= await SharedPreferences.getInstance();
     await prefs.reload();
-    return prefs.getString(saveKey);
+    return prefs.getString(key);
   }
 
-  static Future<bool> _writePersisted(String json) async {
+  static Future<bool> _writePersisted(String json) =>
+      _writeKey(saveKey, json);
+
+  static Future<bool> _writeKey(String key, String value) async {
     final writer = _writerOverride;
-    if (writer != null) return writer(saveKey, json);
+    if (writer != null) return writer(key, value);
     final prefs = _prefs ??= await SharedPreferences.getInstance();
-    return prefs.setString(saveKey, json);
+    return prefs.setString(key, value);
   }
 
   static String? _loadLegacy() {
@@ -461,6 +519,7 @@ abstract class SaveStore {
     _saveStatus = SaveStatus.idle;
     lastError = null;
     lastSavedAt = null;
+    recoveryBackupSaved = false;
     legacyMigrationResult = LegacyMigrationResult.notNeeded;
     _readerOverride = null;
     _writerOverride = null;

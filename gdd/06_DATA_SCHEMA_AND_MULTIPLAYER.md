@@ -5,6 +5,8 @@
 ---
 
 ## 1. Local Save Schema (`shadow_gates_save_v1` in `SharedPreferences` — `version: 1`)
+
+M2.6 keeps the active map, discovered landmarks and Gate/Tower return coordinates in memory for the session. Movement and door travel preserve the serialized profile and its save counter. A fresh simulation starts at the city origin after loading a v1 profile.
 Persisted through `SaveStore` (`shared_preferences`) on the host projects present in this repository (`android/`, `web/`, `windows/`). The plugin also targets iOS/Linux/macOS, but those host shells are not scaffolded or verified here. `GameController._autoSaveIfNeeded()` requests a save whenever `sim.saveVersion` advances; each request is queued, serialized, and completion-tracked (see Save Lifecycle below). Save errors are logged with `debugPrint` and exposed through `SaveStore.lastError`, `SaveStore.saveStatus`, `SaveStore.hasPendingSave`, and `GameController.saveLoadError` (never silently swallowed).
 
 ```json
@@ -92,11 +94,11 @@ Persisted through `SaveStore` (`shared_preferences`) on the host projects presen
 
 ---
 
-## 2. All `CommandType` Actions (28 Total)
+## 2. All `CommandType` Actions (29 Total)
 | Group | Commands |
 | :--- | :--- |
 | Movement & Combat | `move`, `skill`, `arise`, `useHpPotion`, `useMpPotion` |
-| Navigation | `enterGate`, `enterTowerFloor`, `returnHub` |
+| Navigation | `enterGate`, `enterTowerFloor`, `returnHub`, `travelDoor` (local, validates `doorId` against the nearby door) |
 | Character Build | `allocateStat`, `changeClass`, `changeSubEvolution`, `upgradeSkillNode` |
 | Gear & Forge | `equipItem`, `salvageItem`, `salvageByRarity`, `enhanceSlot`, `craftGuaranteedGear`, `craftPotion` |
 | Shadow Army | `evolveShadow` |
@@ -137,6 +139,11 @@ Persisted through `SaveStore` (`shared_preferences`) on the host projects presen
 ---
 
 ## 4. Assets, Tools & Launch Scripts
+
+Use [prepare_apk_update.py](../tool/prepare_apk_update.py) to generate the [GitHub Releases index](GITHUB_CONTENT_DELIVERY_PLAN.md#apk-updates-from-github-releases). The debug title screen stores the URL in Android preferences named `apk_updates`. The `shadow_gates/apk_updates` channel downloads the APK to private cache. The debug manifest grants temporary read access through a FileProvider limited to the verified update directory. Player progress uses its existing v1 save.
+
+The [World Editor](../tool/world_editor/index.html) exports a [versioned map override](WORLD_MAP_CONTRACT.md#editor-exchange-v1). Android debug Settings reads a selected document through the `shadow_gates/maps` channel. Each validated package replaces the session preview in memory. Player save v1 and LAN transport carry no map package data.
+
 | Path | Purpose |
 | :--- | :--- |
 | `assets/sfx/*.wav` | 6 bundled synthesized SFX files (`slash`, `dash`, `arise`, `domain`, `crit`, `level_up`) |
@@ -149,7 +156,12 @@ Persisted through `SaveStore` (`shared_preferences`) on the host projects presen
 
 ## 5. Automated Verification Suite (`test/`)
 - **`test/widget_test.dart`:** Title→Hub RTL + live EN toggle, E-Rank entry/combat/pause/boss/pity, Forge/salvage/story/save round-trip, Biome hazards, `Lv.0` start/gathering/Silver exchange/Quest claim, Shadow Evolution & Potions, 6 slots & Set Bonuses, Abyss Tower, Co-op peer sync, XP curve & Daily Trial, Sub-Evolutions & Weekly Affix, Achievements/Settings/Reset, Skill Tree, Equip Best, Auto-Battle, Hunter Pass, Stat Respec.
-- **`test/layout_audit_test.dart`:** Zero-overflow/zero-exception audit of every screen and tab at both **`1280×720` desktop** and **`844×390` mobile landscape** in **Arabic RTL**.
+- **`test/layout_audit_test.dart`** checks Arabic RTL layouts at **`1280×720` Android tablet** and **`844×390` Android phone** in landscape.
 - **`test/milestone1_p0_test.dart`:** 7 P0 regression tests (mock-restart save/load, published odds + max-luck deterministic rarity rolls, zero debug metric increment, calendar-safe daily streak, serial persistence/legacy ID scan).
 - **`test/milestone1_2_test.dart`:** 27 Milestone 1.2 integrity tests: consecutive/overlapping saves, controlled completion order, bounded retries, failed save recovery, writer exception containment, sequence-safe error state, legacy migration success/failure/invalid/marker status, atomic import rejection/no partial mutation, historical v1 defaults/full replacement, serial collision prevention, calendar/DST/leap-year/backward-clock daily boundaries, non-finite/excessive/negative loot bounds and positive-probability fallback, deterministic positive-probability rarity rolls, and `GameController` save-version/import-recovery behavior.
-- **Current Result (Milestone 1.2):** `dart analyze server/coop_server.dart` (**0 issues**), `flutter analyze` (**0 issues**), `flutter test` (**69/69 passed**; unit/widget/mock-test coverage only — no real device or browser persistence run).
+- **`test/milestone2_5_test.dart`** covers 24 camera/localization cases and 47 world content and region-management cases. The region manager holds runtime state in memory.
+- **`test/milestone2_5_step3_test.dart`** covers movement and boundaries, door validation, discovery, instance returns, reset and byte-identical saves after travel.
+- **`test/milestone2_5_step4_test.dart`** covers seven controller and widget cases for camera follow, bounds, scene transitions, resize, pause, shake decay, and canvas repaint behavior.
+- **`test/milestone2_5_step5_test.dart`** covers active-map rendering, the north door, Gate and Tower scenes, prop culling and deterministic depth ordering.
+- **`test/milestone2_5_step6_test.dart`** covers six Android widget cases for touch movement, region changes, RTL/LTR layout, modal interruption and dungeon pause.
+- **M2.5 Step 7** · `Unit-Tested` · 225/225 tests passed across the full suite. Flutter and server analysis found zero issues. See the [final report](../audit/MILESTONE_2_5_REPORT.md).

@@ -11,10 +11,12 @@ class CharacterPanel extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onClose,
+    this.initialTab = 0,
   });
 
   final GameController controller;
   final VoidCallback onClose;
+  final int initialTab;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +30,7 @@ class CharacterPanel extends StatelessWidget {
           decoration: SystemTheme.systemBox(accent: SystemTheme.violet),
           child: DefaultTabController(
             length: 3,
+            initialIndex: initialTab.clamp(0, 2),
             child: Column(
               children: [
                 const SizedBox(height: 6),
