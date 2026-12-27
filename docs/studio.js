@@ -1,0 +1,626 @@
+'use strict';
+
+// Shadow Gates Game Builder Studio:
+// 1. Assets Manager — attach PNG/WebP/JPG/WAV files to any stable game asset slot,
+//    tune ground anchor & scale, compute SHA-256, copy AI generation prompts,
+//    and publish content/assets/files/<slot>.<ext> + content/assets/manifest.json to GitHub.
+// 2. Game Catalogs — view/edit Gate progression rules & all 11 monsters' stats,
+//    export/import JSON, and publish content/gameplay/catalog.json to GitHub.
+
+const ASSET_MANIFEST_ENDPOINT =
+  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/assets/manifest.json';
+const ASSET_FILES_BASE =
+  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/assets/files/';
+const ASSET_RAW_BASE =
+  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/assets/files/';
+const CATALOG_ENDPOINT =
+  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/gameplay/catalog.json';
+
+const ASSET_SLOTS = [
+  // Maps & Worlds
+  {id: 'world.city_main.bg', cat: 'maps', type: 'image', size: '1024×1024', preview: 'images/city_main_bg.png', en: 'Main City Island', ar: 'جزيرة المدينة الرئيسية', prompt: 'Centered 2.5D oblique top-down circular floating dark-fantasy obsidian stone city island, cyan arcane rune plaza, gothic guild hall left, ember forge right, northern gate arch, transparent alpha background, no characters, no text'},
+  {id: 'world.wilderness_north.bg', cat: 'maps', type: 'image', size: '1024×768', en: 'Northern Wilderness', ar: 'البرية الشمالية', prompt: 'Centered 2.5D oblique top-down oval dark-fantasy wilderness clearing, moss and ashen soil, dirt trail, ancient pines and standing stones, transparent alpha outside oval, no characters, no text'},
+  // Props & Structures
+  {id: 'prop.hub_portal', cat: 'props', type: 'image', size: '384×512', preview: 'images/dungeon_gate.png', en: 'Dungeon Gate Portal', ar: 'بوابة الزنازين', prompt: 'Centered 2.5D dark-fantasy obsidian stone arch portal with swirling violet and cyan energy vortex, floating rune shards, transparent alpha background, no text'},
+  {id: 'prop.guild_hall', cat: 'props', type: 'image', size: '512×512', en: 'Guild Hall', ar: 'قاعة النقابة', prompt: '2.5D oblique isometric dark-fantasy gothic stone guild hall, amber windows, slate roof, transparent alpha background, no text'},
+  {id: 'prop.north_gate', cat: 'props', type: 'image', size: '384×384', en: 'North Arch Gate', ar: 'البوابة الشمالية', prompt: '2.5D dark-fantasy carved stone exit archway with subtle glowing cyan runes, transparent alpha background, no text'},
+  {id: 'prop.fountain', cat: 'props', type: 'image', size: '256×256', en: 'Plaza Fountain', ar: 'نافورة الساحة', prompt: '2.5D isometric dark-fantasy stone fountain with glowing cyan arcane water, transparent alpha background, no text'},
+  {id: 'prop.tree', cat: 'props', type: 'image', size: '256×384', en: 'Ancient Tree', ar: 'شجرة قديمة', prompt: '2.5D dark-fantasy twisted ancient gnarled tree with dark moss canopy, transparent alpha background, no text'},
+  {id: 'prop.pine', cat: 'props', type: 'image', size: '256×384', en: 'Pine Tree', ar: 'شجرة صنوبر', prompt: '2.5D dark-fantasy tall frost-dusted pine tree, transparent alpha background, no text'},
+  {id: 'prop.rock', cat: 'props', type: 'image', size: '256×256', en: 'Boulder / Ruin Rock', ar: 'صخرة أثرية', prompt: '2.5D dark-fantasy cracked obsidian boulder with faint moss and rune etchings, transparent alpha background, no text'},
+  {id: 'prop.banner', cat: 'props', type: 'image', size: '128×256', en: 'Trail Banner', ar: 'راية الدرب', prompt: '2.5D dark-fantasy tattered slate and gold hunter banner pole, transparent alpha background, no text'},
+  // Monsters (all 11 real EnemyKind values)
+  {id: 'enemy.goblin', cat: 'monsters', type: 'image', size: '256×256', en: 'Goblin Stalker (E)', ar: 'غوبلن متسلل (E)', prompt: '2.5D dark-fantasy crouched goblin stalker with pointed ears and dagger, emerald eyes, transparent alpha background, no text'},
+  {id: 'enemy.archer', cat: 'monsters', type: 'image', size: '256×256', en: 'Ash Archer (E)', ar: 'رامي الرماد (E)', prompt: '2.5D dark-fantasy hooded skeleton/ash archer with glowing ember bow, transparent alpha background, no text'},
+  {id: 'enemy.brute', cat: 'monsters', type: 'image', size: '320×320', en: 'Iron Brute (E)', ar: 'الوحش الحديدي (E)', prompt: '2.5D dark-fantasy massive armored iron brute with spiked pauldrons and heavy club, transparent alpha background, no text'},
+  {id: 'enemy.spider', cat: 'monsters', type: 'image', size: '256×256', en: 'Web Skitterer (D)', ar: 'عنكبوت متسلل (D)', prompt: '2.5D dark-fantasy venomous shadow spider with glowing lime fangs and armored carapace, transparent alpha background, no text'},
+  {id: 'enemy.serpent', cat: 'monsters', type: 'image', size: '256×256', en: 'Swamp Viper (C)', ar: 'أفعى المستنقع (C)', prompt: '2.5D dark-fantasy coiled emerald swamp viper with flared hood and venom glow, transparent alpha background, no text'},
+  {id: 'enemy.frostElf', cat: 'monsters', type: 'image', size: '256×320', en: 'Frost Lancer (B)', ar: 'رمّاح الجليد (B)', prompt: '2.5D dark-fantasy tall pale ice elf warrior holding a glowing frost spear, transparent alpha background, no text'},
+  {id: 'enemy.wisp', cat: 'monsters', type: 'image', size: '256×256', en: 'Frost Wisp (B)', ar: 'طيف الصقيع (B)', prompt: '2.5D dark-fantasy floating 6-point ice crystal spirit with orbiting snow shards, transparent alpha background, no text'},
+  {id: 'enemy.wolf', cat: 'monsters', type: 'image', size: '320×256', en: 'Ice Wolf (B/A)', ar: 'ذئب الجليد (B/A)', prompt: '2.5D dark-fantasy sleek frost wolf with glowing cyan eyes and icy mane, transparent alpha background, no text'},
+  {id: 'enemy.golem', cat: 'monsters', type: 'image', size: '384×384', en: 'Flame Golem (A/S)', ar: 'غولم اللهب (A/S)', prompt: '2.5D dark-fantasy massive obsidian golem with floating rock fists and molten magma core, transparent alpha background, no text'},
+  {id: 'enemy.wraith', cat: 'monsters', type: 'image', size: '256×320', en: 'Abyss Wraith (A/S/RED)', ar: 'شبح الهاوية', prompt: '2.5D dark-fantasy floating tattered violet wraith cloak with glowing magenta eyes, transparent alpha background, no text'},
+  {id: 'enemy.boss', cat: 'monsters', type: 'image', size: '512×512', en: 'Gate Sovereign (Boss)', ar: 'سيد البوابة (زعيم)', prompt: '2.5D dark-fantasy towering horned sovereign boss in obsidian armor with crimson-violet crown and sweeping cape, transparent alpha background, no text'},
+  // Hunter Classes & Portraits
+  {id: 'char.hunter.novice', cat: 'characters', type: 'image', size: '256×256', en: 'Hunter: Novice', ar: 'صياد: مبتدئ', prompt: '2.5D dark-fantasy young shadow hunter in dark coat with cyan rim light and iron dagger, transparent alpha background, no text'},
+  {id: 'char.hunter.assassin', cat: 'characters', type: 'image', size: '256×256', en: 'Hunter: Assassin', ar: 'صياد: قاتل الظل', prompt: '2.5D dark-fantasy agile shadow assassin with twin glowing violet daggers and flowing scarf, transparent alpha background, no text'},
+  {id: 'char.hunter.battlemage', cat: 'characters', type: 'image', size: '256×256', en: 'Hunter: Arcane Breaker', ar: 'صياد: محطم الأركان', prompt: '2.5D dark-fantasy battlemage wearing runic armor with glowing cyan arcane gauntlets, transparent alpha background, no text'},
+  {id: 'char.hunter.monarch', cat: 'characters', type: 'image', size: '256×256', en: 'Hunter: Shadow Monarch', ar: 'صياد: ملك الظلال', prompt: '2.5D dark-fantasy sovereign monarch in black royal cloak with violet-cyan aura and twin rune blades, transparent alpha background, no text'},
+  {id: 'portrait.monarch', cat: 'characters', type: 'image', size: '256×256', en: 'Portrait: Monarch', ar: 'صورة: ملك الظلال', prompt: 'Dark-fantasy anime-style portrait icon of a glowing-eyed shadow monarch hunter, obsidian & cyan lighting, clean square avatar framing, no text'},
+  // Shadows
+  {id: 'shadow.soldier', cat: 'shadows', type: 'image', size: '256×256', en: 'Shadow Soldier', ar: 'جندي ظل', prompt: '2.5D smoky black-and-violet shadow soldier warrior with glowing cyan eyes, transparent alpha background, no text'},
+  {id: 'shadow.knight', cat: 'shadows', type: 'image', size: '256×256', en: 'Shadow Knight', ar: 'فارس ظل', prompt: '2.5D armored violet shadow knight holding a glowing dark blade, transparent alpha background, no text'},
+  {id: 'shadow.commander', cat: 'shadows', type: 'image', size: '320×320', en: 'Shadow Commander', ar: 'قائد ظل', prompt: '2.5D towering horned shadow commander with golden-violet flame plume and greatsword, transparent alpha background, no text'},
+  // HUD Frames
+  {id: 'hud.primary_frame', cat: 'hud', type: 'image', size: '256×256', en: 'Primary Action Ring', ar: 'إطار الزر الرئيسي', prompt: 'Ornate circular dark-fantasy metal and glowing cyan arcane button frame, hollow transparent center, transparent alpha background, no text'},
+  {id: 'hud.secondary_frame', cat: 'hud', type: 'image', size: '192×192', en: 'Secondary Action Ring', ar: 'إطار الأزرار الفرعية', prompt: 'Minimal circular obsidian and silver rune button frame, hollow transparent center, transparent alpha background, no text'},
+  {id: 'hud.minimap_frame', cat: 'hud', type: 'image', size: '384×384', en: 'Minimap Frame', ar: 'إطار الخريطة المصغرة', prompt: 'Circular dark-fantasy brass and cyan compass minimap bezel ring, hollow transparent center, transparent alpha background, no text'},
+  // VFX & Animated Effect Sprite Sheets
+  {id: 'vfx.slash_arc', cat: 'vfx', type: 'image', size: '512×128 (4×1)', en: 'VFX: Ruler Slash Arc', ar: 'تأثير: ضربة السيف', prompt: '4-frame horizontal sprite sheet (4x1 grid) of a sweeping cyan-white dark-fantasy blade slash arc VFX, transparent alpha background, no text'},
+  {id: 'vfx.dash_trail', cat: 'vfx', type: 'image', size: '512×128 (4×1)', en: 'VFX: Shadow Step Trail', ar: 'تأثير: أثر خطوة الظل', prompt: '4-frame horizontal sprite sheet (4x1 grid) of violet smoky shadow dash burst VFX, transparent alpha background, no text'},
+  {id: 'vfx.dagger_storm', cat: 'vfx', type: 'image', size: '512×128 (4×1)', en: 'VFX: Dagger Storm', ar: 'تأثير: عاصفة الخناجر', prompt: '4-frame horizontal sprite sheet (4x1 grid) of glowing cyan-violet spinning phantom dagger projectile VFX, transparent alpha background, no text'},
+  {id: 'vfx.monarch_domain', cat: 'vfx', type: 'image', size: '512×512 (2×2)', en: 'VFX: Monarch Domain', ar: 'تأثير: نطاق الملك', prompt: '4-frame 2x2 grid sprite sheet of expanding dark arcane violet-cyan shockwave rune ring burst, transparent alpha background, no text'},
+  {id: 'vfx.arise_portal', cat: 'vfx', type: 'image', size: '512×512 (2×2)', en: 'VFX: ARISE Extraction', ar: 'تأثير: استخراج الظل', prompt: '4-frame 2x2 grid sprite sheet of rising smoky violet soul pillars emerging from a glowing ground rune, transparent alpha background, no text'},
+  {id: 'vfx.level_up_burst', cat: 'vfx', type: 'image', size: '512×512 (2×2)', en: 'VFX: Level Up Burst', ar: 'تأثير: ترقية المستوى', prompt: '4-frame 2x2 grid sprite sheet of golden-cyan vertical light pillar and ascending sparkles, transparent alpha background, no text'},
+  {id: 'vfx.hit_spark', cat: 'vfx', type: 'image', size: '512×128 (4×1)', en: 'VFX: Hit / Crit Spark', ar: 'تأثير: شرارة الضربة', prompt: '4-frame horizontal sprite sheet (4x1 grid) of sharp white-gold impact slash sparks, transparent alpha background, no text'},
+  {id: 'vfx.boss_enrage', cat: 'vfx', type: 'image', size: '512×512 (2×2)', en: 'VFX: Boss Enrage Aura', ar: 'تأثير: هالة غضب الزعيم', prompt: '4-frame 2x2 grid sprite sheet of pulsing crimson-violet flame aura ring, transparent alpha background, no text'},
+  // Audio SFX (all 6 bundled WAV clips)
+  {id: 'sfx.slash', cat: 'audio', type: 'audio', size: 'WAV <200KB', en: 'SFX: Slash', ar: 'صوت: ضربة السيف', prompt: 'Crisp fast dark-fantasy blade slash whoosh WAV sound effect'},
+  {id: 'sfx.crit', cat: 'audio', type: 'audio', size: 'WAV <200KB', en: 'SFX: Critical Hit', ar: 'صوت: ضربة حرجة', prompt: 'Sharp metallic critical hit impact chime WAV sound effect'},
+  {id: 'sfx.dash', cat: 'audio', type: 'audio', size: 'WAV <200KB', en: 'SFX: Shadow Step', ar: 'صوت: خطوة الظل', prompt: 'Quick airy shadow dash teleport whoosh WAV sound effect'},
+  {id: 'sfx.domain', cat: 'audio', type: 'audio', size: 'WAV <300KB', en: 'SFX: Monarch Domain', ar: 'صوت: نطاق الملك', prompt: 'Deep booming dark arcane shockwave burst WAV sound effect'},
+  {id: 'sfx.arise', cat: 'audio', type: 'audio', size: 'WAV <400KB', en: 'SFX: ARISE', ar: 'صوت: انهض', prompt: 'Eerie rising spectral choir chord with bass swell WAV sound effect'},
+  {id: 'sfx.level_up', cat: 'audio', type: 'audio', size: 'WAV <400KB', en: 'SFX: Level Up', ar: 'صوت: ترقية المستوى', prompt: 'Heroic crystalline level-up fanfare chime WAV sound effect'}
+];
+
+const DEFAULT_CATALOG = {
+  schemaVersion: 1,
+  revision: 1,
+  gates: {
+    e:   {label: 'E',   unlockLevel: 0,  prevClears: 0,  waves: 4, mythicPct: 0.00},
+    d:   {label: 'D',   unlockLevel: 10, prevClears: 10, waves: 4, mythicPct: 0.00},
+    c:   {label: 'C',   unlockLevel: 22, prevClears: 15, waves: 5, mythicPct: 0.05},
+    b:   {label: 'B',   unlockLevel: 36, prevClears: 20, waves: 5, mythicPct: 0.20},
+    a:   {label: 'A',   unlockLevel: 52, prevClears: 25, waves: 6, mythicPct: 0.70},
+    s:   {label: 'S',   unlockLevel: 68, prevClears: 30, waves: 6, mythicPct: 3.00},
+    red: {label: 'RED', unlockLevel: 85, prevClears: 25, waves: 7, mythicPct: 9.00}
+  },
+  enemies: {
+    goblin:   {type: 'swarm',       baseHp: 58,  baseDmg: 11, speed: 2.45},
+    archer:   {type: 'ranged',      baseHp: 48,  baseDmg: 14, speed: 2.10},
+    brute:    {type: 'tank',        baseHp: 125, baseDmg: 20, speed: 1.75},
+    spider:   {type: 'swarm',       baseHp: 68,  baseDmg: 13, speed: 2.95},
+    serpent:  {type: 'assassin',    baseHp: 84,  baseDmg: 18, speed: 2.85},
+    frostElf: {type: 'ranged',      baseHp: 145, baseDmg: 24, speed: 2.55},
+    wisp:     {type: 'caster',      baseHp: 78,  baseDmg: 21, speed: 2.40},
+    wolf:     {type: 'assassin',    baseHp: 110, baseDmg: 22, speed: 3.25},
+    golem:    {type: 'tank',        baseHp: 230, baseDmg: 28, speed: 1.50},
+    wraith:   {type: 'caster',      baseHp: 140, baseDmg: 30, speed: 2.50},
+    boss:     {type: 'bruiserBoss', baseHp: 480, baseDmg: 34, speed: 2.05}
+  }
+};
+
+let assetManifest = {schemaVersion: 1, revision: 1, assets: {}};
+let assetManifestSha = null;
+let selectedAssetId = ASSET_SLOTS[0].id;
+let selectedAnimState = ''; // '' = static base sprite; or idle/walk/attack/dash/hit/death
+let animPlaying = true;
+let animFrame = 0;
+let animLastTime = 0;
+let animImage = null;
+let animImageSrc = '';
+let assetCategory = 'all';
+let assetQuery = '';
+const pendingUploads = new Map(); // slotKey -> {file, dataUrl, base64, sha256, bytes, ext}
+
+const ANIM_STATES = ['', 'idle', 'walk', 'attack', 'dash', 'hit', 'death'];
+const isActorSlot = slot => slot.cat === 'characters' || slot.cat === 'monsters' || slot.cat === 'shadows';
+const activeSlotKey = () => {
+  const slot = slotById(selectedAssetId);
+  return isActorSlot(slot) && selectedAnimState ? `${slot.id}.${selectedAnimState}` : slot.id;
+};
+
+let catalogData = structuredClone(DEFAULT_CATALOG);
+let catalogSha = null;
+
+function utf8ToBase64(str) {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(str)));
+}
+
+function bytesToHex(buffer) {
+  return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function slotById(id) {
+  return ASSET_SLOTS.find(s => s.id === id) ?? ASSET_SLOTS[0];
+}
+
+function slotName(slot) {
+  return arabic ? slot.ar : slot.en;
+}
+
+function ensureAssetEntry(slotId) {
+  return assetManifest.assets[slotId] ?? {
+    file: '',
+    bytes: 0,
+    anchorX: 0.5,
+    anchorY: 0.85,
+    scale: 1.0
+  };
+}
+
+function isStudioMode() {
+  return mode === 'assets' || mode === 'catalogs';
+}
+
+function refreshStudio() {
+  const studio = isStudioMode();
+  $('stage').hidden = studio;
+  $('toolbar-world').hidden = studio;
+  $('assets-panel').hidden = mode !== 'assets';
+  $('catalogs-panel').hidden = mode !== 'catalogs';
+  $('assets-tree').hidden = mode !== 'assets';
+  $('assets-inspector').hidden = mode !== 'assets';
+  $('catalogs-tree').hidden = mode !== 'catalogs';
+  $('catalogs-inspector').hidden = mode !== 'catalogs';
+  if (studio) {
+    $('scene-tree').hidden = $('scene-inspector').hidden = true;
+    $('zone-tree').hidden = $('zone-inspector').hidden = true;
+    $('rules-tree').hidden = $('game-inspector').hidden = true;
+    $('drawing-tools').hidden = true;
+    $('walk-hint').hidden = true;
+  }
+  if (mode === 'assets') renderAssetsStudio();
+  if (mode === 'catalogs') renderCatalogsStudio();
+}
+
+function renderAssetsStudio() {
+  const grid = $('asset-grid');
+  const q = assetQuery.trim().toLowerCase();
+  const filtered = ASSET_SLOTS.filter(s => {
+    if (assetCategory !== 'all' && s.cat !== assetCategory) return false;
+    if (!q) return true;
+    return s.id.toLowerCase().includes(q) ||
+      s.en.toLowerCase().includes(q) ||
+      s.ar.includes(q);
+  });
+  grid.replaceChildren();
+  for (const slot of filtered) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'asset-card';
+    card.setAttribute('aria-pressed', slot.id === selectedAssetId);
+    const pending = pendingUploads.get(slot.id);
+    const attached = assetManifest.assets[slot.id];
+    const thumbSrc = pending?.dataUrl ??
+      (attached ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : slot.preview);
+    const media = slot.type === 'audio'
+      ? `<div class="asset-audio-badge">♪</div>`
+      : (thumbSrc
+          ? `<img src="${thumbSrc}" alt="" loading="lazy">`
+          : `<div class="asset-empty-badge">+</div>`);
+    const badge = pending
+      ? `<span class="asset-tag pending">${tr('Staged', 'جاهز')}</span>`
+      : (attached
+          ? `<span class="asset-tag live">GitHub</span>`
+          : (slot.preview ? `<span class="asset-tag built">${tr('Built-in', 'مدمج')}</span>` : ''));
+    card.innerHTML = `<div class="asset-thumb checker">${media}${badge}</div>
+      <div class="asset-meta"><strong>${slotName(slot)}</strong><code>${slot.id}</code></div>`;
+    card.onclick = () => {
+      selectedAssetId = slot.id;
+      renderAssetsStudio();
+    };
+    grid.append(card);
+  }
+  renderAssetInspector();
+}
+
+function renderAssetInspector() {
+  const slot = slotById(selectedAssetId);
+  const slotKey = activeSlotKey();
+  const entry = ensureAssetEntry(slotKey);
+  const sheet = entry.spriteSheet ?? {columns: 1, rows: 1, frameCount: 1, fps: 10, loop: true};
+  const pending = pendingUploads.get(slotKey);
+  const supportsAnim = isActorSlot(slot) || slot.cat === 'vfx';
+
+  $('asset-title').textContent = slotName(slot);
+  $('asset-id').textContent = `${slotKey} · ${slot.size}`;
+  $('asset-anim-wrap').hidden = !isActorSlot(slot);
+  $('asset-anim-state').value = isActorSlot(slot) ? selectedAnimState : '';
+  $('asset-sheet-wrap').hidden = !supportsAnim;
+  $('asset-cols').value = sheet.columns ?? 1;
+  $('asset-rows').value = sheet.rows ?? 1;
+  $('asset-frames').value = sheet.frameCount ?? 1;
+  $('asset-fps').value = sheet.fps ?? 10;
+  $('asset-loop').checked = sheet.loop !== false;
+  $('asset-anchor-x').value = entry.anchorX ?? 0.5;
+  $('asset-anchor-y').value = entry.anchorY ?? 0.85;
+  $('asset-scale').value = entry.scale ?? 1.0;
+  $('asset-prompt').value = isActorSlot(slot) && selectedAnimState
+    ? `${slot.prompt} — ${selectedAnimState.toUpperCase()} animation 4-frame horizontal sprite sheet (4x1 grid), consistent proportions, transparent alpha background`
+    : slot.prompt;
+  $('asset-sha').textContent = pending
+    ? `SHA-256: ${pending.sha256.slice(0, 16)}… (${(pending.bytes / 1024).toFixed(1)} KB)`
+    : (entry.sha256
+        ? `SHA-256: ${entry.sha256.slice(0, 16)}… (${(entry.bytes / 1024).toFixed(1)} KB)`
+        : tr('No remote override attached yet.', 'لم يُربط ملف خارجي بعد.'));
+  const imgEl = $('asset-preview-img');
+  const animCanvas = $('asset-anim-canvas');
+  const cross = $('asset-crosshair');
+  const audioEl = $('asset-preview-audio');
+  const attached = assetManifest.assets[slotKey];
+  const src = pending?.dataUrl ??
+    (attached ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : (selectedAnimState ? '' : slot.preview));
+  const useAnimCanvas = supportsAnim && !!src && (sheet.frameCount > 1 || sheet.columns > 1 || sheet.rows > 1);
+  if (slot.type === 'audio') {
+    imgEl.hidden = true;
+    animCanvas.hidden = true;
+    cross.hidden = true;
+    audioEl.hidden = !src;
+    if (src) audioEl.src = src;
+  } else if (useAnimCanvas) {
+    audioEl.hidden = true;
+    imgEl.hidden = true;
+    animCanvas.hidden = false;
+    cross.hidden = false;
+    if (animImageSrc !== src) {
+      animImageSrc = src;
+      animImage = new Image();
+      animImage.crossOrigin = 'anonymous';
+      animImage.src = src;
+    }
+    cross.style.left = ((entry.anchorX ?? 0.5) * 100) + '%';
+    cross.style.top = ((entry.anchorY ?? 0.85) * 100) + '%';
+  } else {
+    audioEl.hidden = true;
+    animCanvas.hidden = true;
+    imgEl.hidden = !src;
+    cross.hidden = !src;
+    if (src) imgEl.src = src;
+    cross.style.left = ((entry.anchorX ?? 0.5) * 100) + '%';
+    cross.style.top = ((entry.anchorY ?? 0.85) * 100) + '%';
+  }
+  $('asset-play-btn').hidden = !useAnimCanvas;
+  $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
+  $('asset-publish').disabled = !pending && !attached;
+}
+
+function drawAnimPreview(now) {
+  requestAnimationFrame(drawAnimPreview);
+  if (mode !== 'assets') return;
+  const canvasEl = $('asset-anim-canvas');
+  if (!canvasEl || canvasEl.hidden || !animImage || !animImage.complete || !animImage.naturalWidth) return;
+  const entry = ensureAssetEntry(activeSlotKey());
+  const sheet = entry.spriteSheet ?? {columns: 1, rows: 1, frameCount: 1, fps: 10, loop: true};
+  const cols = Math.max(1, Number(sheet.columns) || 1);
+  const rows = Math.max(1, Number(sheet.rows) || 1);
+  const total = Math.max(1, Math.min(cols * rows, Number(sheet.frameCount) || 1));
+  const fps = Math.max(1, Math.min(60, Number(sheet.fps) || 10));
+  if (animPlaying) {
+    if (!animLastTime) animLastTime = now;
+    const elapsed = (now - animLastTime) / 1000;
+    if (elapsed >= 1 / fps) {
+      animLastTime = now;
+      animFrame = sheet.loop !== false
+        ? (animFrame + 1) % total
+        : Math.min(total - 1, animFrame + 1);
+    }
+  }
+  const f = animFrame % total;
+  const col = f % cols;
+  const row = Math.floor(f / cols);
+  const fw = animImage.naturalWidth / cols;
+  const fh = animImage.naturalHeight / rows;
+  const c2 = canvasEl.getContext('2d');
+  c2.clearRect(0, 0, canvasEl.width, canvasEl.height);
+  const fit = Math.min((canvasEl.width * 0.9) / fw, (canvasEl.height * 0.9) / fh);
+  const dw = fw * fit, dh = fh * fit;
+  c2.drawImage(animImage, col * fw, row * fh, fw, fh, (canvasEl.width - dw) / 2, (canvasEl.height - dh) / 2, dw, dh);
+}
+
+async function stageAssetFile(file) {
+  const slot = slotById(selectedAssetId);
+  const slotKey = activeSlotKey();
+  if (!file) return;
+  const maxBytes = 4 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    return status(tr('File exceeds 4 MB limit.', 'الملف يتجاوز حد 4 ميجابايت.'), true);
+  }
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const validExt = slot.type === 'audio' ? ['wav'] : ['png', 'webp', 'jpg', 'jpeg'];
+  if (!validExt.includes(ext)) {
+    return status(tr(`Expected ${validExt.join('/')} file.`, `المطلوب ملف ${validExt.join('/')}`), true);
+  }
+  const buf = await file.arrayBuffer();
+  const sha256 = bytesToHex(await crypto.subtle.digest('SHA-256', buf));
+  const base64 = arrayBufferToBase64(buf);
+  const dataUrl = `data:${file.type || (slot.type === 'audio' ? 'audio/wav' : 'image/png')};base64,${base64}`;
+  pendingUploads.set(slotKey, {file, dataUrl, base64, sha256, bytes: file.size, ext});
+  status(tr(`Staged ${slotKey} (${(file.size / 1024).toFixed(1)} KB). Ready to publish.`, `تم تجهيز ${slotKey}. جاهز للنشر.`));
+  renderAssetsStudio();
+}
+
+async function githubGetJson(url) {
+  const headers = {Accept: 'application/vnd.github+json'};
+  if (githubToken) headers.Authorization = 'Bearer ' + githubToken;
+  const res = await fetch(url, {headers, cache: 'no-store'});
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('GitHub HTTP ' + res.status);
+  return res.json();
+}
+
+async function githubPutFile(url, base64Content, message, sha) {
+  const body = {message, content: base64Content, branch: 'main'};
+  if (sha) body.sha = sha;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + githubToken,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('GitHub PUT HTTP ' + res.status);
+  return res.json();
+}
+
+async function publishAssetToGithub() {
+  if (!gitEnabled) {
+    return status(tr('Open the hosted GitHub Game Builder to publish directly.', 'افتح منشئ اللعبة على GitHub للنشر المباشر.'), true);
+  }
+  if (!githubToken) {
+    return requestAccess(false);
+  }
+  const slot = slotById(selectedAssetId);
+  const slotKey = activeSlotKey();
+  const pending = pendingUploads.get(slotKey);
+  const entry = ensureAssetEntry(slotKey);
+  const supportsAnim = isActorSlot(slot) || slot.cat === 'vfx';
+  try {
+    status(tr('Publishing asset to GitHub…', 'جاري رفع الأصل إلى GitHub…'));
+    let fileRel = entry.file;
+    let sha256 = entry.sha256;
+    let bytes = entry.bytes;
+    if (pending) {
+      const filename = `${slotKey}.${pending.ext}`;
+      fileRel = `content/assets/files/${filename}`;
+      const existing = await githubGetJson(ASSET_FILES_BASE + filename);
+      await githubPutFile(
+        ASSET_FILES_BASE + filename,
+        pending.base64,
+        `Attach asset ${slotKey}`,
+        existing?.sha
+      );
+      sha256 = pending.sha256;
+      bytes = pending.bytes;
+    }
+    const remoteManifest = await githubGetJson(ASSET_MANIFEST_ENDPOINT);
+    if (remoteManifest?.content) {
+      assetManifest = JSON.parse(atob(remoteManifest.content.replace(/\s+/g, '')));
+      assetManifestSha = remoteManifest.sha;
+    }
+    assetManifest.revision = (assetManifest.revision || 0) + 1;
+    const cols = Math.max(1, Number($('asset-cols').value) || 1);
+    const rows = Math.max(1, Number($('asset-rows').value) || 1);
+    const frameCount = Math.max(1, Math.min(cols * rows, Number($('asset-frames').value) || 1));
+    const fps = Math.max(1, Math.min(60, Number($('asset-fps').value) || 10));
+    const includeSheet = supportsAnim && (cols > 1 || rows > 1 || frameCount > 1 || selectedAnimState);
+    assetManifest.assets[slotKey] = {
+      file: fileRel,
+      bytes,
+      anchorX: Number($('asset-anchor-x').value),
+      anchorY: Number($('asset-anchor-y').value),
+      scale: Number($('asset-scale').value),
+      ...(sha256 ? {sha256} : {}),
+      ...(includeSheet ? {
+        spriteSheet: {
+          columns: cols,
+          rows,
+          frameCount,
+          fps,
+          loop: $('asset-loop').checked,
+          ...(isActorSlot(slot) && selectedAnimState ? {state: selectedAnimState} : {})
+        }
+      } : {}),
+      updatedAt: new Date().toISOString()
+    };
+    const put = await githubPutFile(
+      ASSET_MANIFEST_ENDPOINT,
+      utf8ToBase64(JSON.stringify(assetManifest, null, 2) + '\n'),
+      `Update asset manifest rev ${assetManifest.revision} (${slotKey})`,
+      assetManifestSha
+    );
+    assetManifestSha = put.content.sha;
+    pendingUploads.delete(slotKey);
+    status(tr(`Published ${slotKey} (manifest rev ${assetManifest.revision}).`, `تم نشر ${slotKey} (الإصدار ${assetManifest.revision}).`));
+    renderAssetsStudio();
+  } catch (err) {
+    status(tr('Asset publish failed: ', 'فشل نشر الأصل: ') + err.message, true);
+  }
+}
+
+function downloadJson(filename, obj) {
+  const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+
+function renderCatalogsStudio() {
+  const gatesBody = $('catalog-gates-body');
+  gatesBody.replaceChildren();
+  for (const [key, g] of Object.entries(catalogData.gates)) {
+    const trEl = document.createElement('tr');
+    trEl.innerHTML = `<td><strong>${g.label}</strong></td>
+      <td><input type="number" min="0" max="200" data-g="${key}" data-f="unlockLevel" value="${g.unlockLevel}"></td>
+      <td><input type="number" min="0" max="500" data-g="${key}" data-f="prevClears" value="${g.prevClears}"></td>
+      <td><input type="number" min="1" max="15" data-g="${key}" data-f="waves" value="${g.waves}"></td>
+      <td><input type="number" min="0" max="100" step="0.01" data-g="${key}" data-f="mythicPct" value="${g.mythicPct}"></td>`;
+    gatesBody.append(trEl);
+  }
+  const enemiesBody = $('catalog-enemies-body');
+  enemiesBody.replaceChildren();
+  for (const [key, e] of Object.entries(catalogData.enemies)) {
+    const slot = ASSET_SLOTS.find(s => s.id === 'enemy.' + key);
+    const trEl = document.createElement('tr');
+    trEl.innerHTML = `<td><strong>${slot ? slotName(slot) : key}</strong><code>${key}</code></td>
+      <td><select data-e="${key}" data-f="type">
+        ${['swarm', 'tank', 'ranged', 'caster', 'assassin', 'summoner', 'bruiserBoss']
+          .map(t => `<option value="${t}" ${e.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+      </select></td>
+      <td><input type="number" min="1" max="100000" data-e="${key}" data-f="baseHp" value="${e.baseHp}"></td>
+      <td><input type="number" min="1" max="10000" data-e="${key}" data-f="baseDmg" value="${e.baseDmg}"></td>
+      <td><input type="number" min="0.1" max="12" step="0.05" data-e="${key}" data-f="speed" value="${e.speed}"></td>`;
+    enemiesBody.append(trEl);
+  }
+  $('catalog-rev').textContent = tr(`Revision ${catalogData.revision}`, `الإصدار ${catalogData.revision}`);
+}
+
+async function publishCatalogToGithub() {
+  if (!gitEnabled) {
+    return status(tr('Open the hosted GitHub Game Builder to publish directly.', 'افتح منشئ اللعبة على GitHub للنشر المباشر.'), true);
+  }
+  if (!githubToken) {
+    return requestAccess(false);
+  }
+  try {
+    status(tr('Publishing catalog to GitHub…', 'جاري نشر بيانات اللعبة…'));
+    const remote = await githubGetJson(CATALOG_ENDPOINT);
+    if (remote?.sha) catalogSha = remote.sha;
+    catalogData.revision = (catalogData.revision || 0) + 1;
+    const put = await githubPutFile(
+      CATALOG_ENDPOINT,
+      utf8ToBase64(JSON.stringify(catalogData, null, 2) + '\n'),
+      `Publish game catalog rev ${catalogData.revision}`,
+      catalogSha
+    );
+    catalogSha = put.content.sha;
+    status(tr(`Published catalog rev ${catalogData.revision}.`, `تم نشر بيانات اللعبة (الإصدار ${catalogData.revision}).`));
+    renderCatalogsStudio();
+  } catch (err) {
+    status(tr('Catalog publish failed: ', 'فشل نشر بيانات اللعبة: ') + err.message, true);
+  }
+}
+
+function wireStudioEvents() {
+  $('asset-search').oninput = e => {
+    assetQuery = e.target.value;
+    renderAssetsStudio();
+  };
+  for (const btn of document.querySelectorAll('[data-asset-cat]')) {
+    btn.onclick = () => {
+      assetCategory = btn.dataset.assetCat;
+      for (const b of document.querySelectorAll('[data-asset-cat]')) {
+        b.setAttribute('aria-pressed', b === btn);
+      }
+      renderAssetsStudio();
+    };
+  }
+  $('asset-upload-btn').onclick = () => $('asset-file').click();
+  $('asset-file').onchange = e => stageAssetFile(e.target.files?.[0]);
+  const drop = $('asset-dropzone');
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('drag'); };
+  drop.ondragleave = () => drop.classList.remove('drag');
+  drop.ondrop = e => {
+    e.preventDefault();
+    drop.classList.remove('drag');
+    stageAssetFile(e.dataTransfer?.files?.[0]);
+  };
+  for (const id of ['asset-anchor-x', 'asset-anchor-y', 'asset-scale']) {
+    $(id).oninput = () => {
+      const key = activeSlotKey();
+      const entry = ensureAssetEntry(key);
+      entry.anchorX = Number($('asset-anchor-x').value);
+      entry.anchorY = Number($('asset-anchor-y').value);
+      entry.scale = Number($('asset-scale').value);
+      assetManifest.assets[key] = entry;
+      $('asset-crosshair').style.left = (entry.anchorX * 100) + '%';
+      $('asset-crosshair').style.top = (entry.anchorY * 100) + '%';
+    };
+  }
+  $('asset-anim-state').onchange = e => {
+    selectedAnimState = e.target.value;
+    animFrame = 0;
+    renderAssetInspector();
+  };
+  for (const id of ['asset-cols', 'asset-rows', 'asset-frames', 'asset-fps', 'asset-loop']) {
+    $(id).oninput = () => {
+      const key = activeSlotKey();
+      const entry = ensureAssetEntry(key);
+      entry.spriteSheet = {
+        columns: Math.max(1, Number($('asset-cols').value) || 1),
+        rows: Math.max(1, Number($('asset-rows').value) || 1),
+        frameCount: Math.max(1, Number($('asset-frames').value) || 1),
+        fps: Math.max(1, Number($('asset-fps').value) || 10),
+        loop: $('asset-loop').checked,
+        ...(selectedAnimState ? {state: selectedAnimState} : {})
+      };
+      assetManifest.assets[key] = entry;
+      animFrame = 0;
+      renderAssetInspector();
+    };
+  }
+  $('asset-play-btn').onclick = () => {
+    animPlaying = !animPlaying;
+    animLastTime = 0;
+    $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
+  };
+  $('asset-copy-prompt').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('asset-prompt').value);
+      status(tr('AI prompt copied to clipboard!', 'تم نسخ وصف توليد الصورة!'));
+    } catch {
+      $('asset-prompt').select();
+      status(tr('Prompt selected — press Ctrl+C.', 'تم تحديد النص — اضغط Ctrl+C.'));
+    }
+  };
+  $('asset-publish').onclick = publishAssetToGithub;
+  $('asset-export-manifest').onclick = () => downloadJson('manifest.json', assetManifest);
+  $('catalog-export').onclick = () => downloadJson('catalog.json', catalogData);
+  $('catalog-publish').onclick = publishCatalogToGithub;
+  $('catalog-gates-body').oninput = e => {
+    const t = e.target;
+    if (t.dataset.g && t.dataset.f) catalogData.gates[t.dataset.g][t.dataset.f] = Number(t.value);
+  };
+  $('catalog-enemies-body').oninput = e => {
+    const t = e.target;
+    if (!t.dataset.e || !t.dataset.f) return;
+    catalogData.enemies[t.dataset.e][t.dataset.f] =
+      t.dataset.f === 'type' ? t.value : Number(t.value);
+  };
+}
+
+// Hook cleanly after editor.js & builder.js initialize.
+window.addEventListener('DOMContentLoaded', () => {
+  wireStudioEvents();
+  requestAnimationFrame(drawAnimPreview);
+  if (gitEnabled) {
+    githubGetJson(ASSET_MANIFEST_ENDPOINT).then(res => {
+      if (res?.content) {
+        assetManifest = JSON.parse(atob(res.content.replace(/\s+/g, '')));
+        assetManifestSha = res.sha;
+        if (mode === 'assets') renderAssetsStudio();
+      }
+    }).catch(() => {});
+    githubGetJson(CATALOG_ENDPOINT).then(res => {
+      if (res?.content) {
+        catalogData = JSON.parse(atob(res.content.replace(/\s+/g, '')));
+        catalogSha = res.sha;
+        if (mode === 'catalogs') renderCatalogsStudio();
+      }
+    }).catch(() => {});
+  }
+});
