@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 6,
+  "revision": 7,
   "maps": {
     "city_main": {
       "size": [
@@ -71,8 +71,8 @@
           -45
         ],
         "wilderness_north_lookout_rock": [
-          12,
-          -40
+          27,
+          -9
         ]
       },
       "spawns": {
