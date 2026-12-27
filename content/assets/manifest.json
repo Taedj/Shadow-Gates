@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 26,
+  "revision": 27,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -76,6 +76,15 @@
       "scale": 1,
       "sha256": "ba1ac35ce41154b22f9113a0f7a2e262a0770b501b7193e24ab31916d2c47e6d",
       "updatedAt": "2026-12-27T20:44:47.851Z"
+    },
+    "prop.north_gate": {
+      "file": "content/assets/files/prop.north_gate.34f428540b0d4fad55f8d73683c8a12c0cd00bd02af413097985264c8b836f51.webp",
+      "bytes": 159346,
+      "anchorX": 0.49,
+      "anchorY": 1,
+      "scale": 0.82,
+      "sha256": "34f428540b0d4fad55f8d73683c8a12c0cd00bd02af413097985264c8b836f51",
+      "updatedAt": "2026-12-27T22:16:46.022Z"
     }
   }
 }
