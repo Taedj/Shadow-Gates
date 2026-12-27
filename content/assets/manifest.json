@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 39,
+  "revision": 40,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -164,9 +164,9 @@
     "shadow.knight": {
       "file": "content/assets/files/shadow.knight.ecb991abcbe537fcc0f221a9b0403c8d90b5016ef9123f705b66058746c6a361.webp",
       "bytes": 1316186,
-      "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1,
+      "anchorX": 0.47,
+      "anchorY": 0.95,
+      "scale": 1.8,
       "spriteSheet": {
         "columns": 6,
         "rows": 6,
@@ -243,7 +243,7 @@
         }
       },
       "sha256": "ecb991abcbe537fcc0f221a9b0403c8d90b5016ef9123f705b66058746c6a361",
-      "updatedAt": "2026-12-27T23:40:21.296Z"
+      "updatedAt": "2026-12-27T23:53:31.572Z"
     },
     "shadow.commander": {
       "file": "content/assets/files/shadow.commander.a6b34deee9d2fc6dfc6a3f48e5f5841e6633abc994b9c7dd4a6bc8364631ce19.webp",
