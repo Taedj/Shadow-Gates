@@ -12,7 +12,13 @@ The phone update icon configures the [release index](https://github.com/Taedj/Sh
 
 ## World data
 
-[content/maps/world.json](content/maps/world.json) contains Main City and Northern Wilderness. Build 3 checks this file on startup. In overworld Settings, use the refresh icon to check the revision. A download that finishes during play takes effect on the next launch. Offline play uses the last valid maps or the built-in world.
+[content/maps/world.json](content/maps/world.json) contains Main City and Northern Wilderness. Install **1.0.3 (build 4)** or later once to use maps published by the updated editor. Build 4 reads both the original format and version 2. In overworld Settings, use the refresh icon to check the revision. A download that finishes during play takes effect on the next launch. Offline play uses the last valid maps or the built-in world.
+
+### Edit objects
+
+- Move any object outside the oval to hide it in the game. For example, select **Dungeon portal** in Main City and set **Y** to `-80`. Off-map objects stay in the list and can move back inside. Their linked markers and travel triggers disappear while hidden.
+- Use **Add object** or **Delete object** and adjust type, scale, height and footprint radius in the Inspector. **Undo** and **Redo** work during editing. **Restore deleted…** brings back a built-in object.
+- The city backdrop is painted scenery. Object edits affect the separate props drawn over it. Travel links belong to the original doors.
 
 ### Publish a map change
 

@@ -46,6 +46,21 @@ const labels = {
   wilderness_north_lookout_rock: ['Lookout', 'المرصد'],
   south_gate_arrival: ['South arrival', 'الوصول الجنوبي']
 };
+const styleDefaults = {
+  city_main_north_gate: ['gateArch', 3, 5, 1],
+  city_main_gate_portal: ['gateArch', 2.5, 6, 1],
+  city_main_plaza_fountain: ['building', 2, 2, 1],
+  city_main_guild_hall: ['building', 4, 5, 1],
+  city_main_guild_hall_wing: ['building', 3, 4, 0.9],
+  wilderness_north_south_gate: ['gateArch', 3, 5, 1],
+  wilderness_north_old_tree: ['tree', 2.5, 8, 1],
+  wilderness_north_standing_stone: ['rock', 1.5, 3, 1],
+  wilderness_north_pine_tree: ['tree', 2, 7, 0.9],
+  wilderness_north_boulder: ['rock', 2, 2.5, 1],
+  wilderness_north_trail_marker: ['banner', 0.5, 1.5, 1],
+  wilderness_north_lookout_rock: ['rock', 3, 4, 1]
+};
+const kinds = ['building', 'tree', 'rock', 'gateArch', 'banner'];
 const past = [], future = [];
 let maps = structuredClone(templates);
 let revision = 1;
@@ -62,10 +77,27 @@ let githubBusy = false;
 let publishTimer;
 let gitIssue = '';
 const tr = (en, ar) => arabic ? ar : en;
-const nameOf = id => labels[id][arabic ? 1 : 0];
+const nameOf = id => Object.hasOwn(labels, id) ? labels[id][arabic ? 1 : 0] : id;
 const active = () => maps[mapId];
 const group = () => Object.hasOwn(active().objects, selected) ? 'objects' : 'spawns';
-const position = () => active()[group()][selected];
+const coordinates = value => Array.isArray(value) ? value : value.position;
+const position = () => coordinates(active()[group()][selected]);
+const firstPlacement = () => Object.keys(active().objects)[0] ?? Object.keys(active().spawns)[0];
+const placements = () => Object.entries({...active().objects, ...active().spawns})
+  .map(([id, value]) => [id, coordinates(value)]);
+const validPair = value => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
+function outsideMap([x, y]) {
+  const [w, h] = active().size;
+  return (2 * x / w) ** 2 + (2 * y / h) ** 2 > 1;
+}
+const numericFields = ['x', 'y', 'width', 'height', 'scale', 'object-height', 'radius'];
+const styleFields = {scale: 'scale', 'object-height': 'height', radius: 'radius'};
+
+function objectStyle(id, value) {
+  if (!Array.isArray(value)) return value;
+  const [kind, radius, height, scale] = styleDefaults[id];
+  return {position: value, kind, radius, height, scale};
+}
 
 function validate(data) {
   const bad = tr('Invalid world package.', 'ملف عالم غير صالح.');
@@ -76,27 +108,16 @@ function validate(data) {
         !map.size.every(n => Number.isInteger(n) && n >= 64 && n <= 512)) {
       return tr('Map dimensions must be integers from 64 to 512.', 'الأبعاد أعداد صحيحة بين 64 و512.');
     }
-    const [width, height] = map.size;
-    for (const type of ['objects', 'spawns']) {
-      const defaults = templates[id][type];
-      if (!map[type] || Object.keys(map[type]).length !== Object.keys(defaults).length) return bad;
-      for (const key of Object.keys(defaults)) {
-        const point = map[type][key];
-        if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) return bad;
-        const margin = key.endsWith('_gate') ? 4 : 2;
-        if (Math.abs(point[0]) > width / 2 - margin || Math.abs(point[1]) > height / 2 - margin) {
-          return nameOf(key) + tr(' is outside its allowed area.', ' خارج المساحة المسموحة.');
-        }
-      }
+    if (!map.spawns || Object.keys(map.spawns).length !== Object.keys(templates[id].spawns).length ||
+        !Object.keys(templates[id].spawns).every(key => validPair(map.spawns[key])) ||
+        !map.objects || typeof map.objects !== 'object' || Array.isArray(map.objects)) return bad;
+    for (const [key, value] of Object.entries(map.objects)) {
+      if (!/^[a-z0-9_]{1,80}$/.test(key) || Object.hasOwn(map.spawns, key)) return bad;
+      if (Array.isArray(value)) {
+        if (!Object.hasOwn(templates[id].objects, key) || !validPair(value)) return bad;
+      } else if (!value || !validPair(value.position) || !kinds.includes(value.kind) ||
+          ![value.radius, value.height, value.scale].every(Number.isFinite)) return bad;
     }
-    const gateId = Object.keys(map.objects).find(key => key.endsWith('_gate'));
-    const [gx, gy] = map.objects[gateId];
-    for (const [key, [x, y]] of Object.entries(map.spawns)) {
-      if (Math.hypot(x - gx, y - gy) <= 2) {
-        return nameOf(key) + tr(' must be over 2 units from the door.', ' يجب أن تبعد أكثر من وحدتين عن الباب.');
-      }
-    }
-    if (id === 'wilderness_north' && height < 86) return tr('The northern trail needs height 86 or more.', 'يحتاج الدرب الشمالي إلى ارتفاع 86 على الأقل.');
   }
   return '';
 }
@@ -129,12 +150,23 @@ function status(message, error = false) {
 }
 
 function refresh() {
+  if (!Object.hasOwn(active().objects, selected) && !Object.hasOwn(active().spawns, selected)) {
+    selected = firstPlacement();
+  }
   $('map').value = mapId;
+  const deleted = Object.keys(templates[mapId].objects).filter(id => !Object.hasOwn(active().objects, id));
+  const restoreMenu = $('restore-object');
+  restoreMenu.hidden = !deleted.length;
+  restoreMenu.replaceChildren(new Option(tr('Restore deleted…', 'استعادة المحذوف…'), ''));
+  for (const id of deleted) restoreMenu.add(new Option(nameOf(id), id));
   for (const type of ['objects', 'spawns']) {
     $(type).replaceChildren();
     for (const id of Object.keys(active()[type])) {
       const button = document.createElement('button');
       button.textContent = nameOf(id);
+      if (type === 'objects' && outsideMap(coordinates(active().objects[id]))) {
+        button.classList.add('off-map');
+      }
       button.setAttribute('aria-pressed', id === selected);
       button.onclick = () => { selected = id; refresh(); };
       $(type).append(button);
@@ -142,9 +174,8 @@ function refresh() {
   }
   $('name').textContent = nameOf(selected);
   $('id').textContent = selected;
-  $('hint').textContent = selected.endsWith('_gate')
-    ? tr('The dashed ring is the two-unit travel radius.', 'الدائرة المتقطعة تمثل نطاق السفر بوحدتين.')
-    : tr('Drag on the map or edit the coordinates.', 'اسحب العنصر أو عدّل الإحداثيات.');
+  $('object-controls').hidden = group() !== 'objects';
+  $('reset').disabled = !Object.hasOwn(templates[mapId][group()], selected);
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
   $('revision').textContent = tr('Next export · v', 'التصدير التالي · v') + revision;
@@ -154,6 +185,16 @@ function refresh() {
 function updateInputs() {
   [$('width').value, $('height').value] = active().size;
   [$('x').value, $('y').value] = position();
+  if (group() === 'objects') {
+    $('hint').textContent = outsideMap(position())
+      ? tr('Outside the map · hidden in game', 'خارج الخريطة · مخفي في اللعبة')
+      : tr('Move outside the oval to hide in game.', 'اسحب خارج الشكل البيضاوي للإخفاء في اللعبة.');
+    const style = objectStyle(selected, active().objects[selected]);
+    $('kind').value = style.kind;
+    for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key];
+  } else {
+    $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
+  }
   const error = validate(maps);
   $('export').disabled = Boolean(error);
   if (gitEnabled) updateGitControls();
@@ -164,17 +205,47 @@ function updateInputs() {
 
 $('map').onchange = event => {
   mapId = event.target.value;
-  selected = Object.keys(active().objects)[0];
+  selected = firstPlacement();
   refresh();
 };
 $('undo').onclick = () => restore(past, future);
 $('redo').onclick = () => restore(future, past);
 $('reset').onclick = () => {
   const before = snapshot();
-  active()[group()][selected] = [...templates[mapId][group()][selected]];
+  const point = templates[mapId][group()][selected];
+  if (!point) return;
+  position().splice(0, 2, ...point);
   commit(before);
 };
-for (const id of ['x', 'y', 'width', 'height']) {
+$('add-object').onclick = () => {
+  const before = snapshot();
+  let ordinal = 1;
+  while (Object.hasOwn(active().objects, mapId + '_prop_' + ordinal)) ordinal++;
+  selected = mapId + '_prop_' + ordinal;
+  active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1};
+  commit(before);
+};
+$('restore-object').onchange = event => {
+  const id = event.target.value;
+  if (!id) return;
+  const before = snapshot();
+  active().objects[id] = [...templates[mapId].objects[id]];
+  selected = id;
+  commit(before);
+};
+$('delete-object').onclick = () => {
+  const before = snapshot();
+  delete active().objects[selected];
+  selected = firstPlacement();
+  commit(before);
+};
+$('kind').onchange = () => {
+  const before = snapshot();
+  const style = objectStyle(selected, active().objects[selected]);
+  active().objects[selected] = {...style, kind: $('kind').value};
+  commit(before);
+};
+for (const id of numericFields) {
   $(id).onchange = () => {
     const value = $(id).valueAsNumber;
     const dimension = id === 'width' || id === 'height';
@@ -184,8 +255,13 @@ for (const id of ['x', 'y', 'width', 'height']) {
       return;
     }
     const before = snapshot();
-    const pair = dimension ? active().size : position();
-    pair[id === 'x' || id === 'width' ? 0 : 1] = value;
+    if (Object.hasOwn(styleFields, id)) {
+      const style = objectStyle(selected, active().objects[selected]);
+      active().objects[selected] = {...style, [styleFields[id]]: value};
+    } else {
+      const pair = dimension ? active().size : position();
+      pair[id === 'x' || id === 'width' ? 0 : 1] = value;
+    }
     commit(before);
   };
 }
@@ -211,7 +287,7 @@ $('file').onchange = async () => {
   try {
     if (file.size > 65536) throw Error();
     const data = JSON.parse(await file.text());
-    if (Object.keys(data).length !== 3 || data.schemaVersion !== 1 ||
+    if (Object.keys(data).length !== 3 || ![1, 2].includes(data.schemaVersion) ||
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647) throw Error();
     const error = validate(data.maps);
     if (error) return status(error, true);
@@ -225,7 +301,7 @@ $('file').onchange = async () => {
 };
 $('export').onclick = () => {
   if (validate(maps) || drag) return;
-  const data = JSON.stringify({schemaVersion: 1, revision, maps}, null, 2);
+  const data = JSON.stringify({schemaVersion: 2, revision, maps}, null, 2);
   const link = document.createElement('a');
   link.download = 'shadow-gates-world-v' + revision + '.json';
   link.href = URL.createObjectURL(new Blob([data], {type: 'application/json'}));
@@ -341,7 +417,7 @@ async function loadPublishedWorld() {
     if (file.encoding !== 'base64' || file.size > 65536 || !/^[0-9a-f]{40}$/.test(file.sha)) throw Error();
     const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
     const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
-    if (bytes.length > 65536 || Object.keys(data).length !== 3 || data.schemaVersion !== 1 ||
+    if (bytes.length > 65536 || Object.keys(data).length !== 3 || ![1, 2].includes(data.schemaVersion) ||
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647 ||
         validate(data.maps) || Object.keys(data.maps).length !== Object.keys(templates).length) throw Error();
     maps = data.maps;
@@ -367,7 +443,7 @@ async function publishWorld() {
     return;
   }
   const next = remoteWorld.revision + 1;
-  const data = JSON.stringify({schemaVersion: 1, revision: next, maps}, null, 2) + '\n';
+  const data = JSON.stringify({schemaVersion: 2, revision: next, maps}, null, 2) + '\n';
   const bytes = new TextEncoder().encode(data);
   if (bytes.length > 65536) {
     status(tr('Map exceeds 64 KiB.', 'حجم الخريطة يتجاوز 64 كيلوبايت.'), true);
@@ -414,7 +490,7 @@ async function publishWorld() {
 function projection() {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   const [w, h] = active().size;
-  const scale = Math.min((width - 64) / w, (height - 88) / (h * 0.66));
+  const scale = Math.max(0.1, Math.min((width - 64) / w, (height - 88) / (h * 0.66)));
   return {
     width, height, scale,
     screen: ([x, y]) => [width / 2 + x * scale, height / 2 + y * scale * 0.66],
@@ -434,9 +510,10 @@ function line(points, color, width = 1) {
 function marker(id, center, scale) {
   const spawn = Object.hasOwn(active().spawns, id);
   const door = id.endsWith('_gate');
-  const color = spawn ? '#f4c775' : door ? '#72eedb' : '#c6aafa';
-  const glyph = spawn ? '✦' : door ? '⋂' : id.includes('tree') ? '♠' :
-    id.includes('hall') ? '⌂' : id.includes('portal') ? '◎' : '♦';
+  const style = spawn ? null : objectStyle(id, active().objects[id]);
+  const color = spawn || outsideMap(style.position) ? '#f4c775' : door ? '#72eedb' : '#c6aafa';
+  const icons = {tree: '♠', building: '⌂', gateArch: '⋂', rock: '♦', banner: '⚑'};
+  const glyph = spawn ? '✦' : id.includes('portal') && style.kind === 'gateArch' ? '◎' : icons[style.kind];
   ctx.save();
   ctx.translate(...center);
   if (door) {
@@ -448,7 +525,7 @@ function marker(id, center, scale) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  const radius = Math.max(6, Math.min(scale * 1.08, 14));
+  const radius = Math.max(6, Math.min(scale * 1.08 * (style?.scale ?? 1), 18));
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, 2 * Math.PI);
   ctx.fillStyle = id === selected ? color : '#111b2b';
@@ -487,6 +564,10 @@ function draw() {
   const gradient = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.hypot(width, height) / 2);
   gradient.addColorStop(0, city ? '#344762' : '#244f47');
   gradient.addColorStop(1, city ? '#182132' : '#112322');
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(width / 2, height / 2, w * scale / 2, h * scale * 0.33, 0, 0, Math.PI * 2);
+  ctx.clip();
   ctx.fillStyle = gradient;
   ctx.fillRect(left, top, w * scale, h * scale * 0.66);
   if ($('grid').checked) {
@@ -498,26 +579,33 @@ function draw() {
       for (const side of [-1, 1]) line([screen([-w / 2, side * y]), screen([w / 2, side * y])], '#bccfed18');
     }
   }
+  ctx.restore();
   ctx.strokeStyle = '#9fb2cb66';
   ctx.setLineDash([6, 5]);
-  ctx.strokeRect(left + scale * 2, top + scale * 1.32, (w - 4) * scale, (h - 4) * scale * 0.66);
+  ctx.beginPath();
+  ctx.ellipse(width / 2, height / 2, (w / 2 - 2) * scale, (h / 2 - 2) * scale * 0.66, 0, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.setLineDash([]);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const o = map.objects;
+  const o = Object.fromEntries(Object.entries(map.objects).map(([id, value]) => [id, coordinates(value)]));
   const paths = city ? [[o.city_main_north_gate, o.city_main_plaza_fountain]] : [
     [o.wilderness_north_south_gate, [0, 41], o.wilderness_north_standing_stone, [3, -8], o.wilderness_north_lookout_rock],
     [o.wilderness_north_standing_stone, [-9, 12], o.wilderness_north_old_tree]
   ];
   for (const path of paths) {
+    if (path.some(point => !point || Math.hypot(point[0] / (w / 2), point[1] / (h / 2)) > 1)) continue;
     line(path.map(screen), '#cec4ac26', scale * 2.7);
     line(path.map(screen), '#f7e3bf6b');
   }
-  const points = {...o, ...map.spawns};
-  for (const [id, p] of Object.entries(points)) {
-    if (id !== selected) marker(id, screen(p), scale);
+  for (const [id, p] of placements()) {
+    const center = screen(p);
+    if (id !== selected && center[0] >= -32 && center[0] <= width + 32 &&
+        center[1] >= -32 && center[1] <= height + 32) marker(id, center, scale);
   }
-  marker(selected, screen(points[selected]), scale);
+  const center = screen(position());
+  if (center[0] >= -32 && center[0] <= width + 32 &&
+      center[1] >= -32 && center[1] <= height + 32) marker(selected, center, scale);
 }
 
 function cursor(event) {
@@ -529,7 +617,7 @@ canvas.onpointerdown = event => {
   const {screen, world} = projection();
   const pointer = cursor(event);
   let nearest = 17, target;
-  for (const [id, point] of Object.entries({...active().objects, ...active().spawns})) {
+  for (const [id, point] of placements()) {
     const [x, y] = screen(point);
     const distance = Math.hypot(pointer[0] - x, pointer[1] - y);
     if (distance < nearest) {
@@ -548,7 +636,8 @@ canvas.onpointermove = event => {
   $('pointer').textContent = 'X ' + point[0].toFixed(1) + '   Y ' + point[1].toFixed(1);
   if (!drag || event.pointerId !== drag.id) return;
   const units = $('snap').checked ? 1 : 10;
-  active()[group()][selected] = point.map((v, i) => Math.round((drag.point[i] + v - drag.start[i]) * units) / units);
+  const next = point.map((v, i) => Math.round((drag.point[i] + v - drag.start[i]) * units) / units);
+  if (next.every(Number.isFinite)) position().splice(0, 2, ...next);
   updateInputs();
 };
 canvas.onpointerup = event => {
@@ -584,7 +673,7 @@ if (gitEnabled) {
     stopAutoPublish();
     updateGitControls();
   };
-  for (const id of ['x', 'y', 'width', 'height']) {
+  for (const id of numericFields) {
     $(id).oninput = event => schedulePublish(event.target);
     $(id).onblur = () => schedulePublish();
     $(id).onkeydown = event => {

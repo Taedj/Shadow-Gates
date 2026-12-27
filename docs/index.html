@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · World Editor</title>
-  <link rel="stylesheet" href="editor.css">
-  <script src="editor.js?v=3" defer></script>
+  <link rel="stylesheet" href="editor.css?v=4">
+  <script src="editor.js?v=4" defer></script>
 </head>
 <body>
   <header>
@@ -33,6 +33,8 @@
         <label><span data-ar="الارتفاع">Height</span><input id="height" type="number" min="64" max="512"></label>
       </div>
       <h2 data-ar="العناصر">Objects</h2>
+      <button id="add-object" data-ar="إضافة عنصر">Add object</button>
+      <select id="restore-object" aria-label="Restore deleted object" hidden></select>
       <div id="objects"></div>
       <h2 data-ar="نقاط الوصول">Spawn points</h2>
       <div id="spawns"></div>
@@ -52,10 +54,27 @@
       <h3 id="name"></h3>
       <code id="id"></code>
       <div class="pair">
-        <label>X<input id="x" type="number" step="0.1"></label>
-        <label>Y<input id="y" type="number" step="0.1"></label>
+        <label>X<input id="x" type="number" step="any"></label>
+        <label>Y<input id="y" type="number" step="any"></label>
       </div>
       <p id="hint"></p>
+      <section id="object-controls" hidden>
+        <label><span data-ar="النوع">Type</span>
+          <select id="kind">
+            <option value="building" data-ar="مبنى">Building</option>
+            <option value="tree" data-ar="شجرة">Tree</option>
+            <option value="rock" data-ar="صخرة">Rock</option>
+            <option value="gateArch" data-ar="قوس بوابة">Gate arch</option>
+            <option value="banner" data-ar="لافتة">Banner</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label><span data-ar="المقياس">Scale</span><input id="scale" type="number" step="any"></label>
+          <label><span data-ar="الارتفاع">Height</span><input id="object-height" type="number" step="any"></label>
+          <label><span data-ar="نصف قطر القاعدة">Footprint radius</span><input id="radius" type="number" step="any"></label>
+        </div>
+        <button id="delete-object" data-ar="حذف العنصر">Delete object</button>
+      </section>
       <button id="reset" data-ar="إعادة الموضع">Reset position</button>
       <hr>
       <section id="github-panel" hidden>
