@@ -213,12 +213,19 @@ function drawPlaySim(ctx, w, h) {
 
 // Mirrors Dart ContentMerge (M1.3) for interactive browser conflict resolution.
 const MERGE_ABSENT = Symbol('absent');
-function deepEq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-function threeWayMerge(base, local, remote, prefix = '', conflicts = []) {
+function deepEq(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' ||
+      Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(k => Object.hasOwn(b, k) && deepEq(a[k], b[k]));
+}
+function threeWayMerge(base, local, remote, prefix = [], conflicts = []) {
   const keys = new Set([...Object.keys(base || {}), ...Object.keys(local || {}), ...Object.keys(remote || {})]);
-  const out = {};
+  const out = Object.create(null);
   for (const k of keys) {
-    const path = prefix ? `${prefix}.${k}` : k;
+    const path = [...prefix, k];
     const b = Object.hasOwn(base || {}, k) ? base[k] : MERGE_ABSENT;
     const l = Object.hasOwn(local || {}, k) ? local[k] : MERGE_ABSENT;
     const r = Object.hasOwn(remote || {}, k) ? remote[k] : MERGE_ABSENT;
@@ -235,27 +242,35 @@ function threeWayMerge(base, local, remote, prefix = '', conflicts = []) {
       base: b === MERGE_ABSENT ? undefined : b,
       local: l === MERGE_ABSENT ? undefined : l,
       remote: r === MERGE_ABSENT ? undefined : r,
-      choice: 'local'
+      choice: null
     });
-    if (l !== MERGE_ABSENT) out[k] = structuredClone(l);
+    // Match ContentMerge's tentative result. Applying still requires a choice.
+    out[k] = structuredClone(l === MERGE_ABSENT ? r : l);
   }
   return out;
 }
 
 function setByPath(obj, path, value) {
-  const parts = path.split('.');
   let cur = obj;
-  for (let i = 0; i < parts.length - 1; i++) cur = cur[parts[i]] ??= {};
-  if (value === undefined) delete cur[parts.at(-1)];
-  else cur[parts.at(-1)] = structuredClone(value);
+  for (const part of path.slice(0, -1)) cur = cur[part];
+  if (value === undefined) delete cur[path.at(-1)];
+  else Object.defineProperty(cur, path.at(-1), {
+    value: structuredClone(value), enumerable: true, writable: true, configurable: true
+  });
 }
 
-function openMergeDialog(kind, base, local, remote) {
+function openMergeDialog(base, local, remote, onApply) {
   const dlg = $('merge-dialog');
   if (!dlg) return;
   const conflicts = [];
-  const merged = threeWayMerge(base, local, remote, '', conflicts);
+  const {revision, ...remoteFields} = remote;
+  const {revision: baseRevision, ...baseFields} = base;
+  const {revision: draftRevision, ...localFields} = local;
+  const merged = threeWayMerge(baseFields, localFields, remoteFields, [], conflicts);
+  merged.revision = revision;
   const body = $('merge-conflicts-body');
+  const apply = $('merge-apply-btn');
+  apply.disabled = conflicts.length > 0;
   body.replaceChildren();
   if (!conflicts.length) {
     body.textContent = tr('Unrelated changes merged cleanly! Click Apply.', 'تم دمج التعديلات غير المتعارضة بنجاح! اضغط تطبيق.');
@@ -263,25 +278,29 @@ function openMergeDialog(kind, base, local, remote) {
     conflicts.forEach((c, i) => {
       const row = document.createElement('div');
       row.className = 'eng-card';
-      row.innerHTML = `<code>${c.path}</code>
+      row.innerHTML = `<code></code>
         <div class="merge-row">
-          <label><input type="radio" name="mc-${i}" value="local" checked> ${tr('Mine', 'مسودتي')}: <code>${JSON.stringify(c.local)}</code></label>
-          <label><input type="radio" name="mc-${i}" value="remote"> ${tr('Remote', 'المنشور')}: <code>${JSON.stringify(c.remote)}</code></label>
+          <label><input type="radio" name="mc-${i}" value="local"> ${tr('Mine', 'مسودتي')}: <code></code></label>
+          <label><input type="radio" name="mc-${i}" value="remote"> ${tr('Remote', 'المنشور')}: <code></code></label>
         </div>`;
-      row.onchange = e => { if (e.target.value) c.choice = e.target.value; };
+      const [path, localValue, remoteValue] = row.querySelectorAll('code');
+      path.textContent = c.path.join(' → ');
+      localValue.textContent = JSON.stringify(c.local) ?? tr('Deleted', 'محذوف');
+      remoteValue.textContent = JSON.stringify(c.remote) ?? tr('Deleted', 'محذوف');
+      row.onchange = e => {
+        c.choice = e.target.value;
+        apply.disabled = conflicts.some(item => !item.choice);
+      };
       body.append(row);
     });
   }
-  $('merge-apply-btn').onclick = () => {
+  apply.onclick = () => {
+    if (apply.disabled) return;
     for (const c of conflicts) {
       setByPath(merged, c.path, c.choice === 'remote' ? c.remote : c.local);
     }
-    if (kind === 'catalog') catalogData = merged;
-    else if (kind === 'locale') localeData = merged;
-    else if (kind === 'engine' && typeof engineData !== 'undefined') engineData = merged;
-    else if (kind === 'assets') assetManifest = merged;
     dlg.close();
-    status(tr('Merged draft applied! Click Publish again to commit.', 'تم تطبيق الدمج! اضغط نشر مرة أخرى للحفظ.'));
+    onApply(merged);
   };
   $('merge-close-btn').onclick = () => dlg.close();
   dlg.showModal();

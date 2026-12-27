@@ -4,6 +4,8 @@
 !/README.md
 !/.github/
 !/.github/**
+!/validation/
+!/validation/**
 !/content/
 /content/*
 !/content/maps/
