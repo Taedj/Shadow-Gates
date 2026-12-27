@@ -1,13 +1,15 @@
 {
   "schemaVersion": 1,
-  "revision": 3,
+  "revision": 4,
   "assets": {
     "char.hunter.novice": {
-      "file": "",
-      "bytes": 0,
+      "file": "content/assets/files/char.hunter.novice.webp",
+      "bytes": 671690,
       "anchorX": 0.5,
       "anchorY": 0.85,
-      "scale": 1
+      "scale": 1,
+      "sha256": "096176b847ad9228da6135bd91f2af9506efb704305a0638b23458fbc4f83c95",
+      "updatedAt": "2026-12-27T12:54:58.212Z"
     },
     "char.hunter.novice.attack": {
       "file": "",
