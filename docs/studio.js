@@ -1097,13 +1097,47 @@ function wireStudioEvents() {
     delete atlasStateFrames[atlasActiveState];
     renderMasterSheetGrid();
   };
+  $('atlas-clean-grid-btn').onclick = async () => {
+    const slot = slotById(selectedAssetId);
+    const img = $('atlas-img');
+    if (!img || !img.complete || !img.naturalWidth) {
+      return status(tr('Wait for the sprite sheet image to finish loading.', 'انتظر حتى يكتمل تحميل الصورة.'), true);
+    }
+    const cols = Math.max(1, Math.min(64, Number($('atlas-cols').value) || 4));
+    const rows = Math.max(1, Math.min(64, Number($('atlas-rows').value) || 6));
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const fw = c.width / cols;
+      const fh = c.height / rows;
+      // Erase 5px seam centered on every row/column cell boundary to remove baked dashed grid lines.
+      for (let r = 0; r <= rows; r++) {
+        ctx.clearRect(0, Math.round(r * fh) - 2, c.width, 5);
+      }
+      for (let col = 0; col <= cols; col++) {
+        ctx.clearRect(Math.round(col * fw) - 2, 0, 5, c.height);
+      }
+      const blob = await new Promise(resolve => c.toBlob(resolve, 'image/webp', 0.92));
+      if (!blob) throw new Error('WebP encode failed');
+      const file = new File([blob], `${slot.id}.webp`, {type: 'image/webp'});
+      await stageAssetFile(file);
+      const p = pendingUploads.get(slot.id);
+      if (p?.dataUrl) img.src = p.dataUrl;
+      status(tr('Erased baked cell grid lines! Click Apply Mapping, then Attach & Publish.', 'تم مسح خطوط الشبكة المطبوعة! اضغط "حفظ التوزيع" ثم "ربط ونشر على GitHub".'));
+    } catch (err) {
+      status(tr('Clean grid failed (CORS or canvas): ', 'فشل مسح الخطوط: ') + err.message, true);
+    }
+  };
   $('atlas-prompt-btn').onclick = async () => {
     const slot = slotById(selectedAssetId);
     const cols = Math.max(1, Math.min(64, Number($('atlas-cols').value) || 4));
     const rows = Math.max(1, Math.min(64, Number($('atlas-rows').value) || 6));
     const states = atlasStatesList();
     const rowDesc = states.map((st, idx) => `Row ${idx + 1}: ${st.en.toUpperCase()} (${cols} frames)`).join('. ');
-    const prompt = `${STYLE_LOCK_PREFIX}${slot.prompt}. ONE SINGLE MASTER SPRITE SHEET (${cols} columns × ${rows} rows uniform grid, equal square cells, transparent alpha background, consistent proportions & boot baseline in every cell). ${rowDesc}. Face RIGHT.`;
+    const prompt = `${STYLE_LOCK_PREFIX}${slot.prompt}. ONE SINGLE MASTER SPRITE SHEET arranged in an invisible ${cols} columns × ${rows} rows layout (equal spacing, NO grid lines, NO borders, NO frames, NO boxes, NO dashed lines, pure transparent alpha background, consistent proportions & boot baseline). ${rowDesc}. Face RIGHT.`;
     try {
       await navigator.clipboard.writeText(prompt);
       status(tr('Master sheet AI prompt copied!', 'تم نسخ وصف لوحة الحركات الكاملة!'));

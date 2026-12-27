@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "revision": 16,
+  "revision": 17,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
-      "bytes": 726426,
+      "bytes": 254696,
       "anchorX": 0.5,
       "anchorY": 0.85,
       "scale": 1,
-      "sha256": "753c98e41eff6db5d35470bd422839f4c49aa7771b31adb4349aaf62e237e4c1",
+      "sha256": "9c3694f056a9cfcf1b902dfde60117bb390851fe7397e33f73b335fd48faff08",
       "spriteSheet": {
         "columns": 4,
         "rows": 6,
