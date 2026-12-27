@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 2,
+  "revision": 3,
   "maps": {
     "city_main": {
       "size": [
@@ -13,8 +13,8 @@
           -22
         ],
         "city_main_gate_portal": [
-          0,
-          -3.8
+          30,
+          -30
         ],
         "city_main_plaza_fountain": [
           0,
