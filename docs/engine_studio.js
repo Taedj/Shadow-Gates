@@ -518,21 +518,35 @@ function addCustomMapFromEngine() {
   if (!/^[a-z][a-z0-9_]{2,28}$/.test(id) || Object.hasOwn(maps, id)) {
     return status(tr('Invalid or duplicate map ID.', 'معرّف خريطة غير صالح أو مكرر.'), true);
   }
+  const starterPortalId = id + '_gate';
+  const starterTreeId = id + '_tree';
   maps[id] = {
     width: 96,
     height: 96,
-    objects: {},
+    objects: {
+      [starterPortalId]: {position: [0, -18], kind: 'gateArch', skin: 'hub_portal', radius: 2.5, height: 6, scale: 1},
+      [starterTreeId]: {position: [-14, -6], kind: 'tree', skin: 'pine', radius: 2.2, height: 5.5, scale: 1}
+    },
     spawns: {start: [0, 0]},
     solids: [],
+    doors: [],
     rules: {speed: 1, doorRadius: 2, discoveryRadius: 5, combat: true, terrain: 'grass', weather: 'spores', weatherDensity: 0.6}
   };
+  if (typeof templates !== 'undefined') {
+    templates[id] = structuredClone(maps[id]);
+  }
   const sel = $('map');
-  sel.add(new Option(id, id));
+  if (![...sel.options].some(o => o.value === id)) {
+    sel.add(new Option(id, id));
+  }
   mapId = id;
   sel.value = id;
+  selected = starterPortalId;
+  mode = 'scene';
   if (typeof refresh === 'function') refresh();
+  if (typeof draw === 'function') draw();
   renderDoorLinker();
-  status(tr(`Created map "${id}". Add spawns/doors and save.`, `تم إنشاء الخريطة "${id}". أضف الأبواب واحفظ.`));
+  status(tr(`Created map "${id}" with starter gate & tree! Customize in Scene or add a world.${id}.bg asset.`, `تم إنشاء الخريطة "${id}" مع بوابة وشجرة افتراضية!`));
 }
 
 function renderDoorLinker() {

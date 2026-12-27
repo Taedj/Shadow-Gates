@@ -162,7 +162,8 @@ function refresh() {
     selected = firstPlacement();
   }
   $('map').value = mapId;
-  const deleted = Object.keys(templates[mapId].objects).filter(id => !Object.hasOwn(active().objects, id));
+  const tpl = templates[mapId] ?? {objects: {}, spawns: {}};
+  const deleted = Object.keys(tpl.objects).filter(id => !Object.hasOwn(active().objects, id));
   const restoreMenu = $('restore-object');
   restoreMenu.hidden = !deleted.length;
   restoreMenu.replaceChildren(new Option(tr('Restore deleted…', 'استعادة المحذوف…'), ''));
@@ -183,7 +184,7 @@ function refresh() {
   $('name').textContent = nameOf(selected);
   $('id').textContent = selected;
   $('object-controls').hidden = group() !== 'objects';
-  $('reset').disabled = !Object.hasOwn(templates[mapId][group()], selected);
+  $('reset').disabled = !Object.hasOwn((templates[mapId]?.[group()]) ?? {}, selected);
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
   $('revision').textContent = tr('Next export · v', 'التصدير التالي · v') + revision;
@@ -223,7 +224,7 @@ $('undo').onclick = () => restore(past, future);
 $('redo').onclick = () => restore(future, past);
 $('reset').onclick = () => {
   const before = snapshot();
-  const point = templates[mapId][group()][selected];
+  const point = templates[mapId]?.[group()]?.[selected];
   if (!point) return;
   position().splice(0, 2, ...point);
   commit(before);
@@ -240,7 +241,9 @@ $('restore-object').onchange = event => {
   const id = event.target.value;
   if (!id) return;
   const before = snapshot();
-  active().objects[id] = [...templates[mapId].objects[id]];
+  const orig = templates[mapId]?.objects?.[id];
+  if (!orig) return;
+  active().objects[id] = [...orig];
   selected = id;
   commit(before);
 };

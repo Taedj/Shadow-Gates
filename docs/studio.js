@@ -731,6 +731,8 @@ async function loadStudioDocuments() {
     }));
     if (mode === 'assets') renderAssetsStudio();
     if (mode === 'catalogs') renderCatalogsStudio();
+    if (typeof studioImgCache !== 'undefined') studioImgCache.clear();
+    if (typeof draw === 'function') draw();
     for (const result of results) {
       if (result.status === 'rejected') throw result.reason;
     }
@@ -775,6 +777,8 @@ function acceptStudioCommit(kind, attempt) {
     Object.assign(local, {file: entry.file, bytes: entry.bytes, updatedAt: entry.updatedAt});
     if (entry.sha256) local.sha256 = entry.sha256;
     if (pendingUploads.get(slotKey) === pending) pendingUploads.delete(slotKey);
+    if (typeof studioImgCache !== 'undefined') studioImgCache.delete(slotKey);
+    if (typeof draw === 'function') draw();
     if (mode === 'assets') renderAssetsStudio();
   } else if (kind === 'catalog') {
     $('catalog-rev').textContent = tr('Revision ', 'الإصدار ') + data.revision;

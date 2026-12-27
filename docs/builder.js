@@ -482,9 +482,45 @@ function initBuilder() {
   numericFields.push('speed', 'doorRadius', 'discoveryRadius', 'zone-size', 'weatherDensity');
 }
 
+const studioImgCache = new Map();
+function studioImageUrl(slotId) {
+  if (typeof pendingUploads !== 'undefined') {
+    const p = pendingUploads.get(slotId);
+    if (p?.dataUrl) return p.dataUrl;
+  }
+  if (typeof assetManifest !== 'undefined' && typeof ASSET_RAW_BASE !== 'undefined') {
+    const entry = assetManifest?.assets?.[slotId];
+    if (entry?.file && entry.bytes > 0) {
+      return ASSET_RAW_BASE + entry.file.replace(/^content\/assets\/files\//, '');
+    }
+  }
+  return '';
+}
+
+function resolveSceneImage(slotId, fallbackImg) {
+  const url = studioImageUrl(slotId);
+  if (!url) return fallbackImg && fallbackImg.naturalWidth ? fallbackImg : null;
+  let rec = studioImgCache.get(slotId);
+  if (!rec || rec.url !== url) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => { if (typeof draw === 'function') draw(); };
+    img.src = url;
+    rec = {url, img};
+    studioImgCache.set(slotId, rec);
+  }
+  return rec.img.naturalWidth ? rec.img : (fallbackImg && fallbackImg.naturalWidth ? fallbackImg : null);
+}
+
 function drawCity(left, top, width, height) {
-  if (rules().terrain !== 'city' || !cityArt.naturalWidth) return false;
-  ctx.drawImage(cityArt, left - width * 0.04, top - height * 0.14, width * 1.08, height * 1.38);
+  const fallback = rules().terrain === 'city' ? cityArt : null;
+  const img = resolveSceneImage('world.' + mapId + '.bg', fallback);
+  if (!img) return false;
+  if (rules().terrain === 'city') {
+    ctx.drawImage(img, left - width * 0.04, top - height * 0.14, width * 1.08, height * 1.38);
+  } else {
+    ctx.drawImage(img, left - width * 0.04, top - height * 0.10, width * 1.08, height * 1.26);
+  }
   return true;
 }
 
@@ -676,7 +712,7 @@ function drawProp(id, style, x, y, r, h) {
 }
 
 function drawArtAndZones(screen, scale) {
-  const painted = rules().terrain === 'city' && cityArt.naturalWidth;
+  const painted = !!resolveSceneImage('world.' + mapId + '.bg', rules().terrain === 'city' ? cityArt : null);
   const objects = Object.entries(active().objects).sort((a, b) => coordinates(a[1])[1] - coordinates(b[1])[1]);
   for (const [id, value] of objects) {
     const style = objectStyle(id, value);
@@ -684,13 +720,26 @@ function drawArtAndZones(screen, scale) {
     const [x, y] = screen(style.position);
     const h = scale * clampMetric(style.height, 64) * clampMetric(style.scale, 8);
     const r = scale * clampMetric(style.radius, 64) * clampMetric(style.scale, 8);
-    if (skinOf(id, style) === 'hub_portal' && gateArt.naturalWidth) {
+    const portalImg = skinOf(id, style) === 'hub_portal'
+      ? resolveSceneImage('prop.hub_portal', gateArt)
+      : null;
+    const propImg = !portalImg
+      ? (resolveSceneImage('prop.' + id, null) ||
+         (style.skin ? resolveSceneImage('prop.' + style.skin, null) : null) ||
+         resolveSceneImage('prop.' + style.kind, null))
+      : null;
+    if (portalImg) {
       const height = h * (5.8 / 6);
-      const width = r * (5.8 / 2.5) * (gateArt.naturalWidth / gateArt.naturalHeight);
-      ctx.drawImage(gateArt, x - width / 2, y - height * 0.96, width, height);
+      const width = r * (5.8 / 2.5) * (portalImg.naturalWidth / portalImg.naturalHeight);
+      ctx.drawImage(portalImg, x - width / 2, y - height * 0.96, width, height);
+    } else if (propImg) {
+      const aspect = propImg.naturalWidth / Math.max(1, propImg.naturalHeight);
+      const height = h * 1.1;
+      const width = height * aspect;
+      ctx.drawImage(propImg, x - width / 2, y - height * 0.9, width, height);
     } else {
-      const original = templates[mapId].objects[id];
-      if (painted && Array.isArray(value) && original && distance(original, value) === 0) continue;
+      const original = templates[mapId]?.objects?.[id];
+      if (painted && rules().terrain === 'city' && Array.isArray(value) && original && distance(original, value) === 0) continue;
       drawProp(id, style, x, y, r, h);
     }
     if (mode === 'collision' && anchorId === id && !walker) {
@@ -807,7 +856,7 @@ function toggleWalking() {
   if (walker) stopWalking();
   else {
     walker = {solids: zones().filter(enabled).map(worldZone), point: null};
-    const spawnId = Object.keys(templates[mapId].spawns)[0];
+    const spawnId = Object.keys(templates[mapId]?.spawns ?? active().spawns)[0];
     walker.point = previewArrival(clampPoint(active().spawns[spawnId]));
     canvas.focus({preventScroll: true});
   }
