@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 17,
+  "revision": 18,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
@@ -54,7 +54,7 @@
           ]
         }
       },
-      "updatedAt": "2026-12-27T14:03:05.667Z"
+      "updatedAt": "2026-12-27T17:23:50.272Z"
     }
   }
 }
