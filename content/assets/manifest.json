@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 9,
+  "revision": 10,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
@@ -26,7 +26,7 @@
         "loop": false,
         "state": "death"
       },
-      "updatedAt": "2026-12-27T12:55:51.944Z"
+      "updatedAt": "2026-12-27T13:03:49.294Z"
     },
     "char.hunter.novice.idle": {
       "file": "content/assets/files/char.hunter.novice.idle.webp",
