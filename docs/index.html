@@ -292,11 +292,13 @@
         <h3 id="asset-title"></h3>
         <code id="asset-id"></code>
         <div id="asset-dropzone" class="dropzone checker">
+          <div id="asset-zone-ref" class="zone-ref-oval" hidden title="Reference ground shadow"></div>
           <img id="asset-preview-img" alt="" hidden>
           <canvas id="asset-anim-canvas" width="220" height="160" hidden></canvas>
-          <span id="asset-crosshair" class="crosshair" hidden></span>
+          <span id="asset-crosshair" class="crosshair" hidden title="Drag to move Anchor X/Y"></span>
+          <span id="asset-scale-handle" class="scale-handle" hidden title="Drag to resize Scale"></span>
           <audio id="asset-preview-audio" controls hidden></audio>
-          <p class="drop-hint" data-ar="اسحب PNG/WAV هنا">Drop PNG / WAV here</p>
+          <p class="drop-hint" data-ar="اسحب PNG/WAV • اسحب الدائرة الحمراء للمرساة أو المربع الأزرق للحجم">Drop PNG/WAV · Drag red dot (Anchor) or cyan corner (Scale)</p>
         </div>
         <button id="asset-play-btn" type="button" hidden data-ar="⏸ إيقاف">⏸ Pause</button>
         <input id="asset-file" type="file" accept=".png,.webp,.jpg,.jpeg,.wav" hidden>

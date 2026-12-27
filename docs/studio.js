@@ -294,10 +294,76 @@ const STYLE_LOCK_PREFIX =
   'Solo Leveling inspired dark-fantasy 2.5D mobile RPG art, cohesive obsidian slate & charcoal palette with crisp spectral cyan (#38BDF8), arcane violet (#A855F7), and ember gold (#F59E0B) rim lighting, clean game-ready painted cel-shading, zero UI, zero text, zero watermark. ';
 
 function currentPromptFor(slot) {
-  const base = isActorSlot(slot) && selectedAnimState
-    ? `${slot.prompt} — ${selectedAnimState.toUpperCase()} animation 4-frame horizontal sprite sheet (4x1 grid), consistent proportions, transparent alpha background`
-    : slot.prompt;
-  return $('asset-style-lock')?.checked ? STYLE_LOCK_PREFIX + base : base;
+  const entry = ensureAssetEntry(activeSlotKey());
+  const parts = [slot.prompt];
+  const scale = Number(entry.scale ?? 1.0);
+  const cols = Math.max(1, Number($('asset-cols')?.value ?? entry.spriteSheet?.columns ?? 1));
+  const rows = Math.max(1, Number($('asset-rows')?.value ?? entry.spriteSheet?.rows ?? 1));
+
+  // Smart context injection from live Game Builder maps, weather, rules & catalogs.
+  if (slot.cat === 'maps' && typeof maps === 'object') {
+    const targetMapId = slot.id.replace(/^world\./, '').replace(/\.bg$/, '');
+    const m = maps[targetMapId];
+    if (m && Array.isArray(m.size)) {
+      const [mw, mh] = m.size;
+      const ratio = (mw / mh).toFixed(2);
+      const area = mw * mh;
+      const scaleDesc = area >= 16000
+        ? 'vast sprawling expansive'
+        : (area >= 7000 ? 'large detailed' : 'compact cozy');
+      const shapeDesc = Math.abs(mw - mh) <= 4 ? 'circular' : `elliptical ${mw}:${mh} (ratio ${ratio})`;
+      const r = m.rules ?? {};
+      const weatherDesc = r.weather && r.weather !== 'none'
+        ? `subtle ${r.weather.replace(/_/g, ' ')} atmosphere (density ${r.weatherDensity ?? 0.6})`
+        : 'clear dark-fantasy air';
+      parts.push(
+        `ADAPTED TO LIVE MAP CONFIG: ${scaleDesc} ${shapeDesc} playable zone (${mw}×${mh} world units, terrain: ${r.terrain ?? (targetMapId === 'city_main' ? 'city' : 'grass')}, ${weatherDesc}). Frame the entire ${shapeDesc} landmass with generous open walkable center matching ${ratio} aspect ratio and pure transparent alpha outside the rim.`
+      );
+    }
+  } else if (slot.cat === 'monsters') {
+    const kind = slot.id.replace(/^enemy\./, '');
+    const cfg = catalogData?.enemies?.[kind];
+    if (cfg) {
+      parts.push(
+        `LIVE MONSTER CONFIG: archetype "${cfg.type}" (HP ${cfg.baseHp}, DMG ${cfg.baseDmg}, speed ${cfg.speed}), in-game display scale ${scale.toFixed(2)}x, ground anchor (${entry.anchorX ?? 0.5}, ${entry.anchorY ?? 0.85}).`
+      );
+    }
+  } else if (isActorSlot(slot) || slot.cat === 'props') {
+    parts.push(
+      `LIVE SIZE & ANCHOR: display scale ${scale.toFixed(2)}x, feet/base aligned at anchor (${entry.anchorX ?? 0.5}, ${entry.anchorY ?? 0.85}), face RIGHT (game mirrors left automatically).`
+    );
+  }
+
+  if (isActorSlot(slot) && selectedAnimState) {
+    parts.push(
+      `ANIMATION SHEET: ${selectedAnimState.toUpperCase()} action, exact ${cols}x${rows} uniform grid (${cols * rows} equal square cells, transparent alpha, consistent character height and boot baseline across every frame).`
+    );
+  } else if (slot.cat === 'vfx') {
+    parts.push(
+      `VFX SHEET: exact ${cols}x${rows} uniform grid, centered burst inside each cell, bright glowing core with clean alpha falloff.`
+    );
+  }
+
+  const body = parts.join(' ');
+  return $('asset-style-lock')?.checked ? STYLE_LOCK_PREFIX + body : body;
+}
+
+function updateAssetVisualTransform(entry) {
+  const s = Math.max(0.25, Math.min(2.2, Number(entry.scale ?? 1.0)));
+  const imgEl = $('asset-preview-img');
+  const animCanvas = $('asset-anim-canvas');
+  const cross = $('asset-crosshair');
+  const handle = $('asset-scale-handle');
+  const ref = $('asset-zone-ref');
+  if (imgEl) imgEl.style.transform = `scale(${s})`;
+  if (animCanvas) animCanvas.style.transform = `scale(${s})`;
+  if (cross) {
+    cross.style.left = ((entry.anchorX ?? 0.5) * 100) + '%';
+    cross.style.top = ((entry.anchorY ?? 0.85) * 100) + '%';
+  }
+  const showRef = !imgEl?.hidden || !animCanvas?.hidden;
+  if (handle) handle.hidden = !showRef;
+  if (ref) ref.hidden = !showRef;
 }
 
 async function processStagedImage(modeKind) {
@@ -431,6 +497,7 @@ function renderAssetInspector() {
   $('asset-play-btn').hidden = !useAnimCanvas;
   $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
   $('asset-publish').disabled = !pending && !attached;
+  updateAssetVisualTransform(entry);
 }
 
 function drawAnimPreview(now) {
@@ -786,10 +853,63 @@ function wireStudioEvents() {
       entry.anchorY = Number($('asset-anchor-y').value);
       entry.scale = Number($('asset-scale').value);
       assetManifest.assets[key] = entry;
-      $('asset-crosshair').style.left = (entry.anchorX * 100) + '%';
-      $('asset-crosshair').style.top = (entry.anchorY * 100) + '%';
+      updateAssetVisualTransform(entry);
+      $('asset-prompt').value = currentPromptFor(slotById(selectedAssetId));
     };
   }
+  // Interactive mouse drag for red Anchor crosshair inside preview dropzone.
+  const crossEl = $('asset-crosshair');
+  crossEl.onpointerdown = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    crossEl.setPointerCapture(e.pointerId);
+    const rect = $('asset-dropzone').getBoundingClientRect();
+    const move = ev => {
+      const ax = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const ay = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+      const key = activeSlotKey();
+      const entry = ensureAssetEntry(key);
+      entry.anchorX = Number(ax.toFixed(2));
+      entry.anchorY = Number(ay.toFixed(2));
+      $('asset-anchor-x').value = entry.anchorX;
+      $('asset-anchor-y').value = entry.anchorY;
+      assetManifest.assets[key] = entry;
+      updateAssetVisualTransform(entry);
+    };
+    const up = () => {
+      crossEl.onpointermove = null;
+      crossEl.onpointerup = null;
+      $('asset-prompt').value = currentPromptFor(slotById(selectedAssetId));
+    };
+    crossEl.onpointermove = move;
+    crossEl.onpointerup = up;
+  };
+  // Interactive mouse drag for cyan corner Scale resize handle.
+  const scaleHandle = $('asset-scale-handle');
+  scaleHandle.onpointerdown = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    scaleHandle.setPointerCapture(e.pointerId);
+    const startX = e.clientX, startY = e.clientY;
+    const startScale = Number($('asset-scale').value) || 1.0;
+    const move = ev => {
+      const delta = ((ev.clientX - startX) + (ev.clientY - startY)) / 120;
+      const next = Math.max(0.1, Math.min(4.0, Number((startScale + delta).toFixed(2))));
+      const key = activeSlotKey();
+      const entry = ensureAssetEntry(key);
+      entry.scale = next;
+      $('asset-scale').value = next;
+      assetManifest.assets[key] = entry;
+      updateAssetVisualTransform(entry);
+    };
+    const up = () => {
+      scaleHandle.onpointermove = null;
+      scaleHandle.onpointerup = null;
+      $('asset-prompt').value = currentPromptFor(slotById(selectedAssetId));
+    };
+    scaleHandle.onpointermove = move;
+    scaleHandle.onpointerup = up;
+  };
   $('asset-anim-state').onchange = e => {
     selectedAnimState = e.target.value;
     animFrame = 0;
