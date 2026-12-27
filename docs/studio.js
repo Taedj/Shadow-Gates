@@ -476,6 +476,23 @@ async function stageAssetFile(file) {
   const base64 = arrayBufferToBase64(buf);
   const dataUrl = `data:${file.type || (slot.type === 'audio' ? 'audio/wav' : 'image/png')};base64,${base64}`;
   pendingUploads.set(slotKey, {file, dataUrl, base64, sha256, bytes: file.size, ext});
+  // Auto-detect horizontal sprite strips (e.g. 4x1) so users don't have to guess Cols/Frames.
+  if (slot.type !== 'audio' && (isActorSlot(slot) || slot.cat === 'vfx')) {
+    const probe = new Image();
+    await new Promise(res => { probe.onload = res; probe.onerror = res; probe.src = dataUrl; });
+    if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+      const ratio = probe.naturalWidth / probe.naturalHeight;
+      const entry = ensureAssetEntry(slotKey);
+      if (!entry.spriteSheet || (entry.spriteSheet.columns === 1 && entry.spriteSheet.rows === 1)) {
+        if (ratio >= 2.5) {
+          const cols = Math.max(2, Math.min(12, Math.round(ratio)));
+          entry.spriteSheet = {columns: cols, rows: 1, frameCount: cols, fps: 10, loop: true};
+          assetManifest.assets[slotKey] = entry;
+          animFrame = 0;
+        }
+      }
+    }
+  }
   status(tr(`Staged ${slotKey} (${(file.size / 1024).toFixed(1)} KB). Ready to publish.`, `تم تجهيز ${slotKey}. جاهز للنشر.`));
   renderAssetsStudio();
 }

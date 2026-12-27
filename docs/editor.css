@@ -164,6 +164,14 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 .catalog-table input[type=number], .catalog-table select { margin-top: 0; padding: 5px 6px; font-size: 12px }
 .studio-btn-row { display: flex; gap: 6px; margin-block: 6px }
 .studio-btn-row button { flex: 1; padding: 6px 4px; font-size: 11px; text-align: center }
+.studio-btn-row button::before, #asset-tools-wrap button::before { content: none }
+#asset-tools-wrap { gap: 4px; margin-block: 6px 10px }
+#asset-tools-wrap button {
+  padding: 5px 4px; font-size: 10px; white-space: nowrap;
+  background: #1c2330; border: 1px solid #364051; border-radius: 6px; color: #cad5e3;
+}
+#asset-tools-wrap button:hover { background: #2b3547; color: #fff }
+#assets-panel, #catalogs-panel { min-height: 0; height: 100%; overflow: auto; background: #0d1119; padding: 14px }
 #autofit-city { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61; background: #142a2f }
 #zone-budget { margin-top: 10px; padding-top: 8px; border-top: 1px solid #252e3d }
 
