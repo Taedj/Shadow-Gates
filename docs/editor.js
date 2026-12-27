@@ -253,30 +253,42 @@ function updateGitControls() {
   } else if (githubBusy) {
     state.textContent = tr('Syncing…', 'جارٍ المزامنة…');
   } else if (remoteWorld) {
-    const suffix = dirty ? tr(' · Unpublished edits', ' · تعديلات غير منشورة') : '';
+    const suffix = publishTimer !== undefined
+      ? tr(' · Auto-publish queued', ' · النشر التلقائي في الانتظار')
+      : dirty ? tr(' · Unpublished edits', ' · تعديلات غير منشورة') : '';
     state.textContent = tr('Live revision ', 'الإصدار المنشور ') + remoteWorld.revision + suffix;
   }
 }
 
-function stopAutoPublish() {
+function clearPublishTimer() {
   clearTimeout(publishTimer);
+  publishTimer = undefined;
+}
+
+function stopAutoPublish() {
+  clearPublishTimer();
   $('github-auto').checked = false;
+  if (gitEnabled) updateGitControls();
 }
 
 function schedulePublish(numberField) {
-  clearTimeout(publishTimer);
+  clearPublishTimer();
   if (!$('github-auto').checked || githubBusy ||
-      (!numberField && $('github-publish').disabled)) return;
+      (!numberField && $('github-publish').disabled)) {
+    if (gitEnabled) updateGitControls();
+    return;
+  }
   publishTimer = setTimeout(() => {
+    publishTimer = undefined;
+    updateGitControls();
     if (drag || githubBusy) return;
     if (numberField) {
       if (!Number.isFinite(numberField.valueAsNumber) || !numberField.checkValidity()) return;
       numberField.onchange();
-    } else if (document.activeElement?.type === 'number') {
-      return;
     }
     publishWorld();
   }, 3000);
+  updateGitControls();
 }
 
 function requestAccess(automatic) {
@@ -295,7 +307,7 @@ function githubBusyState(busy) {
   $('open').disabled = busy;
   $('language').disabled = busy;
   if (busy) {
-    clearTimeout(publishTimer);
+    clearPublishTimer();
     gitIssue = '';
   }
   updateGitControls();
