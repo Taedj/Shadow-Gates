@@ -21,6 +21,7 @@
 !/docs/editor.js
 !/docs/builder.js
 !/docs/studio.js
+!/docs/engine_studio.js
 !/docs/capabilities.generated.json
 !/docs/images/
 /docs/images/*

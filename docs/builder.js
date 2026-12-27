@@ -136,7 +136,7 @@ function refreshBuilder() {
   $('test-walk').setAttribute('aria-pressed', !!walker);
   $('fit').textContent = Math.round(viewZoom * 100) + '%';
   if (typeof refreshStudio === 'function') refreshStudio();
-  if (mode === 'assets' || mode === 'catalogs') return;
+  if (['assets', 'catalogs', 'prefabs', 'waves', 'quests'].includes(mode)) return;
   const config = rules();
   for (const id of ruleIds) {
     if (id === 'combat') $(id).checked = config[id];

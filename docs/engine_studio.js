@@ -1,0 +1,643 @@
+'use strict';
+
+// Shadow Gates Visual Game Engine Studio:
+// 1. Prefabs & Skills — assemble Hunter/Monster prefabs (atlas, hitbox, stats, VFX, SFX)
+//    and visual Skill definitions (cooldown, range, damage %, animation state, VFX, SFX).
+// 2. Waves & Bosses — visually compose Gate E..RED waves, elites, miniBosses, maxAlive caps,
+//    and strictly descending boss HP phase thresholds.
+// 3. Story & Quests — author full-screen System Messages and Quests in AR/EN with live preview.
+// 4. + New Map & Door Linker — create custom maps and link doors inside the existing world editor.
+
+const DEFAULT_ENGINE_DATA = {
+  schemaVersion: 1,
+  revision: 1,
+  prefabs: {
+    'char.hunter.novice': {
+      kind: 'hunter',
+      labelEn: 'Hunter: Novice',
+      labelAr: 'صياد: مبتدئ',
+      assetSlot: 'char.hunter.novice',
+      hitboxRadius: 0.45,
+      baseHp: 120,
+      baseDmg: 18,
+      speed: 5.2,
+      vfxSlot: 'vfx.slash_arc',
+      sfxClip: 'slash'
+    },
+    'enemy.goblin': {
+      kind: 'monster',
+      labelEn: 'Goblin Stalker',
+      labelAr: 'غوبلن متسلل',
+      assetSlot: 'enemy.goblin',
+      hitboxRadius: 0.42,
+      baseHp: 58,
+      baseDmg: 11,
+      speed: 2.45,
+      vfxSlot: 'vfx.hit_spark',
+      sfxClip: 'crit'
+    },
+    'enemy.boss': {
+      kind: 'boss',
+      labelEn: 'Gate Sovereign',
+      labelAr: 'سيد البوابة',
+      assetSlot: 'enemy.boss',
+      hitboxRadius: 0.85,
+      baseHp: 480,
+      baseDmg: 34,
+      speed: 2.05,
+      vfxSlot: 'vfx.boss_enrage',
+      sfxClip: 'domain'
+    }
+  },
+  skills: {
+    skill_slash: {
+      labelEn: 'Ruler Slash',
+      labelAr: 'ضربة الحاكم',
+      cooldown: 0.55,
+      range: 2.55,
+      damagePct: 115,
+      animState: 'skill_slash',
+      vfxSlot: 'vfx.slash_arc',
+      sfxClip: 'slash'
+    },
+    skill_dash: {
+      labelEn: 'Shadow Step',
+      labelAr: 'خطوة الظل',
+      cooldown: 2.2,
+      range: 4.0,
+      damagePct: 0,
+      animState: 'dash',
+      vfxSlot: 'vfx.dash_trail',
+      sfxClip: 'dash'
+    },
+    skill_storm: {
+      labelEn: 'Dagger Storm',
+      labelAr: 'عاصفة الخناجر',
+      cooldown: 4.5,
+      range: 8.0,
+      damagePct: 72,
+      animState: 'skill_storm',
+      vfxSlot: 'vfx.dagger_storm',
+      sfxClip: 'crit'
+    },
+    skill_domain: {
+      labelEn: 'Monarch Domain',
+      labelAr: 'نطاق الملك',
+      cooldown: 11.0,
+      range: 5.5,
+      damagePct: 185,
+      animState: 'skill_domain',
+      vfxSlot: 'vfx.monarch_domain',
+      sfxClip: 'domain'
+    }
+  },
+  waves: {
+    e: {
+      bossId: 'enemy.boss',
+      bossPhases: [0.7, 0.35],
+      waves: [
+        {enemies: [{id: 'goblin', count: 4}], eliteCount: 0, miniBossId: '', maxAlive: 8},
+        {enemies: [{id: 'goblin', count: 3}, {id: 'archer', count: 2}], eliteCount: 1, miniBossId: '', maxAlive: 8},
+        {enemies: [{id: 'brute', count: 2}, {id: 'archer', count: 2}], eliteCount: 1, miniBossId: '', maxAlive: 8},
+        {enemies: [{id: 'goblin', count: 2}], eliteCount: 0, miniBossId: 'boss', maxAlive: 6}
+      ]
+    },
+    d: {
+      bossId: 'enemy.boss',
+      bossPhases: [0.65, 0.3],
+      waves: [
+        {enemies: [{id: 'spider', count: 5}], eliteCount: 1, miniBossId: '', maxAlive: 10},
+        {enemies: [{id: 'spider', count: 4}, {id: 'archer', count: 2}], eliteCount: 1, miniBossId: '', maxAlive: 10}
+      ]
+    }
+  },
+  systemMessages: [
+    {
+      id: 'msg_prologue',
+      titleEn: 'PROLOGUE :: AWAKENING',
+      titleAr: 'التمهيد :: اليقظة',
+      bodyEn: 'Clear the E-Rank Goblin Gate to awaken your power.',
+      bodyAr: 'طهّر بوابة الغوبلن رتبة E لإيقاظ قوتك.'
+    },
+    {
+      id: 'msg_boss_enrage',
+      titleEn: 'ACT I :: GATE SOVEREIGN',
+      titleAr: 'الفصل الأول :: سيد البوابة',
+      bodyEn: 'The dungeon ruler awakens! Watch the ground for red slam rings.',
+      bodyAr: 'استيقظ حاكم الزنزانة! راقب الأرض لتفادي حلقات الضربات الحمراء.'
+    }
+  ],
+  quests: [
+    {
+      id: 'q_gather_storm',
+      titleEn: 'Gather Before the Storm',
+      titleAr: 'الاستعداد قبل العاصفة',
+      objectiveEn: 'Clear 2 Goblin Gates',
+      objectiveAr: 'أنهِ بوابتي غوبلن',
+      targetCount: 2,
+      rewardGold: 500,
+      rewardShards: 15,
+      rewardKeys: 2
+    }
+  ]
+};
+
+let engineData = structuredClone(DEFAULT_ENGINE_DATA);
+let engineSubTab = 'prefabs'; // 'prefabs' | 'skills'
+let selectedPrefabId = 'char.hunter.novice';
+let selectedSkillId = 'skill_slash';
+let selectedWaveGate = 'e';
+let selectedStoryTab = 'messages'; // 'messages' | 'quests'
+let selectedMessageIdx = 0;
+let selectedQuestIdx = 0;
+
+function isEngineMode() {
+  return mode === 'prefabs' || mode === 'waves' || mode === 'quests';
+}
+
+function refreshEngineStudio() {
+  const active = isEngineMode();
+  const pPanel = $('prefabs-panel');
+  const wPanel = $('waves-panel');
+  const qPanel = $('quests-panel');
+  const eTree = $('engine-tree');
+  const eInsp = $('engine-inspector');
+  if (!pPanel || !wPanel || !qPanel || !eTree || !eInsp) return;
+
+  pPanel.hidden = mode !== 'prefabs';
+  wPanel.hidden = mode !== 'waves';
+  qPanel.hidden = mode !== 'quests';
+  eTree.hidden = !active;
+  eInsp.hidden = !active;
+
+  if (!active) return;
+  $('engine-rev').textContent = tr(`Revision ${engineData.revision}`, `الإصدار ${engineData.revision}`);
+  renderEngineSidebar();
+  if (mode === 'prefabs') renderPrefabsStudio();
+  if (mode === 'waves') renderWavesStudio();
+  if (mode === 'quests') renderQuestsStudio();
+}
+
+function renderEngineSidebar() {
+  const list = $('engine-sidebar-list');
+  if (!list) return;
+  list.replaceChildren();
+  const addBtn = $('engine-add-btn');
+  if (mode === 'prefabs') {
+    addBtn.textContent = engineSubTab === 'prefabs'
+      ? tr('+ New Prefab', '+ قالب جديد')
+      : tr('+ New Skill', '+ مهارة جديدة');
+    const items = engineSubTab === 'prefabs'
+      ? Object.entries(engineData.prefabs)
+      : Object.entries(engineData.skills);
+    const activeId = engineSubTab === 'prefabs' ? selectedPrefabId : selectedSkillId;
+    for (const [id, obj] of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', id === activeId);
+      btn.textContent = arabic ? (obj.labelAr || obj.labelEn || id) : (obj.labelEn || id);
+      btn.onclick = () => {
+        if (engineSubTab === 'prefabs') selectedPrefabId = id;
+        else selectedSkillId = id;
+        renderEngineSidebar();
+        renderPrefabsStudio();
+      };
+      list.append(btn);
+    }
+  } else if (mode === 'waves') {
+    addBtn.textContent = tr('+ Add Wave', '+ موجة جديدة');
+    for (const gate of ['e', 'd', 'c', 'b', 'a', 's', 'red']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', gate === selectedWaveGate);
+      const count = (engineData.waves[gate]?.waves ?? []).length;
+      btn.textContent = `${gate.toUpperCase()} (${count})`;
+      btn.onclick = () => {
+        selectedWaveGate = gate;
+        engineData.waves[gate] ??= {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
+        renderEngineSidebar();
+        renderWavesStudio();
+      };
+      list.append(btn);
+    }
+  } else if (mode === 'quests') {
+    addBtn.textContent = selectedStoryTab === 'messages'
+      ? tr('+ New Message', '+ رسالة جديدة')
+      : tr('+ New Quest', '+ مهمة جديدة');
+    const arr = selectedStoryTab === 'messages' ? engineData.systemMessages : engineData.quests;
+    const activeIdx = selectedStoryTab === 'messages' ? selectedMessageIdx : selectedQuestIdx;
+    arr.forEach((item, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', i === activeIdx);
+      btn.textContent = arabic ? (item.titleAr || item.titleEn || item.id) : (item.titleEn || item.id);
+      btn.onclick = () => {
+        if (selectedStoryTab === 'messages') selectedMessageIdx = i;
+        else selectedQuestIdx = i;
+        renderEngineSidebar();
+        renderQuestsStudio();
+      };
+      list.append(btn);
+    });
+  }
+}
+
+function renderPrefabsStudio() {
+  for (const btn of document.querySelectorAll('[data-eng-tab]')) {
+    btn.setAttribute('aria-pressed', btn.dataset.engTab === engineSubTab);
+  }
+  const wrap = $('prefabs-editor');
+  if (!wrap) return;
+  wrap.replaceChildren();
+
+  const card = document.createElement('div');
+  card.className = 'eng-card';
+
+  if (engineSubTab === 'prefabs') {
+    const p = engineData.prefabs[selectedPrefabId];
+    if (!p) {
+      wrap.textContent = tr('Select or create a prefab.', 'اختر أو أنشئ قالباً.');
+      return;
+    }
+    card.innerHTML = `
+      <div class="eng-card-head">
+        <h3>${arabic ? p.labelAr : p.labelEn}</h3>
+        <code>${selectedPrefabId}</code>
+        <button type="button" id="eng-dup-item">${tr('Duplicate', 'نسخ')}</button>
+        <button type="button" id="eng-del-item" class="danger">${tr('Delete', 'حذف')}</button>
+      </div>
+      <div class="eng-grid">
+        <label>${tr('Kind', 'النوع')}
+          <select data-pf="kind">
+            ${['hunter', 'monster', 'boss', 'npc', 'prop'].map(k => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${k}</option>`).join('')}
+          </select>
+        </label>
+        <label>${tr('Label (EN)', 'الاسم بالإنجليزية')}<input type="text" data-pf="labelEn" value="${p.labelEn ?? ''}"></label>
+        <label>${tr('Label (AR)', 'الاسم بالعربية')}<input type="text" dir="rtl" data-pf="labelAr" value="${p.labelAr ?? ''}"></label>
+        <label>${tr('Asset Slot / Atlas', 'خانة الصورة / اللوحة')}<input type="text" data-pf="assetSlot" value="${p.assetSlot ?? ''}"></label>
+        <label>${tr('Hitbox Radius', 'نصف قطر التصادم')}<input type="number" min="0.1" max="5" step="0.05" data-pf="hitboxRadius" value="${p.hitboxRadius ?? 0.45}"></label>
+        <label>${tr('Base HP', 'الصحة الأساسية')}<input type="number" min="1" max="100000" data-pf="baseHp" value="${p.baseHp ?? 60}"></label>
+        <label>${tr('Base DMG', 'الضرر الأساسي')}<input type="number" min="0" max="10000" data-pf="baseDmg" value="${p.baseDmg ?? 10}"></label>
+        <label>${tr('Speed', 'السرعة')}<input type="number" min="0.1" max="15" step="0.05" data-pf="speed" value="${p.speed ?? 2.5}"></label>
+        <label>${tr('VFX Slot', 'خانة المؤثر')}<input type="text" data-pf="vfxSlot" value="${p.vfxSlot ?? ''}"></label>
+        <label>${tr('SFX Clip', 'ملف الصوت')}<input type="text" data-pf="sfxClip" value="${p.sfxClip ?? ''}"></label>
+      </div>`;
+    wrap.append(card);
+    card.oninput = e => {
+      const f = e.target.dataset.pf;
+      if (!f) return;
+      p[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (f === 'labelEn' || f === 'labelAr') renderEngineSidebar();
+    };
+    $('eng-dup-item').onclick = () => {
+      const id = selectedPrefabId + '_copy';
+      engineData.prefabs[id] = structuredClone(p);
+      selectedPrefabId = id;
+      refreshEngineStudio();
+    };
+    $('eng-del-item').onclick = () => {
+      if (Object.keys(engineData.prefabs).length <= 1) return;
+      delete engineData.prefabs[selectedPrefabId];
+      selectedPrefabId = Object.keys(engineData.prefabs)[0];
+      refreshEngineStudio();
+    };
+  } else {
+    const sk = engineData.skills[selectedSkillId];
+    if (!sk) {
+      wrap.textContent = tr('Select or create a skill.', 'اختر أو أنشئ مهارة.');
+      return;
+    }
+    card.innerHTML = `
+      <div class="eng-card-head">
+        <h3>${arabic ? sk.labelAr : sk.labelEn}</h3>
+        <code>${selectedSkillId}</code>
+        <button type="button" id="eng-dup-item">${tr('Duplicate', 'نسخ')}</button>
+        <button type="button" id="eng-del-item" class="danger">${tr('Delete', 'حذف')}</button>
+      </div>
+      <div class="eng-grid">
+        <label>${tr('Label (EN)', 'الاسم بالإنجليزية')}<input type="text" data-skf="labelEn" value="${sk.labelEn ?? ''}"></label>
+        <label>${tr('Label (AR)', 'الاسم بالعربية')}<input type="text" dir="rtl" data-skf="labelAr" value="${sk.labelAr ?? ''}"></label>
+        <label>${tr('Cooldown (s)', 'التهدئة (ثانية)')}<input type="number" min="0.2" max="60" step="0.05" data-skf="cooldown" value="${sk.cooldown ?? 1}"></label>
+        <label>${tr('Range', 'المدى')}<input type="number" min="0.5" max="20" step="0.1" data-skf="range" value="${sk.range ?? 2.5}"></label>
+        <label>${tr('Damage %', 'الضرر %')}<input type="number" min="0" max="1000" step="1" data-skf="damagePct" value="${sk.damagePct ?? 100}"></label>
+        <label>${tr('Atlas Anim State', 'حركة اللوحة')}<input type="text" data-skf="animState" value="${sk.animState ?? 'attack'}"></label>
+        <label>${tr('VFX Slot', 'خانة المؤثر')}<input type="text" data-skf="vfxSlot" value="${sk.vfxSlot ?? ''}"></label>
+        <label>${tr('SFX Clip', 'ملف الصوت')}<input type="text" data-skf="sfxClip" value="${sk.sfxClip ?? ''}"></label>
+      </div>`;
+    wrap.append(card);
+    card.oninput = e => {
+      const f = e.target.dataset.skf;
+      if (!f) return;
+      sk[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (f === 'labelEn' || f === 'labelAr') renderEngineSidebar();
+    };
+    $('eng-dup-item').onclick = () => {
+      const id = selectedSkillId + '_copy';
+      engineData.skills[id] = structuredClone(sk);
+      selectedSkillId = id;
+      refreshEngineStudio();
+    };
+    $('eng-del-item').onclick = () => {
+      if (Object.keys(engineData.skills).length <= 1) return;
+      delete engineData.skills[selectedSkillId];
+      selectedSkillId = Object.keys(engineData.skills)[0];
+      refreshEngineStudio();
+    };
+  }
+}
+
+function renderWavesStudio() {
+  const wrap = $('waves-editor');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  const gate = engineData.waves[selectedWaveGate] ??= {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
+
+  const head = document.createElement('div');
+  head.className = 'eng-card';
+  head.innerHTML = `
+    <div class="eng-card-head">
+      <h3>${tr(`Gate ${selectedWaveGate.toUpperCase()} Encounter`, `مواجهة البوابة ${selectedWaveGate.toUpperCase()}`)}</h3>
+      <label>${tr('Boss Prefab', 'زعيم البوابة')}<input type="text" id="wave-boss-id" value="${gate.bossId ?? 'enemy.boss'}"></label>
+      <label>${tr('Phase HP Ratios', 'عتبات غضب الزعيم')}<input type="text" id="wave-boss-phases" value="${(gate.bossPhases ?? [0.5]).join(', ')}"></label>
+    </div>`;
+  wrap.append(head);
+  $('wave-boss-id').oninput = e => { gate.bossId = e.target.value; };
+  $('wave-boss-phases').onchange = e => {
+    const nums = e.target.value.split(',').map(v => Number(v.trim())).filter(n => Number.isFinite(n) && n > 0 && n < 1);
+    nums.sort((a, b) => b - a);
+    gate.bossPhases = nums.length ? nums : [0.5];
+    e.target.value = gate.bossPhases.join(', ');
+  };
+
+  gate.waves.forEach((w, idx) => {
+    const card = document.createElement('div');
+    card.className = 'eng-card';
+    const mobSummary = w.enemies.map(m => `${m.id} ×${m.count}`).join(' · ');
+    card.innerHTML = `
+      <div class="eng-card-head">
+        <h4>${tr(`Wave ${idx + 1}`, `الموجة ${idx + 1}`)} — <span class="mono-note">${mobSummary || tr('Empty', 'فارغة')}</span></h4>
+        <button type="button" data-del-wave="${idx}" class="danger">${tr('Remove Wave', 'حذف الموجة')}</button>
+      </div>
+      <div class="eng-grid">
+        <label>${tr('Max Alive', 'الحد الأقصى')}<input type="number" min="1" max="40" data-wi="${idx}" data-wf="maxAlive" value="${w.maxAlive ?? 8}"></label>
+        <label>${tr('Elites', 'النخبة')}<input type="number" min="0" max="10" data-wi="${idx}" data-wf="eliteCount" value="${w.eliteCount ?? 0}"></label>
+        <label>${tr('Mini-Boss ID', 'شبه الزعيم')}<input type="text" data-wi="${idx}" data-wf="miniBossId" value="${w.miniBossId ?? ''}"></label>
+      </div>
+      <div class="eng-mobs">
+        ${w.enemies.map((m, mi) => `
+          <span class="eng-mob-chip">
+            <input type="text" value="${m.id}" data-wi="${idx}" data-mi="${mi}" data-mf="id" style="width:92px">
+            × <input type="number" min="1" max="25" value="${m.count}" data-wi="${idx}" data-mi="${mi}" data-mf="count" style="width:52px">
+            <button type="button" data-del-mob="${idx}:${mi}" class="atlas-del-btn">×</button>
+          </span>`).join('')}
+        <button type="button" data-add-mob="${idx}">${tr('+ Add Enemy', '+ إضافة وحش')}</button>
+      </div>`;
+    wrap.append(card);
+  });
+
+  wrap.oninput = e => {
+    const t = e.target;
+    if (t.dataset.wf) {
+      const w = gate.waves[Number(t.dataset.wi)];
+      if (w) w[t.dataset.wf] = t.type === 'number' ? Number(t.value) : t.value;
+    } else if (t.dataset.mf) {
+      const m = gate.waves[Number(t.dataset.wi)]?.enemies[Number(t.dataset.mi)];
+      if (m) m[t.dataset.mf] = t.dataset.mf === 'count' ? Math.max(1, Number(t.value)) : t.value;
+    }
+  };
+  wrap.onclick = e => {
+    const delWave = e.target.dataset.delWave;
+    const addMob = e.target.dataset.addMob;
+    const delMob = e.target.dataset.delMob;
+    if (delWave !== undefined) {
+      gate.waves.splice(Number(delWave), 1);
+      refreshEngineStudio();
+    } else if (addMob !== undefined) {
+      gate.waves[Number(addMob)].enemies.push({id: 'goblin', count: 2});
+      renderWavesStudio();
+    } else if (delMob !== undefined) {
+      const [wi, mi] = delMob.split(':').map(Number);
+      gate.waves[wi].enemies.splice(mi, 1);
+      renderWavesStudio();
+    }
+  };
+}
+
+function renderQuestsStudio() {
+  for (const btn of document.querySelectorAll('[data-story-tab]')) {
+    btn.setAttribute('aria-pressed', btn.dataset.storyTab === selectedStoryTab);
+  }
+  const wrap = $('quests-editor');
+  if (!wrap) return;
+  wrap.replaceChildren();
+
+  if (selectedStoryTab === 'messages') {
+    const msg = engineData.systemMessages[selectedMessageIdx];
+    if (!msg) return;
+    const card = document.createElement('div');
+    card.className = 'eng-card';
+    card.innerHTML = `
+      <div class="eng-card-head">
+        <h3>${tr('System Message', 'رسالة النظام')}</h3>
+        <code>${msg.id}</code>
+        <button type="button" id="eng-del-story" class="danger">${tr('Delete', 'حذف')}</button>
+      </div>
+      <div class="eng-grid">
+        <label>${tr('Title (EN)', 'العنوان (EN)')}<input type="text" data-sm="titleEn" value="${msg.titleEn ?? ''}"></label>
+        <label>${tr('Title (AR)', 'العنوان (AR)')}<input type="text" dir="rtl" data-sm="titleAr" value="${msg.titleAr ?? ''}"></label>
+      </div>
+      <label>${tr('Message Body (EN)', 'نص الرسالة (EN)')}<textarea rows="3" data-sm="bodyEn">${msg.bodyEn ?? ''}</textarea></label>
+      <label>${tr('Message Body (AR)', 'نص الرسالة (AR)')}<textarea rows="3" dir="rtl" data-sm="bodyAr">${msg.bodyAr ?? ''}</textarea></label>
+      <div class="eng-msg-preview" dir="${arabic ? 'rtl' : 'ltr'}">
+        <div class="eng-msg-title">${arabic ? msg.titleAr : msg.titleEn}</div>
+        <div class="eng-msg-body">${arabic ? msg.bodyAr : msg.bodyEn}</div>
+        <span class="eng-msg-ok">${tr('OK', 'موافق')}</span>
+      </div>`;
+    wrap.append(card);
+    card.oninput = e => {
+      const f = e.target.dataset.sm;
+      if (!f) return;
+      msg[f] = e.target.value;
+      const pv = card.querySelector('.eng-msg-preview');
+      if (pv) {
+        pv.querySelector('.eng-msg-title').textContent = arabic ? msg.titleAr : msg.titleEn;
+        pv.querySelector('.eng-msg-body').textContent = arabic ? msg.bodyAr : msg.bodyEn;
+      }
+      renderEngineSidebar();
+    };
+    $('eng-del-story').onclick = () => {
+      if (engineData.systemMessages.length <= 1) return;
+      engineData.systemMessages.splice(selectedMessageIdx, 1);
+      selectedMessageIdx = 0;
+      refreshEngineStudio();
+    };
+  } else {
+    const q = engineData.quests[selectedQuestIdx];
+    if (!q) return;
+    const card = document.createElement('div');
+    card.className = 'eng-card';
+    card.innerHTML = `
+      <div class="eng-card-head">
+        <h3>${tr('Quest Definition', 'تعريف المهمة')}</h3>
+        <code>${q.id}</code>
+        <button type="button" id="eng-del-story" class="danger">${tr('Delete', 'حذف')}</button>
+      </div>
+      <div class="eng-grid">
+        <label>${tr('Title (EN)', 'العنوان (EN)')}<input type="text" data-qf="titleEn" value="${q.titleEn ?? ''}"></label>
+        <label>${tr('Title (AR)', 'العنوان (AR)')}<input type="text" dir="rtl" data-qf="titleAr" value="${q.titleAr ?? ''}"></label>
+        <label>${tr('Objective (EN)', 'الهدف (EN)')}<input type="text" data-qf="objectiveEn" value="${q.objectiveEn ?? ''}"></label>
+        <label>${tr('Objective (AR)', 'الهدف (AR)')}<input type="text" dir="rtl" data-qf="objectiveAr" value="${q.objectiveAr ?? ''}"></label>
+        <label>${tr('Target Count', 'العدد المطلوب')}<input type="number" min="1" max="1000" data-qf="targetCount" value="${q.targetCount ?? 1}"></label>
+        <label>${tr('Gold Reward', 'مكافأة الذهب')}<input type="number" min="0" max="1000000" data-qf="rewardGold" value="${q.rewardGold ?? 0}"></label>
+        <label>${tr('Shards Reward', 'مكافأة الشظايا')}<input type="number" min="0" max="10000" data-qf="rewardShards" value="${q.rewardShards ?? 0}"></label>
+        <label>${tr('Keys Reward', 'مكافأة المفاتيح')}<input type="number" min="0" max="100" data-qf="rewardKeys" value="${q.rewardKeys ?? 0}"></label>
+      </div>`;
+    wrap.append(card);
+    card.oninput = e => {
+      const f = e.target.dataset.qf;
+      if (!f) return;
+      q[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      renderEngineSidebar();
+    };
+    $('eng-del-story').onclick = () => {
+      if (engineData.quests.length <= 1) return;
+      engineData.quests.splice(selectedQuestIdx, 1);
+      selectedQuestIdx = 0;
+      refreshEngineStudio();
+    };
+  }
+}
+
+function addCustomMapFromEngine() {
+  const raw = prompt(
+    tr('New map ID (lowercase a-z, 0-9, _ — e.g. shadow_forest):', 'معرّف الخريطة الجديدة (مثل shadow_forest):'),
+    'shadow_forest'
+  );
+  if (!raw) return;
+  const id = raw.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+  if (!/^[a-z][a-z0-9_]{2,28}$/.test(id) || Object.hasOwn(maps, id)) {
+    return status(tr('Invalid or duplicate map ID.', 'معرّف خريطة غير صالح أو مكرر.'), true);
+  }
+  maps[id] = {
+    width: 96,
+    height: 96,
+    objects: {},
+    spawns: {start: [0, 0]},
+    solids: [],
+    rules: {speed: 1, doorRadius: 2, discoveryRadius: 5, combat: true, terrain: 'grass', weather: 'spores', weatherDensity: 0.6}
+  };
+  const sel = $('map');
+  sel.add(new Option(id, id));
+  mapId = id;
+  sel.value = id;
+  if (typeof refresh === 'function') refresh();
+  renderDoorLinker();
+  status(tr(`Created map "${id}". Add spawns/doors and save.`, `تم إنشاء الخريطة "${id}". أضف الأبواب واحفظ.`));
+}
+
+function renderDoorLinker() {
+  const wrap = $('door-linker-list');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  const map = active();
+  if (!map) return;
+  map.doors ??= [];
+  const allMapIds = Object.keys(maps);
+  map.doors.forEach((d, idx) => {
+    const row = document.createElement('div');
+    row.className = 'door-row';
+    row.innerHTML = `
+      <code>${d.id}</code>
+      <select data-di="${idx}" data-df="targetMapId">
+        ${allMapIds.map(id => `<option value="${id}" ${d.targetMapId === id ? 'selected' : ''}>${id}</option>`).join('')}
+      </select>
+      <input type="text" data-di="${idx}" data-df="targetSpawnId" value="${d.targetSpawnId ?? 'start'}" placeholder="spawn">
+      <button type="button" data-del-door="${idx}" class="atlas-del-btn">×</button>`;
+    wrap.append(row);
+  });
+  wrap.oninput = e => {
+    const t = e.target;
+    if (t.dataset.df) {
+      map.doors[Number(t.dataset.di)][t.dataset.df] = t.value;
+    }
+  };
+  wrap.onclick = e => {
+    if (e.target.dataset.delDoor !== undefined) {
+      map.doors.splice(Number(e.target.dataset.delDoor), 1);
+      renderDoorLinker();
+    }
+  };
+}
+
+function wireEngineStudio() {
+  for (const btn of document.querySelectorAll('[data-eng-tab]')) {
+    btn.onclick = () => {
+      engineSubTab = btn.dataset.engTab;
+      renderEngineSidebar();
+      renderPrefabsStudio();
+    };
+  }
+  for (const btn of document.querySelectorAll('[data-story-tab]')) {
+    btn.onclick = () => {
+      selectedStoryTab = btn.dataset.storyTab;
+      renderEngineSidebar();
+      renderQuestsStudio();
+    };
+  }
+  $('engine-add-btn').onclick = () => {
+    if (mode === 'prefabs') {
+      if (engineSubTab === 'prefabs') {
+        const id = 'enemy.custom_' + (Object.keys(engineData.prefabs).length + 1);
+        engineData.prefabs[id] = {
+          kind: 'monster', labelEn: 'New Monster', labelAr: 'وحش جديد',
+          assetSlot: id, hitboxRadius: 0.45, baseHp: 90, baseDmg: 14, speed: 2.6,
+          vfxSlot: 'vfx.hit_spark', sfxClip: 'crit'
+        };
+        selectedPrefabId = id;
+      } else {
+        const id = 'skill_custom_' + (Object.keys(engineData.skills).length + 1);
+        engineData.skills[id] = {
+          labelEn: 'New Skill', labelAr: 'مهارة جديدة',
+          cooldown: 3.0, range: 3.5, damagePct: 120, animState: 'attack',
+          vfxSlot: 'vfx.slash_arc', sfxClip: 'slash'
+        };
+        selectedSkillId = id;
+      }
+    } else if (mode === 'waves') {
+      const gate = engineData.waves[selectedWaveGate] ??= {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
+      gate.waves.push({enemies: [{id: 'goblin', count: 3}], eliteCount: 0, miniBossId: '', maxAlive: 8});
+    } else if (mode === 'quests') {
+      if (selectedStoryTab === 'messages') {
+        engineData.systemMessages.push({
+          id: 'msg_' + (engineData.systemMessages.length + 1),
+          titleEn: 'SYSTEM MESSAGE', titleAr: 'رسالة النظام',
+          bodyEn: 'Enter message text...', bodyAr: 'اكتب نص الرسالة...'
+        });
+        selectedMessageIdx = engineData.systemMessages.length - 1;
+      } else {
+        engineData.quests.push({
+          id: 'q_' + (engineData.quests.length + 1),
+          titleEn: 'New Quest', titleAr: 'مهمة جديدة',
+          objectiveEn: 'Defeat enemies', objectiveAr: 'اهزم الوحوش',
+          targetCount: 5, rewardGold: 300, rewardShards: 10, rewardKeys: 1
+        });
+        selectedQuestIdx = engineData.quests.length - 1;
+      }
+    }
+    refreshEngineStudio();
+  };
+  $('engine-export').onclick = () => downloadJson('engine.json', engineData);
+  $('engine-publish').onclick = () => publishStudio('engine');
+  $('add-map-btn').onclick = addCustomMapFromEngine;
+  $('add-door-btn').onclick = () => {
+    const map = active();
+    if (!map) return;
+    map.doors ??= [];
+    const target = Object.keys(maps).find(id => id !== mapId) ?? mapId;
+    map.doors.push({id: 'door_' + (map.doors.length + 1), targetMapId: target, targetSpawnId: 'start', radius: 2});
+    renderDoorLinker();
+  };
+  renderDoorLinker();
+}
+
+window.addEventListener('DOMContentLoaded', wireEngineStudio);

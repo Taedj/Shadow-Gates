@@ -11,7 +11,8 @@ const STUDIO_GIT_API = 'https://api.github.com/repos/Taedj/Shadow-Gates/git/';
 const STUDIO_PATHS = {
   assets: 'content/assets/manifest.json',
   catalog: 'content/gameplay/catalog.json',
-  locale: 'content/locale/strings.json'
+  locale: 'content/locale/strings.json',
+  engine: 'content/gameplay/engine.json'
 };
 const STUDIO_MAX_BYTES = 128 * 1024;
 const ASSET_RAW_BASE =
@@ -236,7 +237,8 @@ function ensureAssetEntry(slotId) {
 }
 
 function isStudioMode() {
-  return mode === 'assets' || mode === 'catalogs';
+  return mode === 'assets' || mode === 'catalogs' ||
+    mode === 'prefabs' || mode === 'waves' || mode === 'quests';
 }
 
 function refreshStudio() {
@@ -258,6 +260,7 @@ function refreshStudio() {
   }
   if (mode === 'assets') renderAssetsStudio();
   if (mode === 'catalogs') renderCatalogsStudio();
+  if (typeof refreshEngineStudio === 'function') refreshEngineStudio();
 }
 
 function renderAssetsStudio() {
@@ -630,6 +633,7 @@ async function stageAssetFile(file) {
 function studioDocument(kind) {
   if (kind === 'catalog') return catalogData;
   if (kind === 'locale') return localeData;
+  if (kind === 'engine' && typeof engineData !== 'undefined') return engineData;
   return assetManifest;
 }
 
@@ -723,6 +727,7 @@ async function loadStudioDocuments() {
       if (kind === 'assets') assetManifest = data;
       if (kind === 'locale') localeData = data;
       if (kind === 'catalog') catalogData = data;
+      if (kind === 'engine' && typeof engineData !== 'undefined') engineData = data;
     }));
     if (mode === 'assets') renderAssetsStudio();
     if (mode === 'catalogs') renderCatalogsStudio();
