@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 7,
+  "revision": 8,
   "maps": {
     "city_main": {
       "size": [
@@ -51,24 +51,24 @@
           56
         ],
         "wilderness_north_old_tree": [
-          -22,
-          9
+          -18,
+          21
         ],
         "wilderness_north_standing_stone": [
-          5,
-          15
+          8,
+          29
         ],
         "wilderness_north_pine_tree": [
-          15,
-          -40
+          -3,
+          26
         ],
         "wilderness_north_boulder": [
-          -15,
-          -35
+          11,
+          0
         ],
         "wilderness_north_trail_marker": [
-          0,
-          -45
+          -11,
+          -5
         ],
         "wilderness_north_lookout_rock": [
           27,
