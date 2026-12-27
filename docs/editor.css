@@ -185,4 +185,27 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 #autofit-city { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61; background: #142a2f }
 #zone-budget { margin-top: 10px; padding-top: 8px; border-top: 1px solid #252e3d }
 
+/* Master Sprite-Sheet Cell Picker */
+dialog.atlas-dialog { width: min(920px, 95vw); max-height: 92vh; overflow: auto }
+.atlas-toolbar, .atlas-states, .atlas-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px }
+.atlas-toolbar label { display: flex; align-items: center; gap: 6px }
+.atlas-toolbar input[type=number] { width: 64px; margin: 0; padding: 4px 6px }
+.atlas-toolbar button:last-child { margin-inline-start: auto }
+.atlas-state-btn { padding: 5px 10px; font-size: 12px; font-weight: 700; border: 2px solid #364051; border-radius: 7px }
+.atlas-state-btn[aria-pressed=true] { background: #1b393e; color: #fff }
+.atlas-stage { display: flex; justify-content: center; padding: 10px; border-radius: 10px; border: 1px solid #364051; overflow: auto }
+.atlas-wrap { position: relative; display: inline-block; max-width: 100% }
+.atlas-wrap img { display: block; max-width: 100%; max-height: 58vh; width: auto; height: auto; user-select: none }
+.atlas-grid { position: absolute; inset: 0; display: grid }
+.atlas-cell {
+  border: 1px dashed #94a3b866; cursor: pointer; position: relative;
+  transition: background 0.08s;
+}
+.atlas-cell:hover { background: #38bdf822 }
+.atlas-cell-badge {
+  position: absolute; top: 3px; left: 3px; padding: 1px 5px; font: bold 10px Consolas, monospace;
+  color: #09111f; border-radius: 4px; pointer-events: none;
+}
+
+
 

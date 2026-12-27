@@ -496,6 +496,7 @@ function renderAssetInspector() {
   }
   $('asset-play-btn').hidden = !useAnimCanvas;
   $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
+  $('asset-master-open').hidden = !isActorSlot(slot);
   $('asset-publish').disabled = !pending && !attached;
   updateAssetVisualTransform(entry);
 }
@@ -637,10 +638,8 @@ async function publishAssetToGithub() {
     const rows = Math.max(1, Number($('asset-rows').value) || 1);
     const frameCount = Math.max(1, Math.min(cols * rows, Number($('asset-frames').value) || 1));
     const fps = Math.max(1, Math.min(60, Number($('asset-fps').value) || 10));
-    const includeSheet = supportsAnim && (cols > 1 || rows > 1 || frameCount > 1 || selectedAnimState);
-    if (!fileRel || bytes <= 0) {
-      return status(tr('Upload a file for this slot before publishing.', 'اختر ملفاً لهذا العنصر قبل النشر.'), true);
-    }
+    const hasStateFrames = entry.spriteSheet?.stateFrames && Object.keys(entry.spriteSheet.stateFrames).length > 0;
+    const includeSheet = supportsAnim && (cols > 1 || rows > 1 || frameCount > 1 || selectedAnimState || hasStateFrames);
     assetManifest.assets[slotKey] = {
       file: fileRel,
       bytes,
@@ -655,7 +654,8 @@ async function publishAssetToGithub() {
           frameCount,
           fps,
           loop: $('asset-loop').checked,
-          ...(isActorSlot(slot) && selectedAnimState ? {state: selectedAnimState} : {})
+          ...(isActorSlot(slot) && selectedAnimState ? {state: selectedAnimState} : {}),
+          ...(hasStateFrames ? {stateFrames: entry.spriteSheet.stateFrames} : {})
         }
       } : {}),
       updatedAt: new Date().toISOString()
@@ -951,6 +951,50 @@ function wireStudioEvents() {
     }
   };
   $('asset-publish').onclick = publishAssetToGithub;
+  $('asset-master-open').onclick = openMasterSheetPicker;
+  $('atlas-close-btn').onclick = () => $('master-sheet-dialog').close();
+  $('atlas-cols').oninput = renderMasterSheetGrid;
+  $('atlas-rows').oninput = renderMasterSheetGrid;
+  $('atlas-clear-state').onclick = () => {
+    delete atlasStateFrames[atlasActiveState];
+    renderMasterSheetGrid();
+  };
+  $('atlas-prompt-btn').onclick = async () => {
+    const slot = slotById(selectedAssetId);
+    const cols = Math.max(1, Number($('atlas-cols').value) || 4);
+    const rows = Math.max(1, Number($('atlas-rows').value) || 6);
+    const prompt = `${STYLE_LOCK_PREFIX}${slot.prompt}. ONE SINGLE MASTER SPRITE SHEET (${cols} columns × ${rows} rows uniform grid, equal square cells, transparent alpha background, consistent proportions & boot baseline in every cell). Row 1: IDLE (${cols} frames). Row 2: WALK (${cols} frames). Row 3: ATTACK (${cols} frames). Row 4: DASH (${cols} frames). Row 5: HIT (${cols} frames). Row 6: DEATH (${cols} frames). Face RIGHT.`;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      status(tr('Master sheet AI prompt copied!', 'تم نسخ وصف لوحة الحركات الكاملة!'));
+    } catch {
+      status(tr('Could not copy automatically.', 'تعذر النسخ التلقائي.'), true);
+    }
+  };
+  $('atlas-apply-btn').onclick = () => {
+    const slot = slotById(selectedAssetId);
+    const baseKey = slot.id;
+    const cols = Math.max(1, Number($('atlas-cols').value) || 4);
+    const rows = Math.max(1, Number($('atlas-rows').value) || 6);
+    const entry = ensureAssetEntry(baseKey);
+    const cleaned = {};
+    for (const [k, v] of Object.entries(atlasStateFrames)) {
+      if (Array.isArray(v) && v.length > 0) cleaned[k] = v;
+    }
+    entry.spriteSheet = {
+      columns: cols,
+      rows,
+      frameCount: cols * rows,
+      fps: Math.max(1, Number($('asset-fps').value) || 10),
+      loop: true,
+      stateFrames: cleaned
+    };
+    assetManifest.assets[baseKey] = entry;
+    selectedAnimState = '';
+    $('master-sheet-dialog').close();
+    status(tr(`Saved ${Object.keys(cleaned).length} actions on master sheet ${baseKey}.`, `تم حفظ ${Object.keys(cleaned).length} حركات في اللوحة الواحدة.`));
+    renderAssetInspector();
+  };
   $('asset-export-manifest').onclick = () => downloadJson('manifest.json', assetManifest);
   $('catalog-export').onclick = () => downloadJson('catalog.json', catalogData);
   $('catalog-publish').onclick = publishCatalogToGithub;
@@ -996,6 +1040,102 @@ function wireStudioEvents() {
   };
   $('locale-export').onclick = () => downloadJson('strings.json', localeData);
   $('locale-publish').onclick = publishLocaleToGithub;
+}
+
+// Master Sprite-Sheet Atlas cell picker (1 image -> all 6 actions)
+const ATLAS_STATES = [
+  {id: 'idle',   color: '#38bdf8', en: 'Idle',   ar: 'سكون'},
+  {id: 'walk',   color: '#4ade80', en: 'Walk',   ar: 'مشي'},
+  {id: 'attack', color: '#f97316', en: 'Attack', ar: 'هجوم'},
+  {id: 'dash',   color: '#a855f7', en: 'Dash',   ar: 'اندفاع'},
+  {id: 'hit',    color: '#facc15', en: 'Hit',    ar: 'إصابة'},
+  {id: 'death',  color: '#ef4444', en: 'Death',  ar: 'موت'}
+];
+let atlasActiveState = 'idle';
+let atlasStateFrames = {};
+
+function openMasterSheetPicker() {
+  const slot = slotById(selectedAssetId);
+  const baseKey = slot.id;
+  const entry = ensureAssetEntry(baseKey);
+  const pending = pendingUploads.get(baseKey);
+  const hasFile = entry.file && entry.bytes > 0;
+  const src = pending?.dataUrl ??
+    (hasFile ? ASSET_RAW_BASE + entry.file.replace(/^content\/assets\/files\//, '') : '');
+  if (!src) {
+    return status(tr('Upload the base master sprite sheet image first.', 'ارفع صورة لوحة الحركات أولاً في الخانة الأساسية (Static).'), true);
+  }
+  $('atlas-img').src = src;
+  $('atlas-cols').value = entry.spriteSheet?.columns > 1 ? entry.spriteSheet.columns : 4;
+  $('atlas-rows').value = entry.spriteSheet?.rows > 1 ? entry.spriteSheet.rows : 6;
+  atlasStateFrames = structuredClone(entry.spriteSheet?.stateFrames ?? {});
+  atlasActiveState = 'idle';
+  renderMasterSheetGrid();
+  $('master-sheet-dialog').showModal();
+}
+
+function renderMasterSheetGrid() {
+  const cols = Math.max(1, Math.min(16, Number($('atlas-cols').value) || 4));
+  const rows = Math.max(1, Math.min(16, Number($('atlas-rows').value) || 6));
+  const statesWrap = $('atlas-states');
+  statesWrap.replaceChildren();
+  for (const st of ATLAS_STATES) {
+    const count = (atlasStateFrames[st.id] ?? []).length;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'atlas-state-btn';
+    btn.style.borderColor = st.color;
+    btn.setAttribute('aria-pressed', st.id === atlasActiveState);
+    btn.textContent = `${arabic ? st.ar : st.en} (${count})`;
+    btn.onclick = () => {
+      atlasActiveState = st.id;
+      renderMasterSheetGrid();
+    };
+    statesWrap.append(btn);
+  }
+  const activeMeta = ATLAS_STATES.find(s => s.id === atlasActiveState);
+  $('atlas-hint').textContent = tr(
+    `Click cells to assign "${activeMeta.en}" frames in order.`,
+    `انقر على الخلايا لترتيب إطارات "${activeMeta.ar}".`
+  );
+
+  const grid = $('atlas-grid');
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+  grid.replaceChildren();
+
+  const total = cols * rows;
+  for (let i = 0; i < total; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'atlas-cell';
+    // Show badge for active state or any other assigned state.
+    const activeList = atlasStateFrames[atlasActiveState] ?? [];
+    const activePos = activeList.indexOf(i);
+    if (activePos >= 0) {
+      cell.style.background = activeMeta.color + '40';
+      cell.style.borderColor = activeMeta.color;
+      cell.innerHTML = `<span class="atlas-cell-badge" style="background:${activeMeta.color}">${activeMeta.en[0]}${activePos + 1}</span>`;
+    } else {
+      for (const st of ATLAS_STATES) {
+        const list = atlasStateFrames[st.id] ?? [];
+        const p = list.indexOf(i);
+        if (p >= 0) {
+          cell.style.background = st.color + '24';
+          cell.style.borderColor = st.color;
+          cell.innerHTML = `<span class="atlas-cell-badge" style="background:${st.color}">${st.en[0]}${p + 1}</span>`;
+          break;
+        }
+      }
+    }
+    cell.onclick = () => {
+      const list = atlasStateFrames[atlasActiveState] ??= [];
+      const existing = list.indexOf(i);
+      if (existing >= 0) list.splice(existing, 1);
+      else list.push(i);
+      renderMasterSheetGrid();
+    };
+    grid.append(cell);
+  }
 }
 
 // Hook cleanly after editor.js & builder.js initialize.

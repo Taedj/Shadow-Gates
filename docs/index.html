@@ -341,6 +341,7 @@
         </label>
         <label class="toggle"><input id="asset-style-lock" type="checkbox" checked> <span data-ar="تثبيت أسلوب الرسم الموحد">Style Lock prefix</span></label>
         <button id="asset-copy-prompt" type="button" data-ar="نسخ وصف الصورة">Copy AI prompt</button>
+        <button id="asset-master-open" type="button" hidden data-ar="⊞ ربط الحركات من صورة واحدة (Atlas)">⊞ Map Master Sheet Cells</button>
         <button id="asset-publish" type="button" class="primary" data-ar="ربط ونشر على GitHub">Attach &amp; Publish to GitHub</button>
       </section>
       <section id="catalogs-inspector" hidden>
@@ -376,6 +377,27 @@
         <button id="github-confirm" value="publish" class="primary">Publish changes</button>
       </footer>
     </form>
+  </dialog>
+  <dialog id="master-sheet-dialog" class="atlas-dialog">
+    <h2 data-ar="مُقسِّم لوحة الحركات الواحدة (Master Sprite Sheet)">Master Sprite-Sheet Cell Picker</h2>
+    <div class="atlas-toolbar">
+      <label>Cols <input id="atlas-cols" type="number" min="1" max="16" value="4"></label>
+      <label>Rows <input id="atlas-rows" type="number" min="1" max="16" value="6"></label>
+      <button id="atlas-prompt-btn" type="button" data-ar="نسخ وصف اللوحة الكاملة">Copy Master Prompt</button>
+      <button id="atlas-close-btn" type="button" data-ar="إغلاق">Close</button>
+    </div>
+    <div id="atlas-states" class="atlas-states"></div>
+    <div class="atlas-actions">
+      <span id="atlas-hint" class="mono-note"></span>
+      <button id="atlas-clear-state" type="button" data-ar="مسح خلايا الحركة">Clear action</button>
+      <button id="atlas-apply-btn" type="button" class="primary" data-ar="حفظ التوزيع">Apply Mapping</button>
+    </div>
+    <div class="atlas-stage checker">
+      <div id="atlas-wrap" class="atlas-wrap">
+        <img id="atlas-img" alt="">
+        <div id="atlas-grid" class="atlas-grid"></div>
+      </div>
+    </div>
   </dialog>
 </body>
 </html>
