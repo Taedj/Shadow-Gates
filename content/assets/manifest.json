@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 2,
+  "revision": 3,
   "assets": {
     "char.hunter.novice": {
       "file": "",
@@ -99,7 +99,7 @@
         "loop": false,
         "state": "death"
       },
-      "updatedAt": "2026-12-27T12:39:14.809Z"
+      "updatedAt": "2026-12-27T12:40:43.094Z"
     }
   }
 }
