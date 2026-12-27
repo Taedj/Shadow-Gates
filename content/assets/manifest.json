@@ -1,15 +1,60 @@
 {
   "schemaVersion": 1,
-  "revision": 13,
+  "revision": 14,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
-      "bytes": 671690,
+      "bytes": 726426,
       "anchorX": 0.5,
       "anchorY": 0.85,
       "scale": 1,
-      "sha256": "096176b847ad9228da6135bd91f2af9506efb704305a0638b23458fbc4f83c95",
-      "updatedAt": "2026-12-27T12:54:58.212Z"
+      "sha256": "753c98e41eff6db5d35470bd422839f4c49aa7771b31adb4349aaf62e237e4c1",
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 6,
+        "frameCount": 24,
+        "fps": 10,
+        "loop": true,
+        "stateFrames": {
+          "idle": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "walk": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "attack": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "dash": [
+            12,
+            13,
+            14,
+            15
+          ],
+          "hit": [
+            16,
+            17,
+            18,
+            19
+          ],
+          "death": [
+            20,
+            21,
+            22,
+            23
+          ]
+        }
+      },
+      "updatedAt": "2026-12-27T14:02:58.534Z"
     },
     "char.hunter.novice.death": {
       "file": "content/assets/files/char.hunter.novice.death.webp",
