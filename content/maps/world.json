@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "revision": 9,
+  "schemaVersion": 2,
+  "revision": 10,
   "maps": {
     "city_main": {
       "size": [
@@ -13,20 +13,20 @@
           -22
         ],
         "city_main_gate_portal": [
-          -30,
-          -30
+          -27,
+          -31
         ],
         "city_main_plaza_fountain": [
           0,
           -8
         ],
         "city_main_guild_hall": [
-          -30,
-          0
+          -39,
+          -11
         ],
         "city_main_guild_hall_wing": [
-          30,
-          0
+          38,
+          -9
         ]
       },
       "spawns": {
