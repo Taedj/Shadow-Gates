@@ -263,11 +263,18 @@ function stopAutoPublish() {
   $('github-auto').checked = false;
 }
 
-function schedulePublish() {
+function schedulePublish(numberField) {
   clearTimeout(publishTimer);
-  if (!$('github-auto').checked || $('github-publish').disabled) return;
+  if (!$('github-auto').checked || githubBusy ||
+      (!numberField && $('github-publish').disabled)) return;
   publishTimer = setTimeout(() => {
-    if (drag || document.activeElement?.type === 'number') return;
+    if (drag || githubBusy) return;
+    if (numberField) {
+      if (!Number.isFinite(numberField.valueAsNumber) || !numberField.checkValidity()) return;
+      numberField.onchange();
+    } else if (document.activeElement?.type === 'number') {
+      return;
+    }
     publishWorld();
   }, 3000);
 }
@@ -566,7 +573,8 @@ if (gitEnabled) {
     updateGitControls();
   };
   for (const id of ['x', 'y', 'width', 'height']) {
-    $(id).onblur = schedulePublish;
+    $(id).oninput = event => schedulePublish(event.target);
+    $(id).onblur = () => schedulePublish();
     $(id).onkeydown = event => {
       if (event.key === 'Enter') event.target.blur();
     };
