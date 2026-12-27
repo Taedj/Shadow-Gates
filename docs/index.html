@@ -6,12 +6,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data: blob: https://raw.githubusercontent.com; media-src 'self' file: data: blob: https://raw.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
-  <link rel="stylesheet" href="editor.css?v=6">
-  <script src="builder.js?v=6" defer></script>
-  <script src="editor.js?v=7" defer></script>
-  <script src="studio.js?v=8" defer></script>
-  <script src="engine_studio.js?v=1" defer></script>
-  <script src="play_and_merge.js?v=1" defer></script>
+  <link rel="stylesheet" href="editor.css?v=7">
+  <script src="builder.js?v=7" defer></script>
+  <script src="editor.js?v=9" defer></script>
+  <script src="studio.js?v=10" defer></script>
+  <script src="engine_studio.js?v=2" defer></script>
+  <script src="play_and_merge.js?v=4" defer></script>
 </head>
 <body>
   <header>
@@ -32,7 +32,7 @@
         <option value="city_main" data-ar="المدينة الرئيسية">Main City</option>
         <option value="wilderness_north" data-ar="البرية الشمالية">Northern Wilderness</option>
       </select>
-      <button id="add-map-btn" type="button" data-ar="+ خريطة جديدة">+ New Map</button>
+      <button id="add-map-btn" type="button" data-ar="+ خريطة تجريبية لهذه الصفحة">+ New map (tab preview)</button>
       <div class="pair">
         <label><span data-ar="العرض">Width</span><input id="width" type="number" min="64" max="512"></label>
         <label><span data-ar="الارتفاع">Height</span><input id="height" type="number" min="64" max="512"></label>
@@ -54,11 +54,11 @@
       <section id="rules-tree" hidden>
         <h2 data-ar="قواعد الخريطة">Map rules</h2>
         <label class="toggle"><input id="combat" type="checkbox"> <span data-ar="تفعيل القتال">Combat controls</span></label>
-        <label title="Walk and dash speed multiplier for this map (0.1–5.0, default 1.0)."><span data-ar="مضاعف سرعة الحركة (0.1–5.0)">Move speed × (0.1–5.0)</span><input id="speed" type="number" min="0.1" max="5" step="0.05" placeholder="1.0"></label>
+        <label><span data-ar="مضاعف سرعة الحركة">Move speed ×</span><input id="speed" type="number" min="0.1" max="5.0" step="any" placeholder="1.0" data-help-en="Walk and dash speed multiplier for this map (0.1–5.0, default 1.0)." data-help-ar="مضاعف سرعة المشي والاندفاع لهذه الخريطة (0.1–5.0، الافتراضي 1.0)."></label>
         <label><span data-ar="مدى التفاعل مع الأبواب">Door interaction radius</span><input id="doorRadius" type="number" min="0.1" max="64" step="any"></label>
         <label><span data-ar="مدى اكتشاف المعالم">Landmark discovery radius</span><input id="discoveryRadius" type="number" min="0" max="512" step="any"></label>
         <button id="reset-rules" data-ar="استعادة قواعد الخريطة">Reset map rules</button>
-        <h2 data-ar="ربط الأبواب">Door linker</h2>
+        <h2 data-ar="ربط الأبواب للتجربة في هذه الصفحة فقط">Door linker (tab preview only)</h2>
         <div id="door-linker-list"></div>
         <button id="add-door-btn" type="button" data-ar="+ إضافة باب">+ Add Door</button>
       </section>
@@ -87,6 +87,7 @@
       </section>
       <section id="engine-tree" hidden>
         <h2 data-ar="استوديو المحرك">Engine Studio</h2>
+        <p data-ar="يطبّق أندرويد مدة تهدئة المهارات الأربع المدمجة فقط من هذا الملف. بقية الحقول للتجربة.">Android uses cooldowns for the four built-in skills from this file. Other fields are for preview.</p>
         <div id="engine-rev" class="mono-note"></div>
         <button id="engine-add-btn" type="button" class="primary" data-ar="+ إضافة">+ Add</button>
         <div id="engine-sidebar-list" class="engine-list"></div>
@@ -251,6 +252,7 @@
           <label><span data-ar="المقياس">Scale</span><input id="scale" type="number" step="any"></label>
           <label><span data-ar="الارتفاع">Height</span><input id="object-height" type="number" step="any"></label>
           <label><span data-ar="نصف قطر القاعدة">Footprint radius</span><input id="radius" type="number" step="any"></label>
+          <label><span data-ar="الدوران (°)">Rotation (°)</span><input id="rotation" type="number" min="-360" max="360" step="5" value="0"></label>
         </div>
         <label><span data-ar="المظهر">Artwork</span><select id="skin"></select></label>
         <button id="add-body" data-ar="إضافة جسم صلب">Add solid body</button>
@@ -397,6 +399,16 @@
         <p data-ar="يُحفظ التصميم في content/gameplay/engine.json عبر نشر ذري آمن (M0.3).">Definitions publish atomically to content/gameplay/engine.json (M0.3).</p>
       </section>
       <hr>
+      <p id="draft-warning" role="status" hidden data-ar="تعذّر حفظ المسودة محلياً. صدّر ملف الخريطة لحفظ عملك.">Local draft storage unavailable. Export the map to keep your edits.</p>
+      <section id="draft-panel" hidden>
+        <label><span data-ar="مسودات الخرائط من صفحات أخرى">Map drafts from other tabs</span>
+          <select id="draft-list"></select>
+        </label>
+        <div class="pair">
+          <button id="draft-restore" type="button" data-ar="استعادة نسخة">Restore copy</button>
+          <button id="draft-discard" type="button" data-ar="حذف المسودة">Delete draft</button>
+        </div>
+      </section>
       <section id="github-panel" hidden>
         <h2 data-ar="النشر على GitHub">GitHub publishing</h2>
         <code dir="ltr">Taedj/Shadow-Gates · main</code>

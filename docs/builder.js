@@ -32,7 +32,7 @@ const clampMetric = (n, max) => Math.max(0.1, Math.min(max, n));
 const ruleIds = ['combat', 'speed', 'doorRadius', 'discoveryRadius', 'terrain', 'weather', 'weatherDensity'];
 function rules() {
   const city = mapId === 'city_main';
-  return {speed: 1, doorRadius: 2, discoveryRadius: 5, combat: !city,
+  return {speed: Number($('speed').placeholder), doorRadius: 2, discoveryRadius: 5, combat: !city,
     terrain: city ? 'city' : 'grass',
     weather: city ? 'mana_motes' : 'spores',
     weatherDensity: 0.6,
@@ -137,7 +137,10 @@ function refreshBuilder() {
   $('fit').textContent = Math.round(viewZoom * 100) + '%';
   if (typeof refreshStudio === 'function') refreshStudio();
   if (['assets', 'catalogs', 'prefabs', 'waves', 'quests'].includes(mode)) return;
+  if (mode === 'gameplay' && typeof renderDoorLinker === 'function') renderDoorLinker();
   const config = rules();
+  const speed = $('speed');
+  speed.title = tr(speed.dataset.helpEn, speed.dataset.helpAr);
   for (const id of ruleIds) {
     if (id === 'combat') $(id).checked = config[id];
     else $(id).value = config[id];
@@ -455,7 +458,7 @@ function initBuilder() {
       const before = snapshot();
       const config = active().rules ??= {};
       if (id === 'combat') config.combat = input.checked;
-      else config[id] = id === 'terrain' ? input.value : input.valueAsNumber;
+      else config[id] = input.type === 'number' ? input.valueAsNumber : input.value;
       commit(before);
     };
   }
@@ -711,6 +714,35 @@ function drawProp(id, style, x, y, r, h) {
   }
 }
 
+function drawPlaceholderMarker(id, style, x, y, r, rotRad) {
+  // Subtle non-obtrusive placement guide when no image asset is attached yet.
+  ctx.save();
+  ctx.translate(x, y);
+  if (rotRad) ctx.rotate(rotRad);
+  ctx.strokeStyle = '#64748b88';
+  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, Math.max(8, r), Math.max(5, r * 0.66), 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
+  ctx.moveTo(0, -6); ctx.lineTo(0, 6);
+  ctx.strokeStyle = '#38bdf8aa';
+  ctx.stroke();
+  // Orientation notch indicating rotation angle
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(0, -Math.max(12, r * 0.8));
+  ctx.strokeStyle = '#facc15aa';
+  ctx.stroke();
+  ctx.restore();
+  ctx.font = '10px Consolas, monospace';
+  ctx.fillStyle = '#94a3b8cc';
+  ctx.textAlign = 'center';
+  ctx.fillText(style.kind + ' (no asset)', x, y + Math.max(14, r * 0.66 + 10));
+}
+
 function drawArtAndZones(screen, scale) {
   const painted = !!resolveSceneImage('world.' + mapId + '.bg', rules().terrain === 'city' ? cityArt : null);
   const objects = Object.entries(active().objects).sort((a, b) => coordinates(a[1])[1] - coordinates(b[1])[1]);
@@ -720,6 +752,7 @@ function drawArtAndZones(screen, scale) {
     const [x, y] = screen(style.position);
     const h = scale * clampMetric(style.height, 64) * clampMetric(style.scale, 8);
     const r = scale * clampMetric(style.radius, 64) * clampMetric(style.scale, 8);
+    const rotRad = (Number(style.rotation) || 0) * Math.PI / 180;
     const portalImg = skinOf(id, style) === 'hub_portal'
       ? resolveSceneImage('prop.hub_portal', gateArt)
       : null;
@@ -731,16 +764,24 @@ function drawArtAndZones(screen, scale) {
     if (portalImg) {
       const height = h * (5.8 / 6);
       const width = r * (5.8 / 2.5) * (portalImg.naturalWidth / portalImg.naturalHeight);
-      ctx.drawImage(portalImg, x - width / 2, y - height * 0.96, width, height);
+      ctx.save();
+      ctx.translate(x, y);
+      if (rotRad) ctx.rotate(rotRad);
+      ctx.drawImage(portalImg, -width / 2, -height * 0.96, width, height);
+      ctx.restore();
     } else if (propImg) {
       const aspect = propImg.naturalWidth / Math.max(1, propImg.naturalHeight);
       const height = h * 1.1;
       const width = height * aspect;
-      ctx.drawImage(propImg, x - width / 2, y - height * 0.9, width, height);
+      ctx.save();
+      ctx.translate(x, y);
+      if (rotRad) ctx.rotate(rotRad);
+      ctx.drawImage(propImg, -width / 2, -height * 0.9, width, height);
+      ctx.restore();
     } else {
       const original = templates[mapId]?.objects?.[id];
       if (painted && rules().terrain === 'city' && Array.isArray(value) && original && distance(original, value) === 0) continue;
-      drawProp(id, style, x, y, r, h);
+      drawPlaceholderMarker(id, style, x, y, r, rotRad);
     }
     if (mode === 'collision' && anchorId === id && !walker) {
       ctx.beginPath();

@@ -63,6 +63,9 @@ const styleDefaults = {
 const kinds = ['building', 'tree', 'rock', 'gateArch', 'banner'];
 const past = [], future = [];
 let maps = structuredClone(templates);
+// Schemas 1–4 only support the bundled maps and their original travel links.
+// Keep route experiments in tab memory, outside both templates and the feed.
+let preview = {maps: {}, doors: {}};
 let revision = 1;
 let mapId = 'city_main';
 let selected = 'city_main_north_gate';
@@ -72,6 +75,9 @@ const gitEnabled = window === window.top && location.origin === 'https://taedj.g
   location.pathname.startsWith('/Shadow-Gates/');
 const worldEndpoint = 'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/maps/world.json';
 let remoteWorld = null;
+let importedWorld = null;
+const draftPrefix = 'shadow-gates:world:v1:' + (gitEnabled ? 'Taedj/Shadow-Gates:main' : location.pathname) + ':';
+const draftKey = draftPrefix + Date.now() + '-' + Math.random().toString(36).slice(2);
 let githubToken = '';
 let githubBusy = false;
 let studioPublishing = false;
@@ -80,7 +86,8 @@ let publishTimer;
 let gitIssue = '';
 const tr = (en, ar) => arabic ? ar : en;
 const nameOf = id => Object.hasOwn(labels, id) ? labels[id][arabic ? 1 : 0] : id;
-const active = () => maps[mapId];
+const previewingMap = () => Object.hasOwn(preview.maps, mapId);
+const active = () => previewingMap() ? preview.maps[mapId] : maps[mapId];
 const group = () => Object.hasOwn(active().objects, selected) ? 'objects' : 'spawns';
 const coordinates = value => Array.isArray(value) ? value : value.position;
 const position = () => coordinates(active()[group()][selected]);
@@ -92,13 +99,13 @@ function outsideMap([x, y]) {
   const [w, h] = active().size;
   return (2 * x / w) ** 2 + (2 * y / h) ** 2 > 1;
 }
-const numericFields = ['x', 'y', 'width', 'height', 'scale', 'object-height', 'radius'];
-const styleFields = {scale: 'scale', 'object-height': 'height', radius: 'radius'};
+const numericFields = ['x', 'y', 'width', 'height', 'scale', 'object-height', 'radius', 'rotation'];
+const styleFields = {scale: 'scale', 'object-height': 'height', radius: 'radius', rotation: 'rotation'};
 
 function objectStyle(id, value) {
-  if (!Array.isArray(value)) return value;
+  if (!Array.isArray(value)) return {rotation: 0, ...value};
   const [kind, radius, height, scale] = styleDefaults[id];
-  return {position: value, kind, radius, height, scale};
+  return {position: value, kind, radius, height, scale, rotation: 0};
 }
 
 function validate(data) {
@@ -119,7 +126,8 @@ function validate(data) {
       if (Array.isArray(value)) {
         if (!Object.hasOwn(templates[id].objects, key) || !validPair(value)) return bad;
       } else if (!value || !validPair(value.position) || !kinds.includes(value.kind) ||
-          ![value.radius, value.height, value.scale].every(Number.isFinite)) return bad;
+          ![value.radius, value.height, value.scale].every(Number.isFinite) ||
+          (value.rotation !== undefined && (!Number.isFinite(value.rotation) || Math.abs(value.rotation) > 360))) return bad;
     }
     if (!validLayer(map)) return tr('Invalid collision or gameplay data.', 'بيانات التصادم أو اللعب غير صالحة.');
   }
@@ -127,28 +135,33 @@ function validate(data) {
 }
 
 function snapshot() {
-  return {maps: structuredClone(maps), mapId, selected, zoneIndex};
+  return structuredClone({maps, preview, mapId, selected, zoneIndex});
 }
 
 function commit(before) {
-  if (JSON.stringify(before.maps) !== JSON.stringify(maps)) {
+  const worldChanged = JSON.stringify(before.maps) !== JSON.stringify(maps);
+  if (worldChanged || JSON.stringify(before.preview) !== JSON.stringify(preview)) {
     stopWalking();
     past.push(before);
     if (past.length > 100) past.shift();
     future.length = 0;
   }
   refresh();
-  schedulePublish();
+  if (worldChanged) {
+    saveWorldDraft();
+    schedulePublish();
+  }
 }
 
 function restore(from, to) {
   if (!from.length || drag) return;
   to.push(snapshot());
   const previousMap = mapId;
-  ({maps, mapId, selected, zoneIndex} = from.pop());
+  ({maps, preview, mapId, selected, zoneIndex} = from.pop());
   if (previousMap !== mapId) resetView();
   stopWalking();
   refresh();
+  saveWorldDraft();
   schedulePublish();
 }
 
@@ -161,7 +174,14 @@ function refresh() {
   if (!Object.hasOwn(active().objects, selected) && !Object.hasOwn(active().spawns, selected)) {
     selected = firstPlacement();
   }
-  $('map').value = mapId;
+  const menu = $('map');
+  for (const option of [...menu.options]) {
+    if (!Object.hasOwn(maps, option.value) && !Object.hasOwn(preview.maps, option.value)) option.remove();
+  }
+  for (const id of Object.keys(preview.maps)) {
+    if (![...menu.options].some(option => option.value === id)) menu.add(new Option(id, id));
+  }
+  menu.value = mapId;
   const tpl = templates[mapId] ?? {objects: {}, spawns: {}};
   const deleted = Object.keys(tpl.objects).filter(id => !Object.hasOwn(active().objects, id));
   const restoreMenu = $('restore-object');
@@ -207,10 +227,14 @@ function updateInputs() {
     $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
   }
   const error = validate(maps);
-  $('export').disabled = Boolean(error);
+  $('export').disabled = previewingMap() || Boolean(error);
   if (gitEnabled) updateGitControls();
   const ready = gitEnabled ? tr('Map valid', 'الخريطة صالحة') : tr('Ready to export', 'جاهز للتصدير');
-  status(error || ready, Boolean(error));
+  if (previewingMap()) {
+    status(tr('Preview map · kept in this tab only', 'خريطة تجريبية · محفوظة في هذه الصفحة فقط'));
+  } else {
+    status(error || ready, Boolean(error));
+  }
   draw();
 }
 
@@ -234,7 +258,7 @@ $('add-object').onclick = () => {
   let ordinal = 1;
   while (Object.hasOwn(active().objects, mapId + '_prop_' + ordinal)) ordinal++;
   selected = mapId + '_prop_' + ordinal;
-  active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1};
+  active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1, rotation: 0};
   commit(before);
 };
 $('restore-object').onchange = event => {
@@ -311,11 +335,20 @@ $('file').onchange = async () => {
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647) throw Error();
     const error = validate(data.maps);
     if (error) return status(error, true);
+    const incoming = {...structuredClone(templates), ...data.maps};
+    const source = {revision: data.revision, maps: JSON.stringify(incoming)};
+    if (hasEdits() && !deepEq(maps, incoming)) {
+      stopAutoPublish();
+      return reviewWorldConflict(remoteWorld ?? importedWorld, source);
+    }
     const before = snapshot();
-    maps = {...structuredClone(templates), ...data.maps};
+    maps = incoming;
+    if (!gitEnabled && !remoteWorld) importedWorld = source;
+    if (previewingMap()) mapId = 'city_main';
     resetView();
     revision = Math.max(revision, data.revision + 1);
     commit(before);
+    if (!hasEdits()) saveWorldDraft();
   } catch {
     status(tr('Could not open this world file.', 'تعذّر فتح ملف العالم.'), true);
   }
@@ -336,7 +369,7 @@ function packageText(next) {
 }
 
 $('export').onclick = () => {
-  if (validate(maps) || drag) return;
+  if (previewingMap() || validate(maps) || drag) return;
   const data = packageText(revision);
   if (!data) return;
   const link = document.createElement('a');
@@ -350,12 +383,125 @@ $('export').onclick = () => {
 };
 
 function hasEdits() {
-  return JSON.stringify(maps) !== (remoteWorld?.maps ?? JSON.stringify(templates));
+  return JSON.stringify(maps) !== (remoteWorld?.maps ?? importedWorld?.maps ?? JSON.stringify(templates));
+}
+
+// Each tab owns one key. A restored draft is copied, so another open tab keeps
+// its original. Persist only the map document and its base, never access tokens.
+function saveWorldDraft() {
+  try {
+    if (!hasEdits()) {
+      window.localStorage.removeItem(draftKey);
+    } else if (!validate(maps)) {
+      const base = remoteWorld ?? importedWorld ?? {revision: 0, maps: JSON.stringify(templates)};
+      const draft = {
+        base, maps, revision, savedAt: Date.now(),
+        mapId: previewingMap() ? 'city_main' : mapId
+      };
+      window.localStorage.setItem(draftKey, JSON.stringify(draft));
+    }
+    $('draft-warning').hidden = true;
+  } catch {
+    $('draft-warning').hidden = false;
+  }
+}
+
+function listWorldDrafts() {
+  const menu = $('draft-list');
+  const selectedKey = menu.value;
+  const drafts = [];
+  try {
+    const storage = window.localStorage;
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (!key?.startsWith(draftPrefix) || key === draftKey) continue;
+      try {
+        const draft = JSON.parse(storage.getItem(key));
+        if (Number.isFinite(draft?.savedAt) && Object.hasOwn(templates, draft.mapId)) {
+          drafts.push({key, draft});
+        }
+      } catch {
+        // A damaged record must not prevent recovery of other tabs.
+      }
+    }
+  } catch {
+    $('draft-warning').hidden = false;
+  }
+  menu.replaceChildren();
+  drafts.sort((a, b) => b.draft.savedAt - a.draft.savedAt);
+  for (const {key, draft} of drafts) {
+    const date = new Date(draft.savedAt).toLocaleString(arabic ? 'ar' : 'en');
+    menu.add(new Option(`${draft.mapId} · v${draft.base?.revision ?? 0} · ${date}`, key));
+  }
+  if (drafts.some(item => item.key === selectedKey)) menu.value = selectedKey;
+  $('draft-panel').hidden = !drafts.length;
+}
+
+function restoreWorldDraft() {
+  if (githubBusy || drag) return;
+  if (hasEdits()) {
+    return status(tr('Open a clean tab to restore a different draft.',
+      'افتح صفحة جديدة لاستعادة مسودة أخرى.'), true);
+  }
+  const key = $('draft-list').value;
+  if (!key?.startsWith(draftPrefix) || key === draftKey) return;
+  let draft;
+  let baseMaps;
+  try {
+    draft = JSON.parse(window.localStorage.getItem(key));
+    baseMaps = JSON.parse(draft.base.maps);
+    const complete = data => !validate(data) && Object.keys(data).length === Object.keys(templates).length;
+    if (!complete(draft.maps) || !complete(baseMaps) || !Object.hasOwn(templates, draft.mapId) ||
+        !Number.isInteger(draft.revision) || draft.revision < 1 ||
+        !Number.isInteger(draft.base.revision) || draft.base.revision < 0) throw Error();
+  } catch {
+    return status(tr('This draft is unavailable or incompatible.', 'المسودة غير متاحة أو غير متوافقة.'), true);
+  }
+  stopAutoPublish();
+  const current = remoteWorld ?? importedWorld;
+  const apply = candidate => {
+    if (githubBusy || current !== (remoteWorld ?? importedWorld) || hasEdits() || validate(candidate.maps)) {
+      return status(tr('Map changed or merge invalid. Review the draft again.',
+        'تغيّرت الخريطة أو تعذّر الدمج. راجع المسودة مجدداً.'), true);
+    }
+    // Recovery can supply an offline baseline, never a GitHub write SHA.
+    if (!current) {
+      importedWorld = {revision: draft.base.revision, maps: draft.base.maps};
+      maps = baseMaps;
+    }
+    const before = snapshot();
+    maps = deepEq(candidate.maps, maps) ? maps : candidate.maps;
+    mapId = draft.mapId;
+    selected = firstPlacement();
+    revision = Math.max(revision, draft.revision);
+    resetView();
+    commit(before);
+    status(tr('Draft restored. Review before publishing.', 'تمت استعادة المسودة. راجعها قبل النشر.'));
+  };
+  if (current && !deepEq(JSON.parse(current.maps), baseMaps)) {
+    openMergeDialog({maps: baseMaps}, {maps: draft.maps}, {maps: JSON.parse(current.maps)}, apply);
+  } else {
+    apply(draft);
+  }
+}
+
+function discardWorldDraft() {
+  const key = $('draft-list').value;
+  if (!key?.startsWith(draftPrefix) || key === draftKey) return;
+  try {
+    const storage = window.localStorage;
+    const saved = storage.getItem(key);
+    if (confirm(tr('Delete this saved map draft?', 'حذف مسودة الخريطة المحفوظة؟')) &&
+        storage.getItem(key) === saved) storage.removeItem(key);
+    listWorldDrafts();
+  } catch {
+    $('draft-warning').hidden = false;
+  }
 }
 
 function updateGitControls() {
   const dirty = hasEdits();
-  const unavailable = githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647;
+  const unavailable = previewingMap() || githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647;
   $('github-publish').disabled = unavailable || !dirty || Boolean(validate(maps));
   $('github-auto').disabled = unavailable;
   $('github-disconnect').hidden = !githubToken;
@@ -386,7 +532,7 @@ function stopAutoPublish() {
 
 function schedulePublish(numberField) {
   clearPublishTimer();
-  if (!$('github-auto').checked || githubBusy ||
+  if (previewingMap() || !$('github-auto').checked || githubBusy ||
       (!numberField && $('github-publish').disabled)) {
     if (gitEnabled) updateGitControls();
     return;
@@ -440,6 +586,20 @@ async function githubRequest(method, body) {
   });
 }
 
+async function readPublishedWorld() {
+  const response = await githubRequest('GET');
+  if (!response.ok) throw Error();
+  const file = await response.json();
+  if (file.encoding !== 'base64' || file.size > 65536 || !/^[0-9a-f]{40}$/.test(file.sha)) throw Error();
+  const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
+  if (bytes.length !== file.size) throw Error();
+  const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+  if (Object.keys(data).length !== 3 || ![1, 2, 3, 4].includes(data.schemaVersion) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647 ||
+      validate(data.maps) || Object.keys(data.maps).length !== Object.keys(templates).length) throw Error();
+  return {revision: data.revision, sha: file.sha, maps: JSON.stringify(data.maps)};
+}
+
 async function loadPublishedWorld() {
   if (drag || githubBusy) return;
   if (hasEdits() &&
@@ -450,21 +610,14 @@ async function loadPublishedWorld() {
   let message;
   let failed = false;
   try {
-    const response = await githubRequest('GET');
-    if (!response.ok) throw Error();
-    const file = await response.json();
-    if (file.encoding !== 'base64' || file.size > 65536 || !/^[0-9a-f]{40}$/.test(file.sha)) throw Error();
-    const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
-    const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
-    if (bytes.length > 65536 || Object.keys(data).length !== 3 || ![1, 2, 3, 4].includes(data.schemaVersion) ||
-        !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647 ||
-        validate(data.maps) || Object.keys(data.maps).length !== Object.keys(templates).length) throw Error();
-    maps = data.maps;
+    remoteWorld = await readPublishedWorld();
+    maps = JSON.parse(remoteWorld.maps);
+    if (previewingMap()) mapId = 'city_main';
     resetView();
-    remoteWorld = {revision: data.revision, sha: file.sha, maps: JSON.stringify(maps)};
     revision = remoteWorld.revision + 1;
     past.length = future.length = 0;
-    message = tr('Loaded GitHub revision ', 'تم تحميل إصدار GitHub ') + data.revision;
+    saveWorldDraft();
+    message = tr('Loaded GitHub revision ', 'تم تحميل إصدار GitHub ') + remoteWorld.revision;
   } catch {
     failed = true;
     message = tr('Could not load the published world. Try Reload from GitHub.', 'تعذّر تحميل العالم المنشور. حاول إعادة التحميل من GitHub.');
@@ -476,8 +629,36 @@ async function loadPublishedWorld() {
   }
 }
 
+function reviewWorldConflict(base, incoming) {
+  const local = structuredClone(maps);
+  const remote = JSON.parse(incoming.maps);
+  const original = base ? JSON.parse(base.maps) : templates;
+  openMergeDialog({maps: original}, {maps: local}, {maps: remote}, merged => {
+    if (githubBusy || (remoteWorld ?? importedWorld) !== base || !deepEq(maps, local) || validate(merged.maps)) {
+      status(tr('Draft changed or merge invalid. Review your edits and retry.',
+        'تغيّرت المسودة أو تعذّر الدمج. راجع التعديلات وحاول من جديد.'), true);
+      return;
+    }
+    stopAutoPublish();
+    // Opening a file cannot advance the GitHub write base.
+    if (incoming.sha) remoteWorld = incoming;
+    else if (!remoteWorld) importedWorld = incoming;
+    revision = Math.max(revision, incoming.revision + 1);
+    past.length = future.length = 0;
+    gitIssue = '';
+    if (previewingMap()) mapId = 'city_main';
+    resetView();
+    maps = remote;
+    const before = snapshot();
+    maps = deepEq(merged.maps, remote) ? remote : merged.maps;
+    commit(before);
+    if (maps === remote) saveWorldDraft();
+    if (hasEdits()) status(tr('Merged draft ready for review.', 'المسودة المدمجة جاهزة للمراجعة.'));
+  });
+}
+
 async function publishWorld() {
-  if (drag || $('github-publish').disabled) return;
+  if (drag || previewingMap() || $('github-publish').disabled) return;
   if (studioPublishing) {
     if ($('github-auto').checked) schedulePublish();
     else status(tr('A GitHub operation is in progress.', 'المزامنة مع GitHub قيد التنفيذ.'), true);
@@ -487,9 +668,11 @@ async function publishWorld() {
     requestAccess(false);
     return;
   }
-  const next = remoteWorld.revision + 1;
+  const base = remoteWorld;
+  const next = base.revision + 1;
   const data = packageText(next);
   if (!data) return;
+  const submitted = JSON.stringify(maps);
   const bytes = new TextEncoder().encode(data);
   githubBusyState(true);
   status(tr('Publishing to GitHub…', 'جارٍ النشر على GitHub…'));
@@ -497,31 +680,44 @@ async function publishWorld() {
   let failed = true;
   try {
     const response = await githubRequest('PUT', JSON.stringify({
-      branch: 'main', message: 'Publish world revision ' + next, sha: remoteWorld.sha,
+      branch: 'main', message: 'Publish world revision ' + next, sha: base.sha,
       content: btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')),
     }));
     if (response.status === 401 || response.status === 403 || response.status === 404) {
       githubToken = '';
       message = tr('GitHub denied access. Check the token’s repository and Contents write permission.', 'رفض GitHub الوصول. تحقق من المستودع وصلاحية الكتابة للمحتويات.');
     } else if (response.status === 409 || response.status === 422) {
-      remoteWorld.sha = null;
-      message = tr('GitHub rejected the commit. Export your edits before reloading the published map.', 'رفض GitHub حفظ التعديلات. صدّرها قبل إعادة تحميل الخريطة المنشورة.');
+      const incoming = await readPublishedWorld();
+      if (incoming.revision === next && incoming.maps === submitted) {
+        remoteWorld = incoming;
+        revision = Math.max(revision, next + 1);
+        failed = false;
+        message = tr('Confirmed revision ', 'تم تأكيد الإصدار ') + next;
+      } else if (incoming.sha !== base.sha && incoming.revision >= base.revision) {
+        reviewWorldConflict(base, incoming);
+        message = tr('GitHub changed. Review the merge or keep your draft.',
+          'تغيّرت الخريطة على GitHub. راجع الدمج أو احتفظ بمسودتك.');
+      } else {
+        message = tr('GitHub rejected the update. Draft kept.', 'رفض GitHub التحديث. بقيت المسودة.');
+      }
     } else {
       if (!response.ok) throw Error();
       const result = await response.json();
       if (!/^[0-9a-f]{40}$/.test(result.content?.sha)) throw Error();
-      remoteWorld = {revision: next, sha: result.content.sha, maps: JSON.stringify(maps)};
+      remoteWorld = {revision: next, sha: result.content.sha, maps: submitted};
       revision = Math.max(revision, next + 1);
       failed = false;
       message = tr('Published revision ', 'تم نشر الإصدار ') + next;
     }
   } catch {
-    remoteWorld.sha = null;
-    message = tr('Could not confirm publication. Export your edits before reloading from GitHub.', 'تعذّر تأكيد النشر. صدّر تعديلاتك قبل إعادة التحميل من GitHub.');
+    message = tr('Could not confirm publication. Retry to check GitHub. Draft kept.',
+      'تعذّر تأكيد النشر. أعد المحاولة للتحقق من GitHub. بقيت المسودة.');
   } finally {
     if (failed) {
       stopAutoPublish();
       gitIssue = message;
+    } else {
+      saveWorldDraft();
     }
     githubBusyState(false);
     refresh();
@@ -700,13 +896,19 @@ canvas.onpointerup = event => {
 };
 canvas.onpointercancel = () => {
   if (!drag) return;
-  if (drag.before) maps = drag.before.maps;
+  if (drag.before) ({maps, preview} = drag.before);
   draftZone = null;
   drag = null;
   refresh();
   schedulePublish();
 };
 $('grid').onchange = draw;
+$('draft-restore').onclick = restoreWorldDraft;
+$('draft-discard').onclick = discardWorldDraft;
+window.addEventListener('storage', event => {
+  if (!event.key || event.key.startsWith(draftPrefix)) listWorldDrafts();
+});
+listWorldDrafts();
 initBuilder();
 new ResizeObserver(draw).observe(canvas);
 refresh();

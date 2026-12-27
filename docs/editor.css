@@ -138,11 +138,15 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 .asset-meta strong { font-size: 12px; color: #edf1fa }
 .asset-meta code { font-size: 10px; color: #8394ae }
 .dropzone {
-  position: relative; height: 168px; border: 1px dashed #43536d; border-radius: 10px;
-  display: grid; place-items: center; overflow: hidden; margin: 12px 0 8px;
+  position: relative; min-height: 230px; max-height: 340px; padding: 12px 12px 26px;
+  border: 1px dashed #43536d; border-radius: 10px;
+  display: grid; place-items: center; overflow: auto; margin: 12px 0 8px;
 }
 .dropzone.drag { border-color: #85dfd6; background-color: #163036 }
-.dropzone img, .dropzone canvas { max-width: 94%; max-height: 94%; object-fit: contain }
+.dropzone img, .dropzone canvas {
+  max-width: 100%; max-height: 260px; width: auto; height: auto;
+  object-fit: contain; transform-origin: center center;
+}
 .dropzone .drop-hint {
   position: absolute; bottom: 4px; inset-inline: 0; text-align: center;
   font-size: 10px; color: #a8b7ce; margin: 0; pointer-events: none;
