@@ -13,6 +13,12 @@ const ASSET_FILES_BASE =
   'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/assets/files/';
 const ASSET_RAW_BASE =
   'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/assets/files/';
+const ASSET_MANIFEST_RAW =
+  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/assets/manifest.json';
+const CATALOG_RAW =
+  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/gameplay/catalog.json';
+const LOCALE_RAW =
+  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/locale/strings.json';
 const CATALOG_ENDPOINT =
   'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/gameplay/catalog.json';
 const LOCALE_ENDPOINT =
@@ -260,8 +266,9 @@ function renderAssetsStudio() {
     card.setAttribute('aria-pressed', slot.id === selectedAssetId);
     const pending = pendingUploads.get(slot.id);
     const attached = assetManifest.assets[slot.id];
+    const hasFile = attached && typeof attached.file === 'string' && attached.file.length > 0 && (attached.bytes ?? 0) > 0;
     const thumbSrc = pending?.dataUrl ??
-      (attached ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : slot.preview);
+      (hasFile ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : slot.preview);
     const media = slot.type === 'audio'
       ? `<div class="asset-audio-badge">♪</div>`
       : (thumbSrc
@@ -269,7 +276,7 @@ function renderAssetsStudio() {
           : `<div class="asset-empty-badge">+</div>`);
     const badge = pending
       ? `<span class="asset-tag pending">${tr('Staged', 'جاهز')}</span>`
-      : (attached
+      : (hasFile
           ? `<span class="asset-tag live">GitHub</span>`
           : (slot.preview ? `<span class="asset-tag built">${tr('Built-in', 'مدمج')}</span>` : ''));
     card.innerHTML = `<div class="asset-thumb checker">${media}${badge}</div>
@@ -388,9 +395,10 @@ function renderAssetInspector() {
   const animCanvas = $('asset-anim-canvas');
   const cross = $('asset-crosshair');
   const audioEl = $('asset-preview-audio');
-  const attached = assetManifest.assets[slotKey];
+    const attached = assetManifest.assets[slotKey];
+  const hasFile = attached && typeof attached.file === 'string' && attached.file.length > 0 && (attached.bytes ?? 0) > 0;
   const src = pending?.dataUrl ??
-    (attached ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : (selectedAnimState ? '' : slot.preview));
+    (hasFile ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : (selectedAnimState ? '' : slot.preview));
   const useAnimCanvas = supportsAnim && !!src && (sheet.frameCount > 1 || sheet.columns > 1 || sheet.rows > 1);
   if (slot.type === 'audio') {
     imgEl.hidden = true;
@@ -563,6 +571,9 @@ async function publishAssetToGithub() {
     const frameCount = Math.max(1, Math.min(cols * rows, Number($('asset-frames').value) || 1));
     const fps = Math.max(1, Math.min(60, Number($('asset-fps').value) || 10));
     const includeSheet = supportsAnim && (cols > 1 || rows > 1 || frameCount > 1 || selectedAnimState);
+    if (!fileRel || bytes <= 0) {
+      return status(tr('Upload a file for this slot before publishing.', 'اختر ملفاً لهذا العنصر قبل النشر.'), true);
+    }
     assetManifest.assets[slotKey] = {
       file: fileRel,
       bytes,
@@ -582,6 +593,11 @@ async function publishAssetToGithub() {
       } : {}),
       updatedAt: new Date().toISOString()
     };
+    // Strip any incomplete draft entries (file === "" or bytes <= 0) so Android
+    // AssetManifest.parse() never rejects the published manifest.
+    for (const [k, v] of Object.entries(assetManifest.assets)) {
+      if (!v || !v.file || !(v.bytes > 0)) delete assetManifest.assets[k];
+    }
     const put = await githubPutFile(
       ASSET_MANIFEST_ENDPOINT,
       utf8ToBase64(JSON.stringify(assetManifest, null, 2) + '\n'),
@@ -867,19 +883,46 @@ window.addEventListener('DOMContentLoaded', () => {
   wireStudioEvents();
   requestAnimationFrame(drawAnimPreview);
   if (gitEnabled) {
+    // Load live published files via raw.githubusercontent.com first (no API rate
+    // limit, always shows previous integrated assets & configs on refresh).
+    const bust = '?t=' + Date.now();
+    fetch(ASSET_MANIFEST_RAW + bust, {cache: 'no-store'})
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data?.assets) {
+          assetManifest = data;
+          if (mode === 'assets') renderAssetsStudio();
+        }
+      }).catch(() => {});
+    fetch(CATALOG_RAW + bust, {cache: 'no-store'})
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data?.gates) {
+          catalogData = data;
+          if (mode === 'catalogs') renderCatalogsStudio();
+        }
+      }).catch(() => {});
+    fetch(LOCALE_RAW + bust, {cache: 'no-store'})
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data?.strings) {
+          localeData = data;
+          if (mode === 'catalogs') renderCatalogsStudio();
+        }
+      }).catch(() => {});
+    // Also grab SHAs when available via GitHub API for direct publishing.
     githubGetJson(ASSET_MANIFEST_ENDPOINT).then(res => {
-      if (res?.content) {
+      if (res?.sha) assetManifestSha = res.sha;
+      if (res?.content && !Object.keys(assetManifest.assets).length) {
         assetManifest = JSON.parse(atob(res.content.replace(/\s+/g, '')));
-        assetManifestSha = res.sha;
         if (mode === 'assets') renderAssetsStudio();
       }
     }).catch(() => {});
     githubGetJson(CATALOG_ENDPOINT).then(res => {
-      if (res?.content) {
-        catalogData = JSON.parse(atob(res.content.replace(/\s+/g, '')));
-        catalogSha = res.sha;
-        if (mode === 'catalogs') renderCatalogsStudio();
-      }
+      if (res?.sha) catalogSha = res.sha;
+    }).catch(() => {});
+    githubGetJson(LOCALE_ENDPOINT).then(res => {
+      if (res?.sha) localeSha = res.sha;
     }).catch(() => {});
   }
 });

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 5,
+  "revision": 6,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
@@ -10,81 +10,6 @@
       "scale": 1,
       "sha256": "096176b847ad9228da6135bd91f2af9506efb704305a0638b23458fbc4f83c95",
       "updatedAt": "2026-12-27T12:54:58.212Z"
-    },
-    "char.hunter.novice.attack": {
-      "file": "",
-      "bytes": 0,
-      "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1,
-      "spriteSheet": {
-        "columns": 4,
-        "rows": 1,
-        "frameCount": 4,
-        "fps": 9,
-        "loop": true,
-        "state": "attack"
-      }
-    },
-    "char.hunter.novice.idle": {
-      "file": "",
-      "bytes": 0,
-      "anchorX": 0.5,
-      "anchorY": 0.9,
-      "scale": 1,
-      "spriteSheet": {
-        "columns": 4,
-        "rows": 1,
-        "frameCount": 4,
-        "fps": 8,
-        "loop": true,
-        "state": "idle"
-      }
-    },
-    "char.hunter.novice.walk": {
-      "file": "",
-      "bytes": 0,
-      "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1,
-      "spriteSheet": {
-        "columns": 4,
-        "rows": 1,
-        "frameCount": 4,
-        "fps": 8,
-        "loop": true,
-        "state": "walk"
-      }
-    },
-    "char.hunter.novice.dash": {
-      "file": "",
-      "bytes": 0,
-      "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1,
-      "spriteSheet": {
-        "columns": 4,
-        "rows": 1,
-        "frameCount": 4,
-        "fps": 12,
-        "loop": true,
-        "state": "dash"
-      }
-    },
-    "char.hunter.novice.hit": {
-      "file": "",
-      "bytes": 0,
-      "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1,
-      "spriteSheet": {
-        "columns": 4,
-        "rows": 1,
-        "frameCount": 4,
-        "fps": 10,
-        "loop": true,
-        "state": "hit"
-      }
     },
     "char.hunter.novice.death": {
       "file": "content/assets/files/char.hunter.novice.death.webp",
