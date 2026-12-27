@@ -111,6 +111,7 @@
       <section id="assets-panel" hidden>
         <div class="studio-bar">
           <input id="asset-search" type="search" placeholder="Search assets / ابحث عن أصل…" autocomplete="off">
+          <button id="asset-add-variant" type="button" data-ar="+ زي / هيئة">+ Outfit / Variant</button>
         </div>
         <div id="asset-grid" class="asset-grid"></div>
       </section>
@@ -381,12 +382,20 @@
   <dialog id="master-sheet-dialog" class="atlas-dialog">
     <h2 data-ar="مُقسِّم لوحة الحركات الواحدة (Master Sprite Sheet)">Master Sprite-Sheet Cell Picker</h2>
     <div class="atlas-toolbar">
-      <label>Cols <input id="atlas-cols" type="number" min="1" max="16" value="4"></label>
-      <label>Rows <input id="atlas-rows" type="number" min="1" max="16" value="6"></label>
+      <label>Cols <input id="atlas-cols" type="number" min="1" max="64" value="4"></label>
+      <label>Rows <input id="atlas-rows" type="number" min="1" max="64" value="6"></label>
+      <button id="atlas-add-state-btn" type="button" data-ar="+ حركة جديدة">+ Add Action</button>
       <button id="atlas-prompt-btn" type="button" data-ar="نسخ وصف اللوحة الكاملة">Copy Master Prompt</button>
       <button id="atlas-close-btn" type="button" data-ar="إغلاق">Close</button>
     </div>
     <div id="atlas-states" class="atlas-states"></div>
+    <div class="atlas-cfg-bar">
+      <canvas id="atlas-preview" class="checker" width="76" height="76"></canvas>
+      <label>FPS <input id="atlas-state-fps" type="number" min="1" max="60" value="10"></label>
+      <label class="inline-check"><input id="atlas-state-loop" type="checkbox" checked><span data-ar="تكرار">Loop</span></label>
+      <label><span data-ar="صف">Row</span> <input id="atlas-fill-row-idx" type="number" min="1" max="64" value="1"></label>
+      <button id="atlas-fill-row-btn" type="button" data-ar="تعبئة الصف كامل">Auto-fill Row</button>
+    </div>
     <div class="atlas-actions">
       <span id="atlas-hint" class="mono-note"></span>
       <button id="atlas-clear-state" type="button" data-ar="مسح خلايا الحركة">Clear action</button>
