@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 12,
+  "revision": 13,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
@@ -60,7 +60,7 @@
         "loop": true,
         "state": "walk"
       },
-      "updatedAt": "2026-12-27T13:02:19.037Z"
+      "updatedAt": "2026-12-27T13:55:47.792Z"
     },
     "char.hunter.novice.attack": {
       "file": "content/assets/files/char.hunter.novice.attack.webp",
