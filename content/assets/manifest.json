@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 19,
+  "revision": 20,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
@@ -55,6 +55,15 @@
         }
       },
       "updatedAt": "2026-12-27T17:27:18.704Z"
+    },
+    "world.city_main.bg": {
+      "file": "content/assets/files/world.city_main.bg.ba1ac35ce41154b22f9113a0f7a2e262a0770b501b7193e24ab31916d2c47e6d.png",
+      "bytes": 2010714,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "sha256": "ba1ac35ce41154b22f9113a0f7a2e262a0770b501b7193e24ab31916d2c47e6d",
+      "updatedAt": "2026-12-27T18:39:37.775Z"
     }
   }
 }
