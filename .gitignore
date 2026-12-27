@@ -11,5 +11,10 @@
 /docs/*
 !/docs/index.html
 !/docs/editor.js
+!/docs/builder.js
+!/docs/images/
+/docs/images/*
+!/docs/images/city_main_bg.png
+!/docs/images/dungeon_gate.png
 !/docs/editor.css
 !/docs/.nojekyll

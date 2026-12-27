@@ -1,4 +1,5 @@
 * { box-sizing: border-box }
+[hidden] { display: none !important }
 :root { color-scheme: dark; font: 14px/1.45 "Segoe UI", sans-serif; background: #0d1119; color: #edf1fa }
 body { margin: 0; min-width: 900px }
 header, .brand, .actions, .toolbar, .status { display: flex; align-items: center; gap: 10px }
@@ -33,7 +34,7 @@ aside div > button::before { content: "◆"; color: #b39cda; margin-inline-end: 
 button[aria-pressed=true] { color: #a3f4e6; background: #1b393e; border-color: #315d61 }
 p { color: #abbaCF; line-height: 1.65; font-size: 13px }
 hr { border: 0; border-top: 1px solid #303849; margin: 26px 0 }
-#view { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0 }
+#view { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-width: 0 }
 .toolbar, .status { padding: 12px 16px; gap: 8px; background: #111721 }
 .toolbar { border-bottom: 1px solid #262f3b }
 .toolbar button { font-size: 13px; padding: 5px 9px }
@@ -52,9 +53,45 @@ canvas { width: 100%; height: 100%; touch-action: none; cursor: crosshair }
 #object-controls .pair { align-items: end; margin: 10px 0 }
 #object-controls .pair label:last-child { grid-column: span 2 }
 #delete-object { color: #ffb5ac; border-color: #754349; margin-bottom: 8px }
-#reset, #delete-object { width: 100% }
+#reset, #delete-object, #add-body, #trace-body, #delete-zone { width: 100% }
 #objects button.off-map { color: #ecc481 }
 #objects button.off-map::before { content: "◇"; color: #ecc481 }
+#stage { position: relative; min-height: 0; overflow: hidden }
+#stage canvas { position: absolute; inset: 0; outline: none }
+#modes { display: flex; gap: 6px; padding: 10px 14px; background: #141a25; border-bottom: 1px solid #2a3240 }
+#modes button { padding: 7px 12px; font-weight: 600 }
+#modes button[aria-pressed=false] { background: transparent; border-color: transparent; color: #a9b6cb }
+#modes button[aria-pressed=false]:hover { background: #20293a }
+#test-walk { margin-inline-start: auto; color: #eece92; border-color: #79633e }
+#drawing-tools, #walk-hint {
+  display: flex; justify-content: center; gap: 4px; position: absolute;
+  left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content;
+  background: #111724f5; border: 1px solid #415066; box-shadow: 0 5px 22px #02071388;
+  padding: 5px; border-radius: 10px; max-width: 98%; flex-wrap: wrap;
+}
+#drawing-tools button { border-color: transparent; padding: 6px 10px }
+#drawing-tools button[aria-pressed=true] { background: #ffbe8d; color: #301e16 }
+#walk-hint { padding: 9px 14px; color: #f4d696; pointer-events: none }
+#zones button { overflow-wrap: anywhere }
+#zones button::before { color: #ffab80 }
+#zones button.inactive { color: #909eb3; text-decoration: line-through }
+#zone-inspector label, #rules-tree label { display: block; margin-block: 16px }
+#scene-tree { margin-top: 23px }
+#scene-tree > button { background: #1b393e; text-align: center }
+#scene-tree > button::before, #delete-zone::before { content: none }
+#add-body, #trace-body { margin-top: 8px; color: #ffceab; border-color: #835c44 }
+#delete-zone { text-align: center; color: #ffb5ac; border-color: #754349 }
+#delete-object { margin-top: 16px }
+#anchor { text-overflow: ellipsis }
+.toolbar { padding-block: 8px }
+#fit { min-width: 58px }
+#zone-inspector h2, #zone-tree h2 { color: #ffbe8d }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #88dfdb; outline-offset: 1px }
+@media (max-width: 1150px) {
+  .toolbar, #modes { gap: 3px; padding-inline: 6px; flex-wrap: wrap }
+  #modes button, .toolbar button, #drawing-tools button { padding: 5px 6px; font-size: 12px }
+  h1 { margin-inline-start: 0; padding-inline-start: 10px }
+}
 @media (max-width: 1050px) {
   header { padding-inline: 14px }
   .actions { gap: 6px }

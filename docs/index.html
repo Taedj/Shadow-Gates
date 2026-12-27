@@ -3,21 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Shadow Gates · World Editor</title>
-  <link rel="stylesheet" href="editor.css?v=4">
-  <script src="editor.js?v=4" defer></script>
+  <title>Shadow Gates · Game Builder</title>
+  <link rel="stylesheet" href="editor.css?v=5">
+  <script src="builder.js?v=5" defer></script>
+  <script src="editor.js?v=5" defer></script>
 </head>
 <body>
   <header>
     <div class="brand"><i>◈</i>Shadow Gates</div>
-    <h1 data-ar="محرر العالم">World Editor</h1>
+    <h1 data-ar="منشئ اللعبة">Game Builder</h1>
     <div class="actions">
       <button id="language">العربية</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
       <button id="open" data-ar="فتح ملف">Open JSON</button>
-      <button id="export" class="primary" data-ar="تصدير لأندرويد ↓">Export for Android ↓</button>
+      <button id="export" class="primary" data-ar="تصدير لأندرويد ↓">Export JSON ↓</button>
       <button id="github-publish" class="primary" hidden disabled data-ar="نشر على GitHub">Publish to GitHub</button>
     </div>
   </header>
@@ -32,24 +33,59 @@
         <label><span data-ar="العرض">Width</span><input id="width" type="number" min="64" max="512"></label>
         <label><span data-ar="الارتفاع">Height</span><input id="height" type="number" min="64" max="512"></label>
       </div>
+      <div id="scene-tree">
       <h2 data-ar="العناصر">Objects</h2>
       <button id="add-object" data-ar="إضافة عنصر">Add object</button>
       <select id="restore-object" aria-label="Restore deleted object" hidden></select>
       <div id="objects"></div>
       <h2 data-ar="نقاط الوصول">Spawn points</h2>
       <div id="spawns"></div>
+      </div>
+      <section id="zone-tree" hidden>
+        <h2 data-ar="المناطق الصلبة">Solid zones</h2>
+        <p id="empty-zones" data-ar="اختر أداة واسحب على الخريطة لرسم منطقة.">Pick a drawing tool and drag on the map.</p>
+        <div id="zones"></div>
+      </section>
+      <section id="rules-tree" hidden>
+        <h2 data-ar="قواعد الخريطة">Map rules</h2>
+        <label class="toggle"><input id="combat" type="checkbox"> <span data-ar="تفعيل القتال">Combat controls</span></label>
+        <label><span data-ar="مضاعف سرعة الحركة">Move speed ×</span><input id="speed" type="number" min="0.1" max="5" step="any"></label>
+        <label><span data-ar="مدى التفاعل مع الأبواب">Door interaction radius</span><input id="doorRadius" type="number" min="0.1" max="64" step="any"></label>
+        <label><span data-ar="مدى اكتشاف المعالم">Landmark discovery radius</span><input id="discoveryRadius" type="number" min="0" max="512" step="any"></label>
+        <button id="reset-rules" data-ar="استعادة قواعد الخريطة">Reset map rules</button>
+      </section>
     </aside>
     <section id="view">
+      <nav id="modes" aria-label="Game Builder">
+        <button data-mode="scene" data-ar="المشهد">Scene</button>
+        <button data-mode="collision" data-ar="التصادم">Collision</button>
+        <button data-mode="gameplay" data-ar="اللعب">Gameplay</button>
+        <button id="test-walk" data-ar="▷ تجربة المشي">▷ Test walk</button>
+      </nav>
       <div class="toolbar">
         <button id="undo" data-ar="تراجع">↶ Undo</button>
         <button id="redo" data-ar="إعادة">↷ Redo</button>
-        <label><input type="checkbox" id="snap" checked> <span data-ar="محاذاة">Snap</span></label>
+        <button id="zoom-out" aria-label="Zoom out">−</button>
+        <button id="fit" title="Fit map">100%</button>
+        <button id="zoom-in" aria-label="Zoom in">+</button>
+        <label><input type="checkbox" id="snap"> <span data-ar="محاذاة">Snap</span></label>
         <label><input type="checkbox" id="grid" checked> <span data-ar="شبكة">Grid</span></label>
       </div>
-      <canvas id="canvas" aria-label="Map preview"></canvas>
+      <div id="stage">
+        <canvas id="canvas" tabindex="0" aria-label="Map preview"></canvas>
+        <div id="drawing-tools" hidden>
+          <button data-tool="select" data-ar="↖ تحديد">↖ Select</button>
+          <button data-tool="circle" data-ar="○ دائرة">○ Circle</button>
+          <button data-tool="box" data-ar="□ مستطيل">□ Box</button>
+          <button data-tool="line" data-ar="╱ خط">╱ Line</button>
+          <button data-tool="pen" data-ar="✎ قلم">✎ Pen</button>
+        </div>
+        <div id="walk-hint" hidden data-ar="اسحب للتحرك أو استخدم أسهم الاتجاهات. اضغط Esc للخروج.">Drag to walk or use arrow keys. Esc to exit.</div>
+      </div>
       <div class="status"><span id="pointer" dir="ltr">X — &nbsp; Y —</span><span id="status" role="status"></span></div>
     </section>
     <aside>
+      <section id="scene-inspector">
       <h2 data-ar="خصائص العنصر">Inspector</h2>
       <h3 id="name"></h3>
       <code id="id"></code>
@@ -73,16 +109,42 @@
           <label><span data-ar="الارتفاع">Height</span><input id="object-height" type="number" step="any"></label>
           <label><span data-ar="نصف قطر القاعدة">Footprint radius</span><input id="radius" type="number" step="any"></label>
         </div>
+        <label><span data-ar="المظهر">Artwork</span><select id="skin"></select></label>
+        <button id="add-body" data-ar="إضافة جسم صلب">Add solid body</button>
+        <button id="trace-body" data-ar="رسم منطقة تصادم">Draw hitbox</button>
         <button id="delete-object" data-ar="حذف العنصر">Delete object</button>
       </section>
       <button id="reset" data-ar="إعادة الموضع">Reset position</button>
+      </section>
+      <section id="zone-inspector" hidden>
+        <h2 data-ar="التصادم">Collision</h2>
+        <p id="drawing-help"></p>
+        <label><span data-ar="ربط بـ">Attach to</span><select id="anchor"></select></label>
+        <label id="closed-wrap"><input id="closed" type="checkbox" checked> <span data-ar="ملء المنطقة">Fill pen shape</span></label>
+        <label id="width-wrap"><span id="size-label">Wall width</span><input id="zone-size" type="number" min="0.01" step="any" value="0.6"></label>
+        <div id="zone-edit" hidden>
+          <label class="toggle"><input id="solid" type="checkbox"> <span data-ar="منع حركة اللاعب">Block player movement</span></label>
+          <button id="delete-zone" data-ar="حذف المنطقة">Delete zone</button>
+        </div>
+      </section>
+      <section id="game-inspector" hidden>
+        <h2 data-ar="أرضية المشهد">Ground artwork</h2>
+        <label><span data-ar="البيئة">Environment</span>
+          <select id="terrain">
+            <option value="city" data-ar="المدينة المرسومة">Painted city</option>
+            <option value="stone" data-ar="ساحة حجرية">Stone plaza</option>
+            <option value="grass" data-ar="البرية">Wilderness</option>
+          </select>
+        </label>
+        <p data-ar="تخص القواعد الخريطة الحالية. تتحكم السرعة بالمشي والاندفاع.">Rules apply to the selected map. Speed affects walking and dashing.</p>
+      </section>
       <hr>
       <section id="github-panel" hidden>
         <h2 data-ar="النشر على GitHub">GitHub publishing</h2>
         <code dir="ltr">Taedj/Shadow-Gates · main</code>
         <p id="github-state" role="status"></p>
         <label><input id="github-auto" type="checkbox" disabled autocomplete="off"> <span data-ar="نشر تلقائي">Auto-publish</span></label>
-        <p data-ar="تُحفظ التعديلات الصالحة بعد توقفك لثلاث ثوانٍ عند تشغيل النشر التلقائي. يمكنك أيضًا النقر على نشر على GitHub.">When Auto-publish is on, valid edits save after three seconds. You can also click Publish to GitHub.</p>
+        <p data-ar="ينشر التعديلات بعد ثلاث ثوانٍ. يتطلب التصادم نسخة أندرويد 1.0.4.">Saves after a 3-second pause. Collision and gameplay edits need Android 1.0.4.</p>
         <button id="github-reload" data-ar="تحميل من GitHub">Reload from GitHub</button>
         <button id="github-disconnect" hidden data-ar="قطع الاتصال">Disconnect</button>
       </section>

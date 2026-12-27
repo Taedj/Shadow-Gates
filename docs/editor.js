@@ -103,7 +103,8 @@ function validate(data) {
   const bad = tr('Invalid world package.', 'ملف عالم غير صالح.');
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) return bad;
   for (const [id, map] of Object.entries(data)) {
-    if (!Object.hasOwn(templates, id) || !map || Object.keys(map).length !== 3) return bad;
+    if (!Object.hasOwn(templates, id) || !map || Object.keys(map).some(key =>
+        !['size', 'spawns', 'objects', 'rules', 'solids'].includes(key))) return bad;
     if (!Array.isArray(map.size) || map.size.length !== 2 ||
         !map.size.every(n => Number.isInteger(n) && n >= 64 && n <= 512)) {
       return tr('Map dimensions must be integers from 64 to 512.', 'الأبعاد أعداد صحيحة بين 64 و512.');
@@ -118,16 +119,18 @@ function validate(data) {
       } else if (!value || !validPair(value.position) || !kinds.includes(value.kind) ||
           ![value.radius, value.height, value.scale].every(Number.isFinite)) return bad;
     }
+    if (!validLayer(map)) return tr('Invalid collision or gameplay data.', 'بيانات التصادم أو اللعب غير صالحة.');
   }
   return '';
 }
 
 function snapshot() {
-  return {maps: structuredClone(maps), mapId, selected};
+  return {maps: structuredClone(maps), mapId, selected, zoneIndex};
 }
 
 function commit(before) {
   if (JSON.stringify(before.maps) !== JSON.stringify(maps)) {
+    stopWalking();
     past.push(before);
     if (past.length > 100) past.shift();
     future.length = 0;
@@ -139,7 +142,10 @@ function commit(before) {
 function restore(from, to) {
   if (!from.length || drag) return;
   to.push(snapshot());
-  ({maps, mapId, selected} = from.pop());
+  const previousMap = mapId;
+  ({maps, mapId, selected, zoneIndex} = from.pop());
+  if (previousMap !== mapId) resetView();
+  stopWalking();
   refresh();
   schedulePublish();
 }
@@ -179,6 +185,7 @@ function refresh() {
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
   $('revision').textContent = tr('Next export · v', 'التصدير التالي · v') + revision;
+  refreshBuilder();
   updateInputs();
 }
 
@@ -191,6 +198,7 @@ function updateInputs() {
       : tr('Move outside the oval to hide in game.', 'اسحب خارج الشكل البيضاوي للإخفاء في اللعبة.');
     const style = objectStyle(selected, active().objects[selected]);
     $('kind').value = style.kind;
+    refreshSkin(style);
     for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key];
   } else {
     $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
@@ -205,6 +213,7 @@ function updateInputs() {
 
 $('map').onchange = event => {
   mapId = event.target.value;
+  resetView();
   selected = firstPlacement();
   refresh();
 };
@@ -236,6 +245,11 @@ $('restore-object').onchange = event => {
 $('delete-object').onclick = () => {
   const before = snapshot();
   delete active().objects[selected];
+  if (active().solids) {
+    active().solids = zones().filter(zone => zone.objectId !== selected);
+    if (!active().solids.length) delete active().solids;
+  }
+  zoneIndex = -1;
   selected = firstPlacement();
   commit(before);
 };
@@ -243,6 +257,7 @@ $('kind').onchange = () => {
   const before = snapshot();
   const style = objectStyle(selected, active().objects[selected]);
   active().objects[selected] = {...style, kind: $('kind').value};
+  delete active().objects[selected].skin;
   commit(before);
 };
 for (const id of numericFields) {
@@ -287,21 +302,34 @@ $('file').onchange = async () => {
   try {
     if (file.size > 65536) throw Error();
     const data = JSON.parse(await file.text());
-    if (Object.keys(data).length !== 3 || ![1, 2].includes(data.schemaVersion) ||
+    if (Object.keys(data).length !== 3 || ![1, 2, 3].includes(data.schemaVersion) ||
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647) throw Error();
     const error = validate(data.maps);
     if (error) return status(error, true);
     const before = snapshot();
     maps = {...structuredClone(templates), ...data.maps};
+    resetView();
     revision = Math.max(revision, data.revision + 1);
     commit(before);
   } catch {
     status(tr('Could not open this world file.', 'تعذّر فتح ملف العالم.'), true);
   }
 };
+function packageText(next) {
+  const extended = Object.values(maps).some(map =>
+    map.rules || map.solids || Object.values(map.objects).some(obj => obj.skin !== undefined));
+  const pkg = {schemaVersion: extended ? 3 : 2, revision: next, maps};
+  // Keep ordinary edits compatible with build 4. Compact detailed drawings.
+  const text = JSON.stringify(pkg, null, extended ? 0 : 2) + '\n';
+  if (new TextEncoder().encode(text).length <= 65536) return text;
+  status(tr('Over 64 KiB. Reduce objects or pen detail.', 'تجاوز الحجم 64 كيلوبايت. قلل العناصر أو تفاصيل الرسم.'), true);
+  return null;
+}
+
 $('export').onclick = () => {
   if (validate(maps) || drag) return;
-  const data = JSON.stringify({schemaVersion: 2, revision, maps}, null, 2);
+  const data = packageText(revision);
+  if (!data) return;
   const link = document.createElement('a');
   link.download = 'shadow-gates-world-v' + revision + '.json';
   link.href = URL.createObjectURL(new Blob([data], {type: 'application/json'}));
@@ -417,10 +445,11 @@ async function loadPublishedWorld() {
     if (file.encoding !== 'base64' || file.size > 65536 || !/^[0-9a-f]{40}$/.test(file.sha)) throw Error();
     const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
     const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
-    if (bytes.length > 65536 || Object.keys(data).length !== 3 || ![1, 2].includes(data.schemaVersion) ||
+    if (bytes.length > 65536 || Object.keys(data).length !== 3 || ![1, 2, 3].includes(data.schemaVersion) ||
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647 ||
         validate(data.maps) || Object.keys(data.maps).length !== Object.keys(templates).length) throw Error();
     maps = data.maps;
+    resetView();
     remoteWorld = {revision: data.revision, sha: file.sha, maps: JSON.stringify(maps)};
     revision = remoteWorld.revision + 1;
     past.length = future.length = 0;
@@ -443,12 +472,9 @@ async function publishWorld() {
     return;
   }
   const next = remoteWorld.revision + 1;
-  const data = JSON.stringify({schemaVersion: 2, revision: next, maps}, null, 2) + '\n';
+  const data = packageText(next);
+  if (!data) return;
   const bytes = new TextEncoder().encode(data);
-  if (bytes.length > 65536) {
-    status(tr('Map exceeds 64 KiB.', 'حجم الخريطة يتجاوز 64 كيلوبايت.'), true);
-    return;
-  }
   githubBusyState(true);
   status(tr('Publishing to GitHub…', 'جارٍ النشر على GitHub…'));
   let message;
@@ -490,11 +516,13 @@ async function publishWorld() {
 function projection() {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   const [w, h] = active().size;
-  const scale = Math.max(0.1, Math.min((width - 64) / w, (height - 88) / (h * 0.66)));
+  const scale = viewZoom * Math.max(0.1, Math.min((width - 46) / (w * 1.08), (height - 60) / (h * 0.84)));
+  const cx = width / 2 + viewX;
+  const cy = height / 2 - 12 + viewY;
   return {
-    width, height, scale,
-    screen: ([x, y]) => [width / 2 + x * scale, height / 2 + y * scale * 0.66],
-    world: ([x, y]) => [(x - width / 2) / scale, (y - height / 2) / (scale * 0.66)]
+    width, height, scale, cx, cy,
+    screen: ([x, y]) => [cx + x * scale, cy + y * scale * 0.66],
+    world: ([x, y]) => [(x - cx) / scale, (y - cy) / (scale * 0.66)]
   };
 }
 
@@ -513,12 +541,13 @@ function marker(id, center, scale) {
   const style = spawn ? null : objectStyle(id, active().objects[id]);
   const color = spawn || outsideMap(style.position) ? '#f4c775' : door ? '#72eedb' : '#c6aafa';
   const icons = {tree: '♠', building: '⌂', gateArch: '⋂', rock: '♦', banner: '⚑'};
-  const glyph = spawn ? '✦' : id.includes('portal') && style.kind === 'gateArch' ? '◎' : icons[style.kind];
+  const glyph = spawn ? '✦' : skinOf(id, style) === 'hub_portal' ? '◎' : icons[style.kind];
   ctx.save();
   ctx.translate(...center);
   if (door) {
     ctx.beginPath();
-    ctx.ellipse(0, 0, scale * 2, scale * 1.32, 0, 0, 2 * Math.PI);
+    const r = scale * rules().doorRadius;
+    ctx.ellipse(0, 0, r, r * 0.66, 0, 0, 2 * Math.PI);
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
@@ -553,7 +582,7 @@ function marker(id, center, scale) {
 }
 
 function draw() {
-  const {screen, width, height, scale} = projection();
+  const {screen, width, height, scale, cx, cy} = projection();
   const ratio = window.devicePixelRatio || 1;
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
@@ -561,15 +590,17 @@ function draw() {
   const map = active(), city = mapId === 'city_main';
   const [w, h] = map.size;
   const [left, top] = screen([-w / 2, -h / 2]);
-  const gradient = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.hypot(width, height) / 2);
-  gradient.addColorStop(0, city ? '#344762' : '#244f47');
-  gradient.addColorStop(1, city ? '#182132' : '#112322');
+  const stone = rules().terrain !== 'grass';
+  const painted = drawCity(left, top, w * scale, h * scale * 0.66);
+  const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(width, height) / 2);
+  gradient.addColorStop(0, stone ? '#344762' : '#244f47');
+  gradient.addColorStop(1, stone ? '#182132' : '#112322');
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(width / 2, height / 2, w * scale / 2, h * scale * 0.33, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, w * scale / 2, h * scale * 0.33, 0, 0, Math.PI * 2);
   ctx.clip();
   ctx.fillStyle = gradient;
-  ctx.fillRect(left, top, w * scale, h * scale * 0.66);
+  if (!painted) ctx.fillRect(left, top, w * scale, h * scale * 0.66);
   if ($('grid').checked) {
     const step = scale < 4 ? 8 : 2;
     for (let x = 0; x <= w / 2; x += step) {
@@ -583,7 +614,7 @@ function draw() {
   ctx.strokeStyle = '#9fb2cb66';
   ctx.setLineDash([6, 5]);
   ctx.beginPath();
-  ctx.ellipse(width / 2, height / 2, (w / 2 - 2) * scale, (h / 2 - 2) * scale * 0.66, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, (w / 2 - 2) * scale, (h / 2 - 2) * scale * 0.66, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.lineCap = 'round';
@@ -593,11 +624,13 @@ function draw() {
     [o.wilderness_north_south_gate, [0, 41], o.wilderness_north_standing_stone, [3, -8], o.wilderness_north_lookout_rock],
     [o.wilderness_north_standing_stone, [-9, 12], o.wilderness_north_old_tree]
   ];
-  for (const path of paths) {
+  for (const path of painted ? [] : paths) {
     if (path.some(point => !point || Math.hypot(point[0] / (w / 2), point[1] / (h / 2)) > 1)) continue;
     line(path.map(screen), '#cec4ac26', scale * 2.7);
     line(path.map(screen), '#f7e3bf6b');
   }
+  drawArtAndZones(screen, scale);
+  if (mode !== 'scene' || walker) return;
   for (const [id, p] of placements()) {
     const center = screen(p);
     if (id !== selected && center[0] >= -32 && center[0] <= width + 32 &&
@@ -613,7 +646,7 @@ function cursor(event) {
   return [event.clientX - rect.left, event.clientY - rect.top];
 }
 canvas.onpointerdown = event => {
-  if (drag || event.button !== 0) return;
+  if (drag || githubBusy || beginBuilderDrag(event) || event.button !== 0) return;
   const {screen, world} = projection();
   const pointer = cursor(event);
   let nearest = 17, target;
@@ -626,6 +659,7 @@ canvas.onpointerdown = event => {
     }
   }
   if (!target) return;
+  clearPublishTimer();
   selected = target;
   drag = {before: snapshot(), start: world(pointer), point: [...position()], id: event.pointerId};
   canvas.setPointerCapture(event.pointerId);
@@ -635,6 +669,7 @@ canvas.onpointermove = event => {
   const point = projection().world(cursor(event));
   $('pointer').textContent = 'X ' + point[0].toFixed(1) + '   Y ' + point[1].toFixed(1);
   if (!drag || event.pointerId !== drag.id) return;
+  if (moveBuilderDrag(event, point)) return;
   const units = $('snap').checked ? 1 : 10;
   const next = point.map((v, i) => Math.round((drag.point[i] + v - drag.start[i]) * units) / units);
   if (next.every(Number.isFinite)) position().splice(0, 2, ...next);
@@ -642,18 +677,21 @@ canvas.onpointermove = event => {
 };
 canvas.onpointerup = event => {
   if (!drag || event.pointerId !== drag.id) return;
+  if (finishBuilderDrag(event)) return;
   const before = drag.before;
   drag = null;
   commit(before);
 };
 canvas.onpointercancel = () => {
   if (!drag) return;
-  maps = drag.before.maps;
+  if (drag.before) maps = drag.before.maps;
+  draftZone = null;
   drag = null;
   refresh();
   schedulePublish();
 };
 $('grid').onchange = draw;
+initBuilder();
 new ResizeObserver(draw).observe(canvas);
 refresh();
 if (gitEnabled) {
