@@ -865,6 +865,20 @@ async function publishStudio(kind) {
   } catch (err) {
     studioMessage(err.message + tr(' Draft kept. Retry to check the remote version.',
       ' بقيت المسودة. أعد المحاولة للتحقق من الإصدار المنشور.'), true);
+    if (err.message.includes('GitHub changed') || err.message.includes('تغيّر المحتوى')) {
+      try {
+        if (typeof openMergeDialog === 'function') {
+          const {files} = await readStudioTree('main');
+          const remoteSha = files.get(STUDIO_PATHS[kind]) ?? null;
+          if (remoteSha) {
+            const remoteData = await readStudioDocument(kind, remoteSha);
+            openMergeDialog(kind, base.data, studioDocument(kind), remoteData);
+          }
+        }
+      } catch (_) {
+        // Keep draft untouched if conflict preview fetch fails.
+      }
+    }
   } finally {
     studioPublishing = false;
   }

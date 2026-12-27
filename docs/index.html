@@ -11,6 +11,7 @@
   <script src="editor.js?v=7" defer></script>
   <script src="studio.js?v=8" defer></script>
   <script src="engine_studio.js?v=1" defer></script>
+  <script src="play_and_merge.js?v=1" defer></script>
 </head>
 <body>
   <header>
@@ -104,6 +105,7 @@
         <button data-mode="waves" data-ar="الموجات والزعماء">Waves &amp; Bosses</button>
         <button data-mode="quests" data-ar="المهام والرسائل">Story &amp; Quests</button>
         <button id="test-walk" data-ar="▷ تجربة المشي">▷ Test walk</button>
+        <button id="play-sim-btn" type="button" data-ar="▶ تجربة القتال">▶ Play</button>
       </nav>
       <div class="toolbar" id="toolbar-world">
         <button id="undo" data-ar="تراجع">↶ Undo</button>
@@ -453,6 +455,23 @@
         <img id="atlas-img" alt="">
         <div id="atlas-grid" class="atlas-grid"></div>
       </div>
+    </div>
+  </dialog>
+  <dialog id="play-sim-dialog" class="atlas-dialog">
+    <h2 data-ar="محاكي القتال الحي">Live Combat Simulator</h2>
+    <div class="atlas-toolbar">
+      <button id="play-sim-reset" type="button" data-ar="إعادة الجولة">Restart</button>
+      <button id="play-sim-close" type="button" data-ar="إغلاق">Close</button>
+    </div>
+    <p id="play-sim-hud" class="mono-note"></p>
+    <div class="atlas-stage"><canvas id="play-sim-canvas" width="720" height="420"></canvas></div>
+  </dialog>
+  <dialog id="merge-dialog" class="atlas-dialog">
+    <h2 data-ar="حل تعارض الدمج (3-Way Merge)">3-Way Merge Conflict Resolver</h2>
+    <div id="merge-conflicts-body"></div>
+    <div class="atlas-actions">
+      <button id="merge-close-btn" type="button" data-ar="إلغاء">Cancel</button>
+      <button id="merge-apply-btn" type="button" class="primary" data-ar="تطبيق الدمج">Apply Merged Draft</button>
     </div>
   </dialog>
 </body>

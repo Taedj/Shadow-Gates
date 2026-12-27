@@ -248,6 +248,9 @@ dialog.atlas-dialog { width: min(920px, 95vw); max-height: 92vh; overflow: auto 
 #add-map-btn, #add-door-btn { width: 100%; margin-top: 6px; color: #a3f4e6; border-color: #315d61 }
 .door-row { display: grid; grid-template-columns: auto 1fr 72px auto; gap: 4px; align-items: center; margin-block: 4px }
 .door-row code { font-size: 11px }
+.merge-row { display: flex; flex-direction: column; gap: 6px; margin-top: 8px }
+#play-sim-canvas { border: 1px solid #364051; border-radius: 8px; max-width: 100%; height: auto }
+#play-sim-btn { color: #86efac; border-color: #2f6f47 }
 
 
 
