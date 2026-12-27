@@ -302,7 +302,7 @@ $('file').onchange = async () => {
   try {
     if (file.size > 65536) throw Error();
     const data = JSON.parse(await file.text());
-    if (Object.keys(data).length !== 3 || ![1, 2, 3].includes(data.schemaVersion) ||
+    if (Object.keys(data).length !== 3 || ![1, 2, 3, 4].includes(data.schemaVersion) ||
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647) throw Error();
     const error = validate(data.maps);
     if (error) return status(error, true);
@@ -318,7 +318,11 @@ $('file').onchange = async () => {
 function packageText(next) {
   const extended = Object.values(maps).some(map =>
     map.rules || map.solids || Object.values(map.objects).some(obj => obj.skin !== undefined));
-  const pkg = {schemaVersion: extended ? 3 : 2, revision: next, maps};
+  const v4 = Object.values(maps).some(map =>
+    (map.solids ?? []).some(z =>
+      z.type === 'ellipse' || z.fill === false || z.side === 'exterior' ||
+      z.role !== undefined || z.name !== undefined || z.radiusY !== undefined || z.locked !== undefined));
+  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps};
   // Keep ordinary edits compatible with build 4. Compact detailed drawings.
   const text = JSON.stringify(pkg, null, extended ? 0 : 2) + '\n';
   if (new TextEncoder().encode(text).length <= 65536) return text;
@@ -445,7 +449,7 @@ async function loadPublishedWorld() {
     if (file.encoding !== 'base64' || file.size > 65536 || !/^[0-9a-f]{40}$/.test(file.sha)) throw Error();
     const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
     const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
-    if (bytes.length > 65536 || Object.keys(data).length !== 3 || ![1, 2, 3].includes(data.schemaVersion) ||
+    if (bytes.length > 65536 || Object.keys(data).length !== 3 || ![1, 2, 3, 4].includes(data.schemaVersion) ||
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647 ||
         validate(data.maps) || Object.keys(data.maps).length !== Object.keys(templates).length) throw Error();
     maps = data.maps;

@@ -5,6 +5,8 @@ let mode = 'scene';
 let tool = 'select';
 let zoneIndex = -1;
 let draftZone = null;
+let chainPoints = null; // continuous multi-node line tool state
+let chainCursor = null;
 let anchorId = '';
 let wallWidth = 0.6;
 let viewZoom = 1, viewX = 0, viewY = 0;
@@ -59,9 +61,12 @@ function validLayer(map) {
         (zone.enabled !== undefined && typeof zone.enabled !== 'boolean') ||
         (zone.objectId !== undefined && (typeof zone.objectId !== 'string' ||
           !Object.hasOwn(map.objects, zone.objectId)))) return false;
-    if (zone.type === 'circle') return zone.points.length === 1 && zone.radius > 0;
+    if (zone.type === 'circle' || zone.type === 'ellipse') {
+      return zone.points.length === 1 && zone.radius > 0 &&
+        (zone.radiusY === undefined || (Number.isFinite(zone.radiusY) && zone.radiusY > 0 && zone.radiusY <= 65536));
+    }
     if (zone.type === 'wall') return zone.points.length >= 2 && zone.radius > 0;
-    return zone.type === 'polygon' && zone.points.length >= 3 && zone.radius === 0;
+    return zone.type === 'polygon' && zone.points.length >= 3 && zone.radius >= 0;
   });
 }
 
@@ -75,16 +80,24 @@ function anchorTransform(id) {
 
 function worldZone(zone) {
   const {position, scale} = anchorTransform(zone.objectId);
-  return {...zone, radius: zone.radius * scale,
-    points: zone.points.map(([x, y]) => [x * scale + position[0], y * scale + position[1]])};
+  return {
+    ...zone,
+    radius: zone.radius * scale,
+    ...(zone.radiusY !== undefined ? {radiusY: zone.radiusY * scale} : {}),
+    points: zone.points.map(([x, y]) => [x * scale + position[0], y * scale + position[1]])
+  };
 }
 
 function localZone(zone, id) {
   const {position, scale} = anchorTransform(id);
-  const local = {...zone, radius: roundUnit(zone.radius / scale),
+  const local = {
+    ...zone,
+    radius: roundUnit(zone.radius / scale),
+    ...(zone.radiusY !== undefined ? {radiusY: roundUnit(zone.radiusY / scale)} : {}),
     points: zone.points.map(([x, y]) => [
       roundUnit((x - position[0]) / scale), roundUnit((y - position[1]) / scale)
-    ])};
+    ])
+  };
   if (id) local.objectId = id;
   else delete local.objectId;
   return local;
@@ -117,6 +130,8 @@ function refreshBuilder() {
   $('test-walk').textContent = walker ? tr('■ Stop', '■ إيقاف') : tr('▷ Test walk', '▷ تجربة المشي');
   $('test-walk').setAttribute('aria-pressed', !!walker);
   $('fit').textContent = Math.round(viewZoom * 100) + '%';
+  if (typeof refreshStudio === 'function') refreshStudio();
+  if (mode === 'assets' || mode === 'catalogs') return;
   const config = rules();
   for (const id of ruleIds) {
     if (id === 'combat') $(id).checked = config[id];
@@ -143,17 +158,38 @@ function refreshBuilder() {
   for (const id of Object.keys(active().objects)) $('anchor').add(new Option(nameOf(id), id));
   $('anchor').value = anchorId;
   $('zone-edit').hidden = !zone;
+  if (zone) {
+    $('zone-name').value = zone.name ?? '';
+    $('zone-role').value = zone.role ?? 'solid';
+    $('zone-fill').value = zone.fill === false ? 'false' : 'true';
+    $('zone-side').value = zone.side === 'exterior' ? 'exterior' : 'interior';
+    $('zone-locked').checked = !!zone.locked;
+    const isRadial = zone.type === 'circle' || zone.type === 'ellipse';
+    $('zone-ellipse-wrap').hidden = !isRadial;
+    if (isRadial) {
+      const wz = worldZone(zone);
+      $('zone-rx').value = roundUnit(wz.radius);
+      $('zone-ry').value = roundUnit(wz.radiusY ?? wz.radius);
+    }
+    $('zone-toggle-closed').hidden = zone.type !== 'wall' && zone.type !== 'polygon';
+    $('zone-simplify').hidden = zone.type !== 'wall' && zone.type !== 'polygon';
+  }
+  const kb = (new Blob([JSON.stringify({schemaVersion: 4, revision, maps})]).size / 1024).toFixed(1);
+  $('zone-budget').textContent = tr(`JSON size: ${kb} / 64 KB`, `حجم الملف: ${kb} / 64 KB`);
   $('solid').checked = zone?.enabled !== false;
   $('closed-wrap').hidden = tool !== 'pen';
-  $('width-wrap').hidden = zone ? zone.type === 'polygon' : tool !== 'line' && !(tool === 'pen' && !$('closed').checked);
-  const circle = zone?.type === 'circle';
+  const showWidth = zone
+    ? (zone.type === 'wall' || zone.fill === false || zone.type === 'circle' || zone.type === 'ellipse')
+    : (tool === 'line' || (tool === 'pen' && !$('closed').checked));
+  $('width-wrap').hidden = !showWidth;
+  const circle = zone?.type === 'circle' || zone?.type === 'ellipse';
   $('size-label').textContent = circle ? tr('Radius', 'نصف القطر') : tr('Wall width', 'عرض الجدار');
   $('zone-size').value = zone ? roundUnit(worldZone(zone).radius * (circle ? 1 : 2)) : wallWidth;
   const help = {
-    select: tr('Drag a zone to move it. Drag a handle to reshape it.', 'اسحب المنطقة لنقلها أو إحدى نقاطها لتعديل شكلها.'),
-    circle: tr('Drag from the center to the edge.', 'اسحب من المركز إلى الحافة.'),
+    select: tr('Drag shape or handles. Click + midpoint to add node; Alt-click node to delete.', 'اسحب الشكل أو النقاط. اضغط + لإضافة عقدة أو Alt+نقر لحذفها.'),
+    circle: tr('Drag center to rim, then stretch any of the 8 handles to shape an ellipse.', 'اسحب من المركز ثم عدّل المقابض الـ 8 لتشكيل دائرة أو بيضاوي.'),
     box: tr('Drag between opposite corners.', 'اسحب بين زاويتين متقابلتين.'),
-    line: tr('Drag to draw a solid wall.', 'اسحب لرسم جدار صلب.'),
+    line: tr('Click nodes continuously. Click first node to close, Enter to finish, Backspace to undo node.', 'انقر لإضافة عقد متصلة. انقر الأولى للإغلاق، Enter للإنهاء، Backspace للتراجع.'),
     pen: tr('Draw freely. Release to finish.', 'ارسم بحرية ثم ارفع القلم للإنهاء.')
   };
   $('drawing-help').textContent = anchorId && outsideMap(coordinates(active().objects[anchorId]))
@@ -273,6 +309,132 @@ function initBuilder() {
     zones()[zoneIndex].enabled = $('solid').checked;
     commit(before);
   };
+  $('zone-name').oninput = () => {
+    const zone = zones()[zoneIndex];
+    if (zone) zone.name = $('zone-name').value;
+  };
+  $('zone-name').onchange = () => {
+    if (!zones()[zoneIndex]) return;
+    const before = snapshot();
+    zones()[zoneIndex].name = $('zone-name').value.trim();
+    commit(before);
+  };
+  $('zone-role').onchange = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const before = snapshot();
+    zone.role = $('zone-role').value;
+    if (zone.role === 'boundary') zone.side = 'exterior';
+    commit(before);
+  };
+  $('zone-fill').onchange = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const before = snapshot();
+    zone.fill = $('zone-fill').value === 'true';
+    if (!zone.fill && zone.type === 'polygon' && zone.radius === 0) zone.radius = 0.3;
+    commit(before);
+  };
+  $('zone-side').onchange = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const before = snapshot();
+    zone.side = $('zone-side').value;
+    commit(before);
+  };
+  $('zone-locked').onchange = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const before = snapshot();
+    zone.locked = $('zone-locked').checked;
+    commit(before);
+  };
+  $('zone-rx').onchange = () => {
+    const zone = zones()[zoneIndex];
+    const v = $('zone-rx').valueAsNumber;
+    if (!zone || !Number.isFinite(v) || v < 0.1) return refresh();
+    const before = snapshot();
+    const s = anchorTransform(zone.objectId).scale;
+    zone.radius = roundUnit(v / s);
+    commit(before);
+  };
+  $('zone-ry').onchange = () => {
+    const zone = zones()[zoneIndex];
+    const v = $('zone-ry').valueAsNumber;
+    if (!zone || !Number.isFinite(v) || v < 0.1) return refresh();
+    const before = snapshot();
+    const s = anchorTransform(zone.objectId).scale;
+    zone.type = 'ellipse';
+    zone.radiusY = roundUnit(v / s);
+    commit(before);
+  };
+  $('zone-toggle-closed').onclick = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const before = snapshot();
+    if (zone.type === 'wall' && zone.points.length >= 3) {
+      zone.type = 'polygon';
+      zone.fill = true;
+    } else if (zone.type === 'polygon') {
+      zone.type = 'wall';
+      if (zone.radius <= 0) zone.radius = wallWidth / 2;
+    }
+    commit(before);
+  };
+  $('zone-duplicate').onclick = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const copy = structuredClone(zone);
+    if (!copy.objectId) copy.points = copy.points.map(([x, y]) => [roundUnit(x + 2), roundUnit(y + 2)]);
+    copy.name = (copy.name || 'Zone') + ' copy';
+    copy.locked = false;
+    appendZone(copy);
+  };
+  $('zone-flip-h').onclick = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const before = snapshot();
+    const cx = zone.points.reduce((a, p) => a + p[0], 0) / zone.points.length;
+    zone.points = zone.points.map(([x, y]) => [roundUnit(cx - (x - cx)), y]);
+    commit(before);
+  };
+  $('zone-flip-v').onclick = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone) return;
+    const before = snapshot();
+    const cy = zone.points.reduce((a, p) => a + p[1], 0) / zone.points.length;
+    zone.points = zone.points.map(([x, y]) => [x, roundUnit(cy - (y - cy))]);
+    commit(before);
+  };
+  $('zone-simplify').onclick = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone || zone.points.length <= 3) return;
+    const before = snapshot();
+    zone.points = simplifyPoints(zone.points, 0.35);
+    commit(before);
+  };
+  $('autofit-city').onclick = () => {
+    const [w, h] = active().size;
+    appendZone({
+      type: 'ellipse',
+      name: mapId === 'city_main' ? 'City Island Edge' : 'Wilderness Edge',
+      role: 'boundary',
+      fill: false,
+      side: 'exterior',
+      points: [[0, 0]],
+      radius: roundUnit(w * 0.46),
+      radiusY: roundUnit(h * 0.44),
+      enabled: true
+    });
+  };
+  canvas.ondblclick = () => {
+    if (chainPoints && chainPoints.length >= 2) finishChain(false);
+  };
+  canvas.addEventListener('pointermove', event => {
+    if (!chainPoints || drag) return;
+    chainCursor = drawPoint(projection().world(cursor(event)));
+    draw();
+  });
   $('delete-zone').onclick = () => {
     const before = snapshot();
     zones().splice(zoneIndex, 1);
@@ -321,46 +483,133 @@ function drawCity(left, top, width, height) {
   return true;
 }
 
+function simplifyPoints(pts, eps) {
+  if (pts.length <= 3) return pts;
+  const first = pts[0], last = pts.at(-1);
+  let maxDist = 0, index = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = penDistance(pts[i], first, last);
+    if (d > maxDist) { maxDist = d; index = i; }
+  }
+  if (maxDist > eps) {
+    const left = simplifyPoints(pts.slice(0, index + 1), eps);
+    const right = simplifyPoints(pts.slice(index), eps);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [first, last];
+}
+
+function radialHandles(zone) {
+  const [cx, cy] = zone.points[0];
+  const rx = zone.radius;
+  const ry = zone.type === 'ellipse' && zone.radiusY ? zone.radiusY : rx;
+  const d = 0.7071;
+  return [
+    [cx, cy],                  // 0: center move
+    [cx + rx, cy],             // 1: E (rx)
+    [cx - rx, cy],             // 2: W (rx)
+    [cx, cy - ry],             // 3: N (ry)
+    [cx, cy + ry],             // 4: S (ry)
+    [cx + rx * d, cy - ry * d],// 5: NE (scale)
+    [cx - rx * d, cy - ry * d],// 6: NW (scale)
+    [cx + rx * d, cy + ry * d],// 7: SE (scale)
+    [cx - rx * d, cy + ry * d] // 8: SW (scale)
+  ];
+}
+
+function midpointHandles(zone) {
+  if (zone.type !== 'wall' && zone.type !== 'polygon') return [];
+  const out = [];
+  const count = zone.type === 'polygon' ? zone.points.length : zone.points.length - 1;
+  for (let i = 0; i < count; i++) {
+    const a = zone.points[i];
+    const b = zone.points[(i + 1) % zone.points.length];
+    out.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  }
+  return out;
+}
+
+function finishChain(closed) {
+  if (!chainPoints) return;
+  const pts = chainPoints;
+  chainPoints = null;
+  chainCursor = null;
+  if (closed && pts.length >= 3) {
+    appendZone(localZone({type: 'polygon', points: pts, radius: 0, fill: true, side: 'interior'}, anchorId));
+  } else if (pts.length >= 2) {
+    appendZone(localZone({type: 'wall', points: pts, radius: wallWidth / 2}, anchorId));
+  } else {
+    draw();
+  }
+}
+
 function paintZone(zone, screen, scale, selected, active) {
   const [x, y] = screen(zone.points[0]);
+  const isRadial = zone.type === 'circle' || zone.type === 'ellipse';
+  const rx = zone.radius;
+  const ry = zone.type === 'ellipse' && zone.radiusY ? zone.radiusY : rx;
+  const isExterior = zone.side === 'exterior';
+  const isHollow = zone.fill === false;
+  const roleColor = zone.role === 'boundary' || isExterior ? '#38bdf8'
+    : zone.role === 'no_combat' ? '#4ade80'
+    : zone.role === 'trigger' ? '#c084fc'
+    : zone.role === 'spawn_zone' ? '#facc15'
+    : '#ff946d';
+
   ctx.save();
   // Draw the outline in ground units, like Android.
   ctx.translate(x, y);
   ctx.scale(scale, scale * 0.66);
   ctx.beginPath();
-  if (zone.type === 'circle') {
-    ctx.arc(0, 0, zone.radius, 0, Math.PI * 2);
+  if (isRadial) {
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   } else {
     ctx.moveTo(0, 0);
     const [px, py] = zone.points[0];
     for (const [qx, qy] of zone.points.slice(1)) ctx.lineTo(qx - px, qy - py);
     if (zone.type === 'polygon') ctx.closePath();
   }
-  ctx.strokeStyle = selected ? '#ffe0a6' : active ? '#ff946d' : '#a5b5c5';
-  ctx.fillStyle = active ? '#f673524d' : '#94a5bb22';
-  ctx.lineWidth = 1.7 / scale;
-  if (zone.type === 'wall') {
+  ctx.strokeStyle = selected ? '#ffe0a6' : active ? roleColor : '#a5b5c5';
+  ctx.fillStyle = active ? (isExterior ? '#38bdf818' : roleColor + '42') : '#94a5bb22';
+  ctx.lineWidth = (isExterior ? 2.4 : 1.7) / scale;
+  if (isExterior) ctx.setLineDash([0.8, 0.5]);
+  if (zone.type === 'wall' || isHollow) {
     const stroke = ctx.strokeStyle;
     ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.lineWidth = zone.radius * 2 + 2 / scale;
-    ctx.stroke();
-    ctx.strokeStyle = active ? '#703e39' : '#3b4654';
-    ctx.lineWidth = zone.radius * 2;
-    ctx.stroke();
-    ctx.strokeStyle = stroke;
+    if (zone.type === 'wall') {
+      ctx.lineWidth = zone.radius * 2 + 2 / scale;
+      ctx.stroke();
+      ctx.strokeStyle = active ? '#703e39' : '#3b4654';
+      ctx.lineWidth = zone.radius * 2;
+      ctx.stroke();
+      ctx.strokeStyle = stroke;
+    } else {
+      ctx.lineWidth = Math.max(2 / scale, (zone.radius || 0.25) * 2);
+      ctx.stroke();
+    }
   } else {
     ctx.fill('evenodd');
     ctx.stroke();
   }
   ctx.restore();
   if (!selected || walker) return;
-  const handles = zone.type === 'circle'
-    ? [...zone.points, [zone.points[0][0] + zone.radius, zone.points[0][1]]]
-    : zone.points;
-  ctx.fillStyle = '#ffe0a6';
-  for (const p of handles) {
-    const [hx, hy] = screen(p);
-    ctx.fillRect(hx - 3, hy - 3, 6, 6);
+
+  // Draw midpoint + insert handles on walls & polygons.
+  if (!isRadial) {
+    const mids = midpointHandles(zone);
+    ctx.fillStyle = '#38bdf8';
+    for (const m of mids) {
+      const [mx, my] = screen(m);
+      ctx.beginPath();
+      ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const handles = isRadial ? radialHandles(zone) : zone.points;
+  for (let i = 0; i < handles.length; i++) {
+    const [hx, hy] = screen(handles[i]);
+    ctx.fillStyle = isRadial && i === 0 ? '#38bdf8' : '#ffe0a6';
+    ctx.fillRect(hx - 4, hy - 4, 8, 8);
   }
 }
 
@@ -450,6 +699,28 @@ function drawArtAndZones(screen, scale) {
   if (mode !== 'collision' && !walker) return;
   zones().forEach((zone, i) => paintZone(worldZone(zone), screen, scale, i === zoneIndex, enabled(zone)));
   if (draftZone) paintZone(draftZone, screen, scale, false, true);
+  if (chainPoints && chainPoints.length > 0) {
+    const preview = chainCursor ? [...chainPoints, chainCursor] : chainPoints;
+    ctx.save();
+    ctx.strokeStyle = '#a3f4e6';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    preview.forEach((pt, idx) => {
+      const [sx, sy] = screen(pt);
+      if (idx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.stroke();
+    ctx.restore();
+    chainPoints.forEach((pt, idx) => {
+      const [sx, sy] = screen(pt);
+      ctx.fillStyle = idx === 0 ? '#38bdf8' : '#ffe0a6';
+      ctx.beginPath();
+      ctx.arc(sx, sy, idx === 0 ? 6 : 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
   if (walker) {
     const [x, y] = screen(walker.point);
     ctx.beginPath();
@@ -470,16 +741,38 @@ function penDistance(p, a, b) {
 }
 
 function covers(zone, point, padding) {
+  if (zone.role && zone.role !== 'solid' && zone.role !== 'boundary') return false;
+  if (zone.type === 'circle' || zone.type === 'ellipse') {
+    const c = zone.points[0];
+    const rx = Math.max(0.01, zone.radius);
+    const ry = Math.max(0.01, zone.type === 'ellipse' && zone.radiusY ? zone.radiusY : rx);
+    if (zone.side === 'exterior') {
+      const erx = Math.max(0.01, rx - padding);
+      const ery = Math.max(0.01, ry - padding);
+      return ((point[0] - c[0]) / erx) ** 2 + ((point[1] - c[1]) / ery) ** 2 > 1;
+    }
+    if (zone.fill === false) {
+      const ox = (point[0] - c[0]) / (rx + padding), oy = (point[1] - c[1]) / (ry + padding);
+      const ix = (point[0] - c[0]) / Math.max(0.01, rx - padding), iy = (point[1] - c[1]) / Math.max(0.01, ry - padding);
+      return (ox * ox + oy * oy <= 1) && (ix * ix + iy * iy >= 1);
+    }
+    return ((point[0] - c[0]) / (rx + padding)) ** 2 + ((point[1] - c[1]) / (ry + padding)) ** 2 < 1;
+  }
   let inside = false;
   const polygon = zone.type === 'polygon';
+  let minEdge = Infinity;
   for (let i = 0; i < zone.points.length; i++) {
     const a = zone.points[i];
     const b = zone.points[i + 1] ?? (polygon ? zone.points[0] : a);
-    if (penDistance(point, a, b) < zone.radius + padding) return true;
+    const d = penDistance(point, a, b);
+    if (d < minEdge) minEdge = d;
     if (polygon && (a[1] > point[1]) !== (b[1] > point[1]) &&
         point[0] < a[0] + (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1])) inside = !inside;
   }
-  return inside;
+  const clearance = (zone.radius || 0) + padding;
+  if (polygon && zone.side === 'exterior') return !inside || minEdge < clearance;
+  if (polygon && zone.fill === false) return minEdge < clearance;
+  return inside || minEdge < clearance;
 }
 
 function clampPoint([x, y]) {
@@ -538,8 +831,21 @@ function walkTo(target) {
 
 function handleKey(event) {
   if (event.key === 'Escape') {
-    if (drag) canvas.onpointercancel();
+    if (chainPoints) { chainPoints = chainCursor = null; draw(); }
+    else if (drag) canvas.onpointercancel();
     else if (walker) toggleWalking();
+    return;
+  }
+  if (chainPoints) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finishChain(false);
+    } else if (event.key === 'Backspace') {
+      event.preventDefault();
+      chainPoints.pop();
+      if (!chainPoints.length) chainPoints = chainCursor = null;
+      draw();
+    }
     return;
   }
   if (!walker) return;
@@ -565,21 +871,59 @@ function beginBuilderDrag(event) {
     walkTo(start);
   } else if (mode === 'gameplay') return true;
   else if (mode !== 'collision') return false;
-  else if (tool === 'select') {
+  else if (tool === 'line') {
+    // Continuous multi-node chain tool: click to append points, click P1 to close.
+    const {screen} = projection();
+    if (chainPoints && chainPoints.length >= 3 && distance(screen(chainPoints[0]), p) <= 12) {
+      finishChain(true);
+      return true;
+    }
+    chainPoints ??= [];
+    chainPoints.push(start);
+    chainCursor = start;
+    draw();
+    return true;
+  } else if (tool === 'select') {
     const {screen, scale} = projection();
     const zone = zones()[zoneIndex];
-    if (zone) {
+    if (zone && !zone.locked) {
       const world = worldZone(zone);
-      const points = world.type === 'circle'
-        ? [world.points[0], [world.points[0][0] + world.radius, world.points[0][1]]]
-        : world.points;
+      const isRadial = world.type === 'circle' || world.type === 'ellipse';
+      // Check midpoint + handles first to insert a new node.
+      if (!isRadial) {
+        const mids = midpointHandles(world);
+        const midIdx = mids.findIndex(pt => distance(screen(pt), p) <= 9);
+        if (midIdx !== -1) {
+          const before = snapshot();
+          const inserted = structuredClone(world);
+          inserted.points.splice(midIdx + 1, 0, mids[midIdx]);
+          zones()[zoneIndex] = localZone(inserted, world.objectId);
+          drag = {kind: 'zone', id: event.pointerId, start, world: inserted, handle: midIdx + 1, before};
+          canvas.focus({preventScroll: true});
+          canvas.setPointerCapture(event.pointerId);
+          draw();
+          return true;
+        }
+      }
+      const points = isRadial ? radialHandles(world) : world.points;
       const handle = points.findIndex(pt => distance(screen(pt), p) <= 9);
+      // Alt-click node on wall/polygon deletes it.
+      if (handle !== -1 && !isRadial && event.altKey) {
+        const minPts = world.type === 'polygon' ? 3 : 2;
+        if (world.points.length > minPts) {
+          const before = snapshot();
+          world.points.splice(handle, 1);
+          zones()[zoneIndex] = localZone(world, world.objectId);
+          commit(before);
+          return true;
+        }
+      }
       if (handle !== -1) drag = {kind: 'zone', id: event.pointerId, start, world, handle, before: snapshot()};
     }
     if (!drag) {
       const index = zones().findLastIndex(z => covers(worldZone(z), start, 7 / scale));
       selectZone(index);
-      if (index < 0) return true;
+      if (index < 0 || zones()[index]?.locked) return true;
       drag = {kind: 'zone', id: event.pointerId, start, world: worldZone(zones()[index]), handle: -1, before: snapshot()};
     }
     clearPublishTimer();
@@ -615,8 +959,25 @@ function moveBuilderDrag(event, point) {
   } else if (drag.kind === 'zone') {
     const {world, start, handle} = drag;
     const result = structuredClone(world);
-    if (world.type === 'circle' && handle === 1) result.radius = Math.max(0.01, distance(world.points[0], end));
-    else result.points = world.points.map((p, i) => handle === -1 || i === handle
+    const isRadial = world.type === 'circle' || world.type === 'ellipse';
+    if (isRadial && handle >= 1) {
+      const [cx, cy] = world.points[0];
+      const baseRx = world.radius;
+      const baseRy = world.type === 'ellipse' && world.radiusY ? world.radiusY : baseRx;
+      if (handle === 1 || handle === 2) {
+        result.type = 'ellipse';
+        result.radius = Math.max(0.1, Math.abs(end[0] - cx));
+        result.radiusY = baseRy;
+      } else if (handle === 3 || handle === 4) {
+        result.type = 'ellipse';
+        result.radius = baseRx;
+        result.radiusY = Math.max(0.1, Math.abs(end[1] - cy));
+      } else {
+        const ratio = Math.max(0.1, distance([cx, cy], end) / Math.max(0.1, Math.hypot(baseRx, baseRy) * 0.7071));
+        result.radius = Math.max(0.1, baseRx * ratio);
+        if (result.type === 'ellipse') result.radiusY = Math.max(0.1, baseRy * ratio);
+      }
+    } else result.points = world.points.map((p, i) => handle === -1 || i === handle
       ? p.map((v, axis) => v + end[axis] - start[axis]) : p);
     zones()[zoneIndex] = localZone(result, world.objectId);
   } else return false;
