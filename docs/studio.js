@@ -485,11 +485,38 @@ function renderAssetInspector() {
   const animCanvas = $('asset-anim-canvas');
   const cross = $('asset-crosshair');
   const audioEl = $('asset-preview-audio');
-    const attached = assetManifest.assets[slotKey];
+  const baseEntry = assetManifest.assets[slot.id];
+  const baseHasMasterState = !!selectedAnimState &&
+    isActorSlot(slot) &&
+    Array.isArray(baseEntry?.spriteSheet?.stateFrames?.[selectedAnimState]) &&
+    baseEntry.spriteSheet.stateFrames[selectedAnimState].length > 0 &&
+    !(assetManifest.assets[slotKey]?.bytes > 0) &&
+    !pendingUploads.has(slotKey);
+  const effectiveKey = baseHasMasterState ? slot.id : slotKey;
+  const effectiveEntry = baseHasMasterState ? baseEntry : entry;
+  const effectiveSheet = effectiveEntry.spriteSheet ?? sheet;
+  const attached = assetManifest.assets[effectiveKey];
   const hasFile = attached && typeof attached.file === 'string' && attached.file.length > 0 && (attached.bytes ?? 0) > 0;
   const src = pending?.dataUrl ??
-    (hasFile ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : (selectedAnimState ? '' : slot.preview));
-  const useAnimCanvas = supportsAnim && !!src && (sheet.frameCount > 1 || sheet.columns > 1 || sheet.rows > 1);
+    (baseHasMasterState && pendingUploads.has(slot.id)
+      ? pendingUploads.get(slot.id).dataUrl
+      : (hasFile ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : (selectedAnimState ? '' : slot.preview)));
+  const useAnimCanvas = supportsAnim && !!src && (effectiveSheet.frameCount > 1 || effectiveSheet.columns > 1 || effectiveSheet.rows > 1);
+  if (baseHasMasterState) {
+    $('asset-cols').value = effectiveSheet.columns ?? 1;
+    $('asset-rows').value = effectiveSheet.rows ?? 1;
+    $('asset-frames').value = effectiveSheet.stateFrames[selectedAnimState].length;
+    const cfg = effectiveSheet.stateConfig?.[selectedAnimState];
+    $('asset-fps').value = cfg?.fps ?? effectiveSheet.fps ?? 10;
+    $('asset-loop').checked = cfg?.loop ?? (selectedAnimState === 'idle' || selectedAnimState === 'walk');
+    $('asset-anchor-x').value = effectiveEntry.anchorX ?? 0.5;
+    $('asset-anchor-y').value = effectiveEntry.anchorY ?? 0.85;
+    $('asset-scale').value = effectiveEntry.scale ?? 1.0;
+    $('asset-sha').textContent = tr(
+      `Master sheet row: "${selectedAnimState}" (${effectiveSheet.stateFrames[selectedAnimState].length} frames from ${slot.id})`,
+      `من لوحة الحركات الموحدة: "${selectedAnimState}" (${effectiveSheet.stateFrames[selectedAnimState].length} إطارات)`
+    );
+  }
   if (slot.type === 'audio') {
     imgEl.hidden = true;
     animCanvas.hidden = true;
@@ -530,23 +557,37 @@ function drawAnimPreview(now) {
   if (mode !== 'assets') return;
   const canvasEl = $('asset-anim-canvas');
   if (!canvasEl || canvasEl.hidden || !animImage || !animImage.complete || !animImage.naturalWidth) return;
-  const entry = ensureAssetEntry(activeSlotKey());
+  const slot = slotById(selectedAssetId);
+  const slotKey = activeSlotKey();
+  const baseEntry = assetManifest.assets[slot.id];
+  const masterFrames = (selectedAnimState &&
+    isActorSlot(slot) &&
+    !(assetManifest.assets[slotKey]?.bytes > 0) &&
+    !pendingUploads.has(slotKey))
+    ? baseEntry?.spriteSheet?.stateFrames?.[selectedAnimState]
+    : null;
+  const useMasterSlice = Array.isArray(masterFrames) && masterFrames.length > 0;
+  const entry = useMasterSlice ? baseEntry : ensureAssetEntry(slotKey);
   const sheet = entry.spriteSheet ?? {columns: 1, rows: 1, frameCount: 1, fps: 10, loop: true};
   const cols = Math.max(1, Number(sheet.columns) || 1);
   const rows = Math.max(1, Number(sheet.rows) || 1);
-  const total = Math.max(1, Math.min(cols * rows, Number(sheet.frameCount) || 1));
-  const fps = Math.max(1, Math.min(60, Number(sheet.fps) || 10));
+  const total = useMasterSlice
+    ? masterFrames.length
+    : Math.max(1, Math.min(cols * rows, Number(sheet.frameCount) || 1));
+  const stateCfg = useMasterSlice ? sheet.stateConfig?.[selectedAnimState] : null;
+  const fps = Math.max(1, Math.min(60, Number(stateCfg?.fps ?? sheet.fps) || 10));
+  const loop = stateCfg?.loop ?? (useMasterSlice ? (selectedAnimState === 'idle' || selectedAnimState === 'walk') : sheet.loop !== false);
   if (animPlaying) {
     if (!animLastTime) animLastTime = now;
     const elapsed = (now - animLastTime) / 1000;
     if (elapsed >= 1 / fps) {
       animLastTime = now;
-      animFrame = sheet.loop !== false
+      animFrame = loop
         ? (animFrame + 1) % total
         : Math.min(total - 1, animFrame + 1);
     }
   }
-  const f = animFrame % total;
+  const f = useMasterSlice ? masterFrames[animFrame % total] : (animFrame % total);
   const col = f % cols;
   const row = Math.floor(f / cols);
   const fw = animImage.naturalWidth / cols;
@@ -1094,9 +1135,23 @@ function wireStudioEvents() {
       ...(Object.keys(cleanedCfg).length > 0 ? {stateConfig: cleanedCfg} : {})
     };
     assetManifest.assets[baseKey] = entry;
+    // Remove legacy per-action strips for any state now defined in the master sheet
+    // so they never shadow the master sheet in-game or in the Inspector.
+    const removed = [];
+    for (const st of Object.keys(cleaned)) {
+      const childKey = `${baseKey}.${st}`;
+      if (assetManifest.assets[childKey]) {
+        delete assetManifest.assets[childKey];
+        pendingUploads.delete(childKey);
+        removed.push(st);
+      }
+    }
     selectedAnimState = '';
     $('master-sheet-dialog').close();
-    status(tr(`Saved ${Object.keys(cleaned).length} actions on master sheet ${baseKey}.`, `تم حفظ ${Object.keys(cleaned).length} حركات في اللوحة الواحدة.`));
+    const extraMsg = removed.length
+      ? tr(` Replaced old strips: ${removed.join(', ')}. Now click Attach & Publish to push to GitHub.`, ` وتم حذف الشرائط القديمة: ${removed.join(', ')}. اضغط "ربط ونشر على GitHub" لتفعيلها في اللعبة.`)
+      : tr(' Now click Attach & Publish to push to GitHub.', ' اضغط الآن "ربط ونشر على GitHub" لتفعيلها في اللعبة.');
+    status(tr(`Saved ${Object.keys(cleaned).length} actions on master sheet ${baseKey}.`, `تم حفظ ${Object.keys(cleaned).length} حركات في اللوحة الواحدة.`) + extraMsg);
     renderAssetInspector();
   };
   $('asset-export-manifest').onclick = () => downloadJson('manifest.json', assetManifest);
