@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 33,
+  "revision": 34,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -94,6 +94,15 @@
       "scale": 1.3,
       "sha256": "d6e8346b9a34b0410c83196575fb6460a84e110fd9009176cac94e81482b148a",
       "updatedAt": "2026-12-27T23:16:31.068Z"
+    },
+    "shadow.soldier": {
+      "file": "content/assets/files/shadow.soldier.d239dee9f2a9a47b72c64384d69ad42796f3f7b7a8e9c1acbd952829458d4402.webp",
+      "bytes": 937430,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "sha256": "d239dee9f2a9a47b72c64384d69ad42796f3f7b7a8e9c1acbd952829458d4402",
+      "updatedAt": "2026-12-27T23:31:44.471Z"
     }
   }
 }
