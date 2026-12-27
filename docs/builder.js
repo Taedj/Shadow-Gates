@@ -29,11 +29,14 @@ const defaultSkins = {
 const skinOf = (id, style) => style.skin ??
   (styleDefaults[id]?.[0] === style.kind ? defaultSkins[id] : '') ?? '';
 const clampMetric = (n, max) => Math.max(0.1, Math.min(max, n));
-const ruleIds = ['combat', 'speed', 'doorRadius', 'discoveryRadius', 'terrain'];
+const ruleIds = ['combat', 'speed', 'doorRadius', 'discoveryRadius', 'terrain', 'weather', 'weatherDensity'];
 function rules() {
   const city = mapId === 'city_main';
   return {speed: 1, doorRadius: 2, discoveryRadius: 5, combat: !city,
-    terrain: city ? 'city' : 'grass', ...active().rules};
+    terrain: city ? 'city' : 'grass',
+    weather: city ? 'mana_motes' : 'spores',
+    weatherDensity: 0.6,
+    ...active().rules};
 }
 
 function validLayer(map) {
@@ -48,6 +51,8 @@ function validLayer(map) {
         if (typeof value !== 'boolean') return false;
       } else if (id === 'terrain') {
         if (!['city', 'grass', 'stone'].includes(value)) return false;
+      } else if (id === 'weather') {
+        if (!['none', 'mana_motes', 'snow', 'embers', 'spores', 'crimson_ash'].includes(value)) return false;
       } else if (!Number.isFinite(value) || value < Number($(id).min) || value > Number($(id).max)) {
         return false;
       }
@@ -474,7 +479,7 @@ function initBuilder() {
   $('test-walk').onclick = toggleWalking;
   canvas.onkeydown = handleKey;
   canvas.onlostpointercapture = () => { if (drag) canvas.onpointercancel(); };
-  numericFields.push('speed', 'doorRadius', 'discoveryRadius', 'zone-size');
+  numericFields.push('speed', 'doorRadius', 'discoveryRadius', 'zone-size', 'weatherDensity');
 }
 
 function drawCity(left, top, width, height) {

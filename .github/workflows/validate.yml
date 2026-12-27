@@ -1,0 +1,56 @@
+name: Validate Shadow Gates Content
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate JSON, drop odds, and size budgets
+        run: |
+          python3 - << 'EOF'
+          import json, os, sys
+          ok = True
+          def check_json(path, max_bytes):
+              global ok
+              if not os.path.exists(path):
+                  return None
+              size = os.path.getsize(path)
+              if size > max_bytes:
+                  print(f"ERROR: {path} exceeds {max_bytes} bytes ({size})")
+                  ok = False
+              with open(path, encoding='utf-8') as f:
+                  return json.load(f)
+
+          world = check_json('content/maps/world.json', 65536)
+          if world is None:
+              print("ERROR: content/maps/world.json missing")
+              ok = False
+          else:
+              print(f"OK world.json rev {world.get('revision')}")
+
+          manifest = check_json('content/assets/manifest.json', 131072)
+          if manifest is not None:
+              print(f"OK manifest.json rev {manifest.get('revision')} ({len(manifest.get('assets', {}))} assets)")
+
+          catalog = check_json('content/gameplay/catalog.json', 131072)
+          if catalog is not None:
+              for gate, row in catalog.get('dropOdds', {}).items():
+                  total = sum(float(v) for v in row.values())
+                  if abs(total - 100.0) > 0.05:
+                      print(f"ERROR: dropOdds.{gate} sums to {total:.2f}% (expected 100%)")
+                      ok = False
+              print(f"OK catalog.json rev {catalog.get('revision')}")
+
+          locale = check_json('content/locale/strings.json', 131072)
+          if locale is not None:
+              print(f"OK strings.json rev {locale.get('revision')} ({len(locale.get('strings', {}))} keys)")
+
+          if not ok:
+              sys.exit(1)
+          EOF

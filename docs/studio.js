@@ -15,6 +15,8 @@ const ASSET_RAW_BASE =
   'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/assets/files/';
 const CATALOG_ENDPOINT =
   'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/gameplay/catalog.json';
+const LOCALE_ENDPOINT =
+  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/locale/strings.json';
 
 const ASSET_SLOTS = [
   // Maps & Worlds
@@ -55,6 +57,20 @@ const ASSET_SLOTS = [
   {id: 'hud.primary_frame', cat: 'hud', type: 'image', size: '256×256', en: 'Primary Action Ring', ar: 'إطار الزر الرئيسي', prompt: 'Ornate circular dark-fantasy metal and glowing cyan arcane button frame, hollow transparent center, transparent alpha background, no text'},
   {id: 'hud.secondary_frame', cat: 'hud', type: 'image', size: '192×192', en: 'Secondary Action Ring', ar: 'إطار الأزرار الفرعية', prompt: 'Minimal circular obsidian and silver rune button frame, hollow transparent center, transparent alpha background, no text'},
   {id: 'hud.minimap_frame', cat: 'hud', type: 'image', size: '384×384', en: 'Minimap Frame', ar: 'إطار الخريطة المصغرة', prompt: 'Circular dark-fantasy brass and cyan compass minimap bezel ring, hollow transparent center, transparent alpha background, no text'},
+  // Equipment, Currency & Portrait Icons (GB-4)
+  {id: 'icon.slot.weapon', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Weapon Slot', ar: 'أيقونة: السلاح', prompt: 'Ornate dark-fantasy twin dagger weapon RPG inventory icon, glowing cyan edge, transparent alpha background, no text'},
+  {id: 'icon.slot.armor', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Armor Slot', ar: 'أيقونة: الدرع', prompt: 'Ornate dark-fantasy obsidian chestplate RPG inventory icon, subtle silver trim, transparent alpha background, no text'},
+  {id: 'icon.slot.cloak', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Cloak Slot', ar: 'أيقونة: العباءة', prompt: 'Dark-fantasy shadowed royal hunter cloak RPG inventory icon, violet rim light, transparent alpha background, no text'},
+  {id: 'icon.slot.relic', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Relic Slot', ar: 'أيقونة: الأثر', prompt: 'Glowing arcane crystal runestone relic RPG icon, spectral cyan aura, transparent alpha background, no text'},
+  {id: 'icon.slot.ring', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Ring Slot', ar: 'أيقونة: الخاتم', prompt: 'Dark-fantasy silver signet ring with glowing violet gem RPG icon, transparent alpha background, no text'},
+  {id: 'icon.slot.amulet', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Amulet Slot', ar: 'أيقونة: التميمة', prompt: 'Ornate dark-fantasy pendant amulet with glowing cyan core RPG icon, transparent alpha background, no text'},
+  {id: 'icon.currency.silver', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Silver Coin', ar: 'أيقونة: فضة', prompt: 'Shiny engraved dark-fantasy silver hunter coin RPG icon, transparent alpha background, no text'},
+  {id: 'icon.currency.gold', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Gold Coin', ar: 'أيقونة: ذهب', prompt: 'Glowing embossed dark-fantasy gold coin RPG icon, warm ember glint, transparent alpha background, no text'},
+  {id: 'icon.currency.crystal', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Mana Crystal', ar: 'أيقونة: كريستال مانا', prompt: 'Sharp glowing spectral cyan mana crystal diamond RPG icon, transparent alpha background, no text'},
+  {id: 'icon.currency.key', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Gate Key', ar: 'أيقونة: مفتاح بوابة', prompt: 'Ornate glowing violet-cyan dimensional dungeon gate key RPG icon, transparent alpha background, no text'},
+  {id: 'icon.currency.shard', cat: 'hud', type: 'image', size: '128×128', en: 'Icon: Shadow Shard', ar: 'أيقونة: شظية ظل', prompt: 'Jagged dark-violet glowing shadow energy shard RPG icon, transparent alpha background, no text'},
+  {id: 'portrait.assassin', cat: 'characters', type: 'image', size: '256×256', en: 'Portrait: Assassin', ar: 'صورة: قاتل الظل', prompt: 'Dark-fantasy anime-style portrait icon of a hooded shadow assassin with glowing violet eyes, clean square avatar framing, no text'},
+  {id: 'portrait.battlemage', cat: 'characters', type: 'image', size: '256×256', en: 'Portrait: Arcane Breaker', ar: 'صورة: محطم الأركان', prompt: 'Dark-fantasy anime-style portrait icon of an arcane battlemage with glowing cyan rune aura, clean square avatar framing, no text'},
   // VFX & Animated Effect Sprite Sheets
   {id: 'vfx.slash_arc', cat: 'vfx', type: 'image', size: '512×128 (4×1)', en: 'VFX: Ruler Slash Arc', ar: 'تأثير: ضربة السيف', prompt: '4-frame horizontal sprite sheet (4x1 grid) of a sweeping cyan-white dark-fantasy blade slash arc VFX, transparent alpha background, no text'},
   {id: 'vfx.dash_trail', cat: 'vfx', type: 'image', size: '512×128 (4×1)', en: 'VFX: Shadow Step Trail', ar: 'تأثير: أثر خطوة الظل', prompt: '4-frame horizontal sprite sheet (4x1 grid) of violet smoky shadow dash burst VFX, transparent alpha background, no text'},
@@ -97,6 +113,45 @@ const DEFAULT_CATALOG = {
     golem:    {type: 'tank',        baseHp: 230, baseDmg: 28, speed: 1.50},
     wraith:   {type: 'caster',      baseHp: 140, baseDmg: 30, speed: 2.50},
     boss:     {type: 'bruiserBoss', baseHp: 480, baseDmg: 34, speed: 2.05}
+  },
+  dropOdds: {
+    e:   {common: 68.0, uncommon: 26.0, rare: 5.5,  epic: 0.48, legendary: 0.02,  mythic: 0.00},
+    d:   {common: 54.0, uncommon: 32.0, rare: 12.0, epic: 1.90, legendary: 0.10,  mythic: 0.00},
+    c:   {common: 38.0, uncommon: 36.0, rare: 20.0, epic: 5.40, legendary: 0.55,  mythic: 0.05},
+    b:   {common: 24.0, uncommon: 32.0, rare: 29.0, epic: 12.5, legendary: 2.30,  mythic: 0.20},
+    a:   {common: 14.0, uncommon: 24.0, rare: 32.0, epic: 22.5, legendary: 6.80,  mythic: 0.70},
+    s:   {common: 6.0,  uncommon: 14.0, rare: 28.0, epic: 32.0, legendary: 17.0,  mythic: 3.00},
+    red: {common: 0.0,  uncommon: 8.0,  rare: 20.0, epic: 36.0, legendary: 27.0,  mythic: 9.00}
+  },
+  forge: {
+    rare:      {shards: 25,  gold: 600},
+    epic:      {shards: 85,  gold: 2800},
+    legendary: {shards: 280, gold: 11000},
+    mythic:    {shards: 800, gold: 35000}
+  },
+  skills: {
+    bladeMastery:    {maxRank: 10, perRankPct: 2.5},
+    shadowSwiftness: {maxRank: 10, perRankPct: 1.5},
+    ironVitality:    {maxRank: 10, perRankPct: 3.0},
+    arcaneSurge:     {maxRank: 10, perRankPct: 3.0},
+    monarchWill:     {maxRank: 10, perRankPct: 3.0},
+    fortuneEye:      {maxRank: 10, perRankPct: 1.2}
+  }
+};
+
+const DEFAULT_LOCALE = {
+  schemaVersion: 1,
+  revision: 1,
+  strings: {
+    region_city_main:        {en: 'Main City',         ar: 'المدينة الرئيسية'},
+    region_wilderness_north: {en: 'Northern Wilderness', ar: 'البرية الشمالية'},
+    rank_e:                  {en: 'Goblin Gate',       ar: 'بوابة الغوبلن'},
+    rank_d:                  {en: 'Spider Cavern',     ar: 'كهف العناكب'},
+    rank_c:                  {en: 'Lizardman Swamp',   ar: 'مستنقع السحالي'},
+    rank_b:                  {en: 'Ice Elf Tundra',    ar: 'تندرا الجان الجليدي'},
+    rank_a:                  {en: 'Demon Castle',      ar: 'قلعة الشياطين'},
+    rank_s:                  {en: 'Shadow Citadel',    ar: 'قلعة الظلال'},
+    rank_red:                {en: 'Red Gate: Abyss',   ar: 'البوابة الحمراء: الهاوية'}
   }
 };
 
@@ -122,6 +177,9 @@ const activeSlotKey = () => {
 
 let catalogData = structuredClone(DEFAULT_CATALOG);
 let catalogSha = null;
+let catalogTab = 'gates';
+let localeData = structuredClone(DEFAULT_LOCALE);
+let localeSha = null;
 
 function utf8ToBase64(str) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(str)));
@@ -225,6 +283,79 @@ function renderAssetsStudio() {
   renderAssetInspector();
 }
 
+const STYLE_LOCK_PREFIX =
+  'Solo Leveling inspired dark-fantasy 2.5D mobile RPG art, cohesive obsidian slate & charcoal palette with crisp spectral cyan (#38BDF8), arcane violet (#A855F7), and ember gold (#F59E0B) rim lighting, clean game-ready painted cel-shading, zero UI, zero text, zero watermark. ';
+
+function currentPromptFor(slot) {
+  const base = isActorSlot(slot) && selectedAnimState
+    ? `${slot.prompt} — ${selectedAnimState.toUpperCase()} animation 4-frame horizontal sprite sheet (4x1 grid), consistent proportions, transparent alpha background`
+    : slot.prompt;
+  return $('asset-style-lock')?.checked ? STYLE_LOCK_PREFIX + base : base;
+}
+
+async function processStagedImage(modeKind) {
+  const slot = slotById(selectedAssetId);
+  const slotKey = activeSlotKey();
+  const pending = pendingUploads.get(slotKey);
+  if (!pending || slot.type === 'audio') {
+    return status(tr('Stage an image file first.', 'اختر صورة أولاً.'), true);
+  }
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = pending.dataUrl; });
+  const c = document.createElement('canvas');
+  let w = img.naturalWidth, h = img.naturalHeight;
+  if (modeKind === 'webp' && Math.max(w, h) > 1024) {
+    const ratio = 1024 / Math.max(w, h);
+    w = Math.round(w * ratio);
+    h = Math.round(h * ratio);
+  }
+  c.width = w; c.height = h;
+  const cx = c.getContext('2d', {willReadFrequently: true});
+  cx.drawImage(img, 0, 0, w, h);
+
+  if (modeKind === 'white' || modeKind === 'black') {
+    const id = cx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const isBg = (i) => modeKind === 'white'
+      ? d[i] > 232 && d[i + 1] > 232 && d[i + 2] > 232 && Math.abs(d[i] - d[i + 1]) < 20
+      : Math.max(d[i], d[i + 1], d[i + 2]) < 24;
+    const seen = new Uint8Array(w * h);
+    const stack = [];
+    const push = (x, y) => {
+      const k = y * w + x;
+      if (seen[k]) return;
+      if (isBg(k * 4)) { seen[k] = 1; stack.push(k); }
+    };
+    for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+    for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+    while (stack.length) {
+      const k = stack.pop();
+      d[k * 4 + 3] = 0;
+      const x = k % w, y = (k - x) / w;
+      if (x > 0) push(x - 1, y);
+      if (x < w - 1) push(x + 1, y);
+      if (y > 0) push(x, y - 1);
+      if (y < h - 1) push(x, y + 1);
+    }
+    cx.putImageData(id, 0, 0);
+  }
+
+  const outMime = modeKind === 'webp' ? 'image/webp' : 'image/png';
+  const outExt = modeKind === 'webp' ? 'webp' : 'png';
+  const blob = await new Promise(res => c.toBlob(res, outMime, 0.88));
+  if (!blob) return status(tr('Image processing failed.', 'فشل معالجة الصورة.'), true);
+  const buf = await blob.arrayBuffer();
+  const sha256 = bytesToHex(await crypto.subtle.digest('SHA-256', buf));
+  const base64 = arrayBufferToBase64(buf);
+  const dataUrl = `data:${outMime};base64,${base64}`;
+  pendingUploads.set(slotKey, {file: pending.file, dataUrl, base64, sha256, bytes: blob.size, ext: outExt});
+  status(tr(
+    `Updated ${slotKey} → ${(blob.size / 1024).toFixed(1)} KB (.${outExt})`,
+    `تم تحسين ${slotKey} ← ${(blob.size / 1024).toFixed(1)} KB (.${outExt})`
+  ));
+  renderAssetsStudio();
+}
+
 function renderAssetInspector() {
   const slot = slotById(selectedAssetId);
   const slotKey = activeSlotKey();
@@ -246,9 +377,8 @@ function renderAssetInspector() {
   $('asset-anchor-x').value = entry.anchorX ?? 0.5;
   $('asset-anchor-y').value = entry.anchorY ?? 0.85;
   $('asset-scale').value = entry.scale ?? 1.0;
-  $('asset-prompt').value = isActorSlot(slot) && selectedAnimState
-    ? `${slot.prompt} — ${selectedAnimState.toUpperCase()} animation 4-frame horizontal sprite sheet (4x1 grid), consistent proportions, transparent alpha background`
-    : slot.prompt;
+  $('asset-prompt').value = currentPromptFor(slot);
+  $('asset-tools-wrap').hidden = slot.type === 'audio' || !pending;
   $('asset-sha').textContent = pending
     ? `SHA-256: ${pending.sha256.slice(0, 16)}… (${(pending.bytes / 1024).toFixed(1)} KB)`
     : (entry.sha256
@@ -460,6 +590,14 @@ function downloadJson(filename, obj) {
 }
 
 function renderCatalogsStudio() {
+  for (const btn of document.querySelectorAll('[data-cat-tab]')) {
+    btn.setAttribute('aria-pressed', btn.dataset.catTab === catalogTab);
+  }
+  for (const name of ['gates', 'enemies', 'loot', 'skills', 'locale']) {
+    const pane = $('cat-pane-' + name);
+    if (pane) pane.hidden = name !== catalogTab;
+  }
+
   const gatesBody = $('catalog-gates-body');
   gatesBody.replaceChildren();
   for (const [key, g] of Object.entries(catalogData.gates)) {
@@ -486,7 +624,75 @@ function renderCatalogsStudio() {
       <td><input type="number" min="0.1" max="12" step="0.05" data-e="${key}" data-f="speed" value="${e.speed}"></td>`;
     enemiesBody.append(trEl);
   }
+  const oddsBody = $('catalog-odds-body');
+  const oddsMap = catalogData.dropOdds ?? DEFAULT_CATALOG.dropOdds;
+  oddsBody.replaceChildren();
+  const rarities = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+  for (const [key, row] of Object.entries(oddsMap)) {
+    const sum = rarities.reduce((acc, r) => acc + Number(row[r] ?? 0), 0);
+    const ok = Math.abs(sum - 100) < 0.05;
+    const trEl = document.createElement('tr');
+    trEl.innerHTML = `<td><strong>${key.toUpperCase()}</strong></td>` +
+      rarities.map(r => `<td><input type="number" min="0" max="100" step="0.01" data-o="${key}" data-r="${r}" value="${row[r] ?? 0}"></td>`).join('') +
+      `<td style="color:${ok ? '#4ade80' : '#f87171'};font-weight:700">${sum.toFixed(2)}%</td>`;
+    oddsBody.append(trEl);
+  }
+  const forgeBody = $('catalog-forge-body');
+  const forgeMap = catalogData.forge ?? DEFAULT_CATALOG.forge;
+  forgeBody.replaceChildren();
+  for (const [rarity, cost] of Object.entries(forgeMap)) {
+    const trEl = document.createElement('tr');
+    trEl.innerHTML = `<td><strong>${rarity}</strong></td>
+      <td><input type="number" min="1" max="10000" data-fg="${rarity}" data-f="shards" value="${cost.shards}"></td>
+      <td><input type="number" min="1" max="500000" data-fg="${rarity}" data-f="gold" value="${cost.gold}"></td>`;
+    forgeBody.append(trEl);
+  }
+  const skillsBody = $('catalog-skills-body');
+  const skillsMap = catalogData.skills ?? DEFAULT_CATALOG.skills;
+  skillsBody.replaceChildren();
+  for (const [node, cfg] of Object.entries(skillsMap)) {
+    const trEl = document.createElement('tr');
+    trEl.innerHTML = `<td><strong>${node}</strong></td>
+      <td><input type="number" min="1" max="30" data-sk="${node}" data-f="maxRank" value="${cfg.maxRank}"></td>
+      <td><input type="number" min="0.1" max="100" step="0.1" data-sk="${node}" data-f="perRankPct" value="${cfg.perRankPct}"></td>`;
+    skillsBody.append(trEl);
+  }
+  const localeBody = $('catalog-locale-body');
+  localeBody.replaceChildren();
+  for (const [key, pair] of Object.entries(localeData.strings)) {
+    const missing = !pair.en?.trim() || !pair.ar?.trim();
+    const trEl = document.createElement('tr');
+    trEl.innerHTML = `<td style="color:${missing ? '#fbbf24' : 'inherit'}"><code>${key}</code></td>
+      <td><input type="text" dir="ltr" data-loc="${key}" data-lang="en" value="${pair.en ?? ''}"></td>
+      <td><input type="text" dir="rtl" data-loc="${key}" data-lang="ar" value="${pair.ar ?? ''}"></td>`;
+    localeBody.append(trEl);
+  }
   $('catalog-rev').textContent = tr(`Revision ${catalogData.revision}`, `الإصدار ${catalogData.revision}`);
+}
+
+async function publishLocaleToGithub() {
+  if (!gitEnabled) {
+    return status(tr('Open the hosted GitHub Game Builder to publish directly.', 'افتح منشئ اللعبة على GitHub للنشر المباشر.'), true);
+  }
+  if (!githubToken) {
+    return requestAccess(false);
+  }
+  try {
+    status(tr('Publishing strings.json to GitHub…', 'جاري نشر الترجمة…'));
+    const remote = await githubGetJson(LOCALE_ENDPOINT);
+    if (remote?.sha) localeSha = remote.sha;
+    localeData.revision = (localeData.revision || 0) + 1;
+    const put = await githubPutFile(
+      LOCALE_ENDPOINT,
+      utf8ToBase64(JSON.stringify(localeData, null, 2) + '\n'),
+      `Publish locale strings rev ${localeData.revision}`,
+      localeSha
+    );
+    localeSha = put.content.sha;
+    status(tr(`Published strings.json rev ${localeData.revision}.`, `تم نشر الترجمة (الإصدار ${localeData.revision}).`));
+  } catch (err) {
+    status(tr('Locale publish failed: ', 'فشل نشر الترجمة: ') + err.message, true);
+  }
 }
 
 async function publishCatalogToGithub() {
@@ -578,6 +784,10 @@ function wireStudioEvents() {
     animLastTime = 0;
     $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
   };
+  $('asset-style-lock').onchange = () => renderAssetInspector();
+  $('asset-clean-white').onclick = () => processStagedImage('white');
+  $('asset-clean-black').onclick = () => processStagedImage('black');
+  $('asset-opt-webp').onclick = () => processStagedImage('webp');
   $('asset-copy-prompt').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('asset-prompt').value);
@@ -601,6 +811,38 @@ function wireStudioEvents() {
     catalogData.enemies[t.dataset.e][t.dataset.f] =
       t.dataset.f === 'type' ? t.value : Number(t.value);
   };
+  for (const btn of document.querySelectorAll('[data-cat-tab]')) {
+    btn.onclick = () => {
+      catalogTab = btn.dataset.catTab;
+      renderCatalogsStudio();
+    };
+  }
+  $('catalog-odds-body').oninput = e => {
+    const t = e.target;
+    if (!t.dataset.o || !t.dataset.r) return;
+    catalogData.dropOdds ??= structuredClone(DEFAULT_CATALOG.dropOdds);
+    catalogData.dropOdds[t.dataset.o][t.dataset.r] = Number(t.value);
+    renderCatalogsStudio();
+  };
+  $('catalog-forge-body').oninput = e => {
+    const t = e.target;
+    if (!t.dataset.fg || !t.dataset.f) return;
+    catalogData.forge ??= structuredClone(DEFAULT_CATALOG.forge);
+    catalogData.forge[t.dataset.fg][t.dataset.f] = Number(t.value);
+  };
+  $('catalog-skills-body').oninput = e => {
+    const t = e.target;
+    if (!t.dataset.sk || !t.dataset.f) return;
+    catalogData.skills ??= structuredClone(DEFAULT_CATALOG.skills);
+    catalogData.skills[t.dataset.sk][t.dataset.f] = Number(t.value);
+  };
+  $('catalog-locale-body').oninput = e => {
+    const t = e.target;
+    if (!t.dataset.loc || !t.dataset.lang) return;
+    localeData.strings[t.dataset.loc][t.dataset.lang] = t.value;
+  };
+  $('locale-export').onclick = () => downloadJson('strings.json', localeData);
+  $('locale-publish').onclick = publishLocaleToGithub;
 }
 
 // Hook cleanly after editor.js & builder.js initialize.

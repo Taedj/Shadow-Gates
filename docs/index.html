@@ -116,20 +116,69 @@
       </section>
       <section id="catalogs-panel" hidden>
         <div class="catalog-scroll">
-          <h2 data-ar="تقدم البوابات">Gate progression</h2>
-          <table class="catalog-table">
-            <thead>
-              <tr><th>Gate</th><th data-ar="المستوى">Unlock Lv</th><th data-ar="الإنجازات">Prev Clears</th><th data-ar="الموجات">Waves</th><th data-ar="ميثك %">Mythic %</th></tr>
-            </thead>
-            <tbody id="catalog-gates-body"></tbody>
-          </table>
-          <h2 data-ar="الوحوش والزعماء">Monster bestiary</h2>
-          <table class="catalog-table">
-            <thead>
-              <tr><th data-ar="الوحش">Enemy</th><th data-ar="النوع">Archetype</th><th>HP</th><th>DMG</th><th data-ar="السرعة">Speed</th></tr>
-            </thead>
-            <tbody id="catalog-enemies-body"></tbody>
-          </table>
+          <div class="studio-bar">
+            <button type="button" data-cat-tab="gates" aria-pressed="true" data-ar="البوابات">Gates</button>
+            <button type="button" data-cat-tab="enemies" aria-pressed="false" data-ar="الوحوش">Monsters</button>
+            <button type="button" data-cat-tab="loot" aria-pressed="false" data-ar="الغنائم والحدادة">Loot &amp; Forge</button>
+            <button type="button" data-cat-tab="skills" aria-pressed="false" data-ar="المهارات">Skills</button>
+            <button type="button" data-cat-tab="locale" aria-pressed="false" data-ar="الترجمة AR/EN">AR / EN</button>
+          </div>
+          <div id="cat-pane-gates">
+            <h2 data-ar="تقدم البوابات">Gate progression</h2>
+            <table class="catalog-table">
+              <thead>
+                <tr><th>Gate</th><th data-ar="المستوى">Unlock Lv</th><th data-ar="الإنجازات">Prev Clears</th><th data-ar="الموجات">Waves</th><th data-ar="ميثك %">Mythic %</th></tr>
+              </thead>
+              <tbody id="catalog-gates-body"></tbody>
+            </table>
+          </div>
+          <div id="cat-pane-enemies" hidden>
+            <h2 data-ar="الوحوش والزعماء">Monster bestiary</h2>
+            <table class="catalog-table">
+              <thead>
+                <tr><th data-ar="الوحش">Enemy</th><th data-ar="النوع">Archetype</th><th>HP</th><th>DMG</th><th data-ar="السرعة">Speed</th></tr>
+              </thead>
+              <tbody id="catalog-enemies-body"></tbody>
+            </table>
+          </div>
+          <div id="cat-pane-loot" hidden>
+            <h2 data-ar="نسب سقوط الغنائم (يجب أن تساوي 100%)">Drop Odds Table (sum = 100%)</h2>
+            <table class="catalog-table">
+              <thead>
+                <tr><th>Gate</th><th>Common</th><th>Uncommon</th><th>Rare</th><th>Epic</th><th>Leg.</th><th>Mythic</th><th>Sum</th></tr>
+              </thead>
+              <tbody id="catalog-odds-body"></tbody>
+            </table>
+            <h2 data-ar="تكاليف الحدادة">Forge Craft Costs</h2>
+            <table class="catalog-table">
+              <thead>
+                <tr><th data-ar="الندرة">Rarity</th><th data-ar="شظايا">Shards</th><th data-ar="ذهب">Gold</th></tr>
+              </thead>
+              <tbody id="catalog-forge-body"></tbody>
+            </table>
+          </div>
+          <div id="cat-pane-skills" hidden>
+            <h2 data-ar="شجرة المهارات (10 رتب)">Skill Tree (Max 10 Ranks)</h2>
+            <table class="catalog-table">
+              <thead>
+                <tr><th data-ar="المهارة">Node</th><th data-ar="الحد">Max Rank</th><th data-ar="القيمة لكل رتبة">Per Rank %</th></tr>
+              </thead>
+              <tbody id="catalog-skills-body"></tbody>
+            </table>
+          </div>
+          <div id="cat-pane-locale" hidden>
+            <div class="studio-bar">
+              <h2 data-ar="الترجمة العربية والإنجليزية">AR / EN Localization</h2>
+              <button id="locale-export" type="button" data-ar="تصدير strings.json ↓">Export strings.json ↓</button>
+              <button id="locale-publish" type="button" class="primary" data-ar="نشر الترجمة على GitHub">Publish strings.json</button>
+            </div>
+            <table class="catalog-table">
+              <thead>
+                <tr><th>Key</th><th>English (LTR)</th><th>العربية (RTL)</th></tr>
+              </thead>
+              <tbody id="catalog-locale-body"></tbody>
+            </table>
+          </div>
         </div>
       </section>
       <div class="status"><span id="pointer" dir="ltr">X — &nbsp; Y —</span><span id="status" role="status"></span></div>
@@ -225,6 +274,17 @@
             <option value="grass" data-ar="البرية">Wilderness</option>
           </select>
         </label>
+        <label><span data-ar="الطقس والأجواء">Weather</span>
+          <select id="weather">
+            <option value="none" data-ar="بدون طقس">None</option>
+            <option value="mana_motes" data-ar="ذرات مانا زرقاء">Mana motes</option>
+            <option value="spores" data-ar="أبواغ خضراء">Forest spores</option>
+            <option value="snow" data-ar="ثلوج متساقطة">Snow</option>
+            <option value="embers" data-ar="جمر متصاعد">Embers</option>
+            <option value="crimson_ash" data-ar="رماد قرمزي">Crimson ash</option>
+          </select>
+        </label>
+        <label><span data-ar="كثافة الطقس">Weather density</span><input id="weatherDensity" type="number" min="0" max="1" step="0.1"></label>
         <p data-ar="تخص القواعد الخريطة الحالية. تتحكم السرعة بالمشي والاندفاع.">Rules apply to the selected map. Speed affects walking and dashing.</p>
       </section>
       <section id="assets-inspector" hidden>
@@ -241,6 +301,11 @@
         <button id="asset-play-btn" type="button" hidden data-ar="⏸ إيقاف">⏸ Pause</button>
         <input id="asset-file" type="file" accept=".png,.webp,.jpg,.jpeg,.wav" hidden>
         <button id="asset-upload-btn" type="button" data-ar="اختيار ملف من الجهاز">Choose file…</button>
+        <div id="asset-tools-wrap" class="studio-btn-row" hidden>
+          <button id="asset-clean-white" type="button" data-ar="إزالة أبيض">No White BG</button>
+          <button id="asset-clean-black" type="button" data-ar="إزالة أسود">No Black BG</button>
+          <button id="asset-opt-webp" type="button" data-ar="ضغط WebP">WebP</button>
+        </div>
         <label id="asset-anim-wrap" hidden><span data-ar="حالة الحركة">Animation state</span>
           <select id="asset-anim-state">
             <option value="" data-ar="ثابت (افتراضي)">Static (base)</option>
@@ -272,6 +337,7 @@
         <label><span data-ar="وصف توليد الصورة (AI)">AI generation prompt</span>
           <textarea id="asset-prompt" rows="4" readonly></textarea>
         </label>
+        <label class="toggle"><input id="asset-style-lock" type="checkbox" checked> <span data-ar="تثبيت أسلوب الرسم الموحد">Style Lock prefix</span></label>
         <button id="asset-copy-prompt" type="button" data-ar="نسخ وصف الصورة">Copy AI prompt</button>
         <button id="asset-publish" type="button" class="primary" data-ar="ربط ونشر على GitHub">Attach &amp; Publish to GitHub</button>
       </section>
