@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 11,
+  "revision": 12,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
@@ -15,7 +15,7 @@
       "file": "content/assets/files/char.hunter.novice.death.webp",
       "bytes": 742632,
       "anchorX": 0.5,
-      "anchorY": 0.85,
+      "anchorY": 0.95,
       "scale": 1.5,
       "sha256": "6a8c817ac4817387b2352f95a5d40e6c2a08971e2053211c7711535730d4b2c1",
       "spriteSheet": {
@@ -26,7 +26,7 @@
         "loop": false,
         "state": "death"
       },
-      "updatedAt": "2026-12-27T13:05:16.043Z"
+      "updatedAt": "2026-12-27T13:13:32.894Z"
     },
     "char.hunter.novice.idle": {
       "file": "content/assets/files/char.hunter.novice.idle.webp",
