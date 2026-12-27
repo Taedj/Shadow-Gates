@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "revision": 2,
+  "assets": {
+    "char.hunter.novice": {
+      "file": "",
+      "bytes": 0,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1
+    },
+    "char.hunter.novice.attack": {
+      "file": "",
+      "bytes": 0,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 1,
+        "frameCount": 4,
+        "fps": 9,
+        "loop": true,
+        "state": "attack"
+      }
+    },
+    "char.hunter.novice.idle": {
+      "file": "",
+      "bytes": 0,
+      "anchorX": 0.5,
+      "anchorY": 0.9,
+      "scale": 1,
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 1,
+        "frameCount": 4,
+        "fps": 8,
+        "loop": true,
+        "state": "idle"
+      }
+    },
+    "char.hunter.novice.walk": {
+      "file": "",
+      "bytes": 0,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 1,
+        "frameCount": 4,
+        "fps": 8,
+        "loop": true,
+        "state": "walk"
+      }
+    },
+    "char.hunter.novice.dash": {
+      "file": "",
+      "bytes": 0,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 1,
+        "frameCount": 4,
+        "fps": 12,
+        "loop": true,
+        "state": "dash"
+      }
+    },
+    "char.hunter.novice.hit": {
+      "file": "",
+      "bytes": 0,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 1,
+        "frameCount": 4,
+        "fps": 10,
+        "loop": true,
+        "state": "hit"
+      }
+    },
+    "char.hunter.novice.death": {
+      "file": "content/assets/files/char.hunter.novice.death.webp",
+      "bytes": 742632,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "sha256": "6a8c817ac4817387b2352f95a5d40e6c2a08971e2053211c7711535730d4b2c1",
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 1,
+        "frameCount": 4,
+        "fps": 5,
+        "loop": false,
+        "state": "death"
+      },
+      "updatedAt": "2026-12-27T12:39:14.809Z"
+    }
+  }
+}
