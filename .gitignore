@@ -21,6 +21,7 @@
 !/docs/editor.js
 !/docs/builder.js
 !/docs/studio.js
+!/docs/capabilities.generated.json
 !/docs/images/
 /docs/images/*
 !/docs/images/city_main_bg.png

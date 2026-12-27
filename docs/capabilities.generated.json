@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "capabilities": [
+    {
+      "id": "map.rules.speed",
+      "path": "maps.<mapId>.rules.speed",
+      "type": "number",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0,
+      "support": "live",
+      "minBuild": "1.0.4+5",
+      "helpEn": "Walk and dash speed multiplier for this map (0.1–5.0, default 1.0).",
+      "helpAr": "مضاعف سرعة المشي والاندفاع لهذه الخريطة (0.1–5.0، الافتراضي 1.0)."
+    }
+  ]
+}

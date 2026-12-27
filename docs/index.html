@@ -8,8 +8,8 @@
   <title>Shadow Gates · Game Builder</title>
   <link rel="stylesheet" href="editor.css?v=6">
   <script src="builder.js?v=6" defer></script>
-  <script src="editor.js?v=6" defer></script>
-  <script src="studio.js?v=6" defer></script>
+  <script src="editor.js?v=7" defer></script>
+  <script src="studio.js?v=7" defer></script>
 </head>
 <body>
   <header>
@@ -51,7 +51,7 @@
       <section id="rules-tree" hidden>
         <h2 data-ar="قواعد الخريطة">Map rules</h2>
         <label class="toggle"><input id="combat" type="checkbox"> <span data-ar="تفعيل القتال">Combat controls</span></label>
-        <label><span data-ar="مضاعف سرعة الحركة">Move speed ×</span><input id="speed" type="number" min="0.1" max="5" step="any"></label>
+        <label title="Walk and dash speed multiplier for this map (0.1–5.0, default 1.0)."><span data-ar="مضاعف سرعة الحركة (0.1–5.0)">Move speed × (0.1–5.0)</span><input id="speed" type="number" min="0.1" max="5" step="0.05" placeholder="1.0"></label>
         <label><span data-ar="مدى التفاعل مع الأبواب">Door interaction radius</span><input id="doorRadius" type="number" min="0.1" max="64" step="any"></label>
         <label><span data-ar="مدى اكتشاف المعالم">Landmark discovery radius</span><input id="discoveryRadius" type="number" min="0" max="512" step="any"></label>
         <button id="reset-rules" data-ar="استعادة قواعد الخريطة">Reset map rules</button>
@@ -70,6 +70,7 @@
           <button type="button" data-asset-cat="audio" aria-pressed="false" data-ar="الأصوات">Audio</button>
         </div>
         <button id="asset-export-manifest" type="button" data-ar="تصدير manifest.json ↓">Export manifest.json ↓</button>
+        <button id="asset-export-file" type="button" hidden data-ar="حفظ الملف المجهّز ↓">Save staged file ↓</button>
       </section>
       <section id="catalogs-tree" hidden>
         <h2 data-ar="إدارة اللعبة">Game catalogs</h2>
@@ -128,7 +129,7 @@
             <h2 data-ar="تقدم البوابات">Gate progression</h2>
             <table class="catalog-table">
               <thead>
-                <tr><th>Gate</th><th data-ar="المستوى">Unlock Lv</th><th data-ar="الإنجازات">Prev Clears</th><th data-ar="الموجات">Waves</th><th data-ar="ميثك %">Mythic %</th></tr>
+                <tr><th>Gate</th><th data-ar="المستوى">Unlock Lv</th><th data-ar="الإنجازات">Prev Clears</th><th data-ar="الموجات">Waves</th><th data-ar="ميثك % (للعرض فقط)" title="Metadata only — live Mythic chance is set in Loot &amp; Forge">Mythic % (meta)</th></tr>
               </thead>
               <tbody id="catalog-gates-body"></tbody>
             </table>
@@ -137,7 +138,7 @@
             <h2 data-ar="الوحوش والزعماء">Monster bestiary</h2>
             <table class="catalog-table">
               <thead>
-                <tr><th data-ar="الوحش">Enemy</th><th data-ar="النوع">Archetype</th><th>HP</th><th>DMG</th><th data-ar="السرعة">Speed</th></tr>
+                <tr><th data-ar="الوحش">Enemy</th><th data-ar="النوع (للعرض فقط)" title="Metadata only — combat archetype is compiled in the runtime">Archetype (meta)</th><th>HP</th><th>DMG</th><th data-ar="السرعة">Speed</th></tr>
               </thead>
               <tbody id="catalog-enemies-body"></tbody>
             </table>
@@ -159,7 +160,8 @@
             </table>
           </div>
           <div id="cat-pane-skills" hidden>
-            <h2 data-ar="شجرة المهارات (10 رتب)">Skill Tree (Max 10 Ranks)</h2>
+            <h2 data-ar="شجرة المهارات">Skill Tree</h2>
+            <p data-ar="اختر حدًا من 1 إلى 50. تبقى الرتب الزائدة محفوظة حتى ترفع الحد.">Set a cap from 1 to 50. Ranks above a lower cap stay saved until you raise it.</p>
             <table class="catalog-table">
               <thead>
                 <tr><th data-ar="المهارة">Node</th><th data-ar="الحد">Max Rank</th><th data-ar="القيمة لكل رتبة">Per Rank %</th></tr>
@@ -228,9 +230,9 @@
             <select id="zone-role">
               <option value="solid" data-ar="عائق صلب">Solid obstacle</option>
               <option value="boundary" data-ar="حد قابل للمشي">Walkable boundary</option>
-              <option value="no_combat" data-ar="منطقة آمنة">No combat zone</option>
-              <option value="trigger" data-ar="منطقة تفاعل">Trigger zone</option>
-              <option value="spawn_zone" data-ar="منطقة ظهور">Spawn zone</option>
+              <option value="no_combat" data-ar="منطقة آمنة (بيانات فقط)">No combat zone (meta)</option>
+              <option value="trigger" data-ar="منطقة تفاعل (بيانات فقط)">Trigger zone (meta)</option>
+              <option value="spawn_zone" data-ar="منطقة ظهور (بيانات فقط)">Spawn zone (meta)</option>
             </select>
           </label>
           <div class="pair">
@@ -354,6 +356,7 @@
         <h2 data-ar="النشر على GitHub">GitHub publishing</h2>
         <code dir="ltr">Taedj/Shadow-Gates · main</code>
         <p id="github-state" role="status"></p>
+        <p id="studio-state" role="status" hidden></p>
         <label><input id="github-auto" type="checkbox" disabled autocomplete="off"> <span data-ar="نشر تلقائي">Auto-publish</span></label>
         <p data-ar="ينشر التعديلات بعد ثلاث ثوانٍ. يتطلب التصادم نسخة أندرويد 1.0.4.">Saves after a 3-second pause. Collision and gameplay edits need Android 1.0.4.</p>
         <button id="github-reload" data-ar="تحميل من GitHub">Reload from GitHub</button>

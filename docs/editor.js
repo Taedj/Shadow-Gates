@@ -74,6 +74,8 @@ const worldEndpoint = 'https://api.github.com/repos/Taedj/Shadow-Gates/contents/
 let remoteWorld = null;
 let githubToken = '';
 let githubBusy = false;
+let studioPublishing = false;
+let afterGitHubAccess;
 let publishTimer;
 let gitIssue = '';
 const tr = (en, ar) => arabic ? ar : en;
@@ -399,8 +401,10 @@ function schedulePublish(numberField) {
   updateGitControls();
 }
 
-function requestAccess(automatic) {
+function requestAccess(automatic, onGranted = publishWorld) {
   const dialog = $('github-auth');
+  if (dialog.open) return;
+  afterGitHubAccess = automatic ? () => schedulePublish() : onGranted;
   dialog.returnValue = '';
   $('github-confirm').textContent = automatic
     ? tr('Enable auto-publish', 'تفعيل النشر التلقائي')
@@ -471,6 +475,11 @@ async function loadPublishedWorld() {
 
 async function publishWorld() {
   if (drag || $('github-publish').disabled) return;
+  if (studioPublishing) {
+    if ($('github-auto').checked) schedulePublish();
+    else status(tr('A GitHub operation is in progress.', 'المزامنة مع GitHub قيد التنفيذ.'), true);
+    return;
+  }
   if (!githubToken) {
     requestAccess(false);
     return;
@@ -723,6 +732,8 @@ if (gitEnabled) {
     };
   }
   $('github-auth').onclose = () => {
+    const resume = afterGitHubAccess;
+    afterGitHubAccess = undefined;
     const token = $('github-token');
     const candidate = token.value.trim();
     token.value = '';
@@ -733,11 +744,10 @@ if (gitEnabled) {
     githubToken = candidate;
     gitIssue = '';
     updateGitControls();
-    if ($('github-auto').checked) schedulePublish();
-    else publishWorld();
+    resume?.();
   };
   window.addEventListener('beforeunload', event => {
-    if (hasEdits()) {
+    if (hasEdits() || studioPublishing || (typeof hasStudioEdits === 'function' && hasStudioEdits())) {
       event.preventDefault();
       event.returnValue = true;
     }

@@ -47,7 +47,7 @@ canvas { width: 100%; height: 100%; touch-action: none; cursor: crosshair }
 #github-panel { border-inline-start: 2px solid #315d61; padding-inline-start: 14px }
 #github-panel button { margin-block-end: 8px; font-size: 13px }
 #github-state { color: #8ee4d3; font-weight: 600 }
-#github-state.error { color: #ff998e }
+#github-state.error, #studio-state.error { color: #ff998e }
 #restore-object[hidden] { display: none }
 #add-object { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61 }
 #object-controls .pair { align-items: end; margin: 10px 0 }

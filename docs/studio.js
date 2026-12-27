@@ -3,26 +3,19 @@
 // Shadow Gates Game Builder Studio:
 // 1. Assets Manager — attach PNG/WebP/JPG/WAV files to any stable game asset slot,
 //    tune ground anchor & scale, compute SHA-256, copy AI generation prompts,
-//    and publish content/assets/files/<slot>.<ext> + content/assets/manifest.json to GitHub.
+//    and commit the selected file and manifest together on GitHub.
 // 2. Game Catalogs — view/edit Gate progression rules & all 11 monsters' stats,
 //    export/import JSON, and publish content/gameplay/catalog.json to GitHub.
 
-const ASSET_MANIFEST_ENDPOINT =
-  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/assets/manifest.json';
-const ASSET_FILES_BASE =
-  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/assets/files/';
+const STUDIO_GIT_API = 'https://api.github.com/repos/Taedj/Shadow-Gates/git/';
+const STUDIO_PATHS = {
+  assets: 'content/assets/manifest.json',
+  catalog: 'content/gameplay/catalog.json',
+  locale: 'content/locale/strings.json'
+};
+const STUDIO_MAX_BYTES = 128 * 1024;
 const ASSET_RAW_BASE =
   'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/assets/files/';
-const ASSET_MANIFEST_RAW =
-  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/assets/manifest.json';
-const CATALOG_RAW =
-  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/gameplay/catalog.json';
-const LOCALE_RAW =
-  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/locale/strings.json';
-const CATALOG_ENDPOINT =
-  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/gameplay/catalog.json';
-const LOCALE_ENDPOINT =
-  'https://api.github.com/repos/Taedj/Shadow-Gates/contents/content/locale/strings.json';
 
 const ASSET_SLOTS = [
   // Maps & Worlds
@@ -162,7 +155,8 @@ const DEFAULT_LOCALE = {
 };
 
 let assetManifest = {schemaVersion: 1, revision: 1, assets: {}};
-let assetManifestSha = null;
+// A missing file has a verified null SHA. An absent base means loading failed.
+const studioBases = new Map();
 let selectedAssetId = ASSET_SLOTS[0].id;
 let selectedAnimState = ''; // '' = static base sprite; or idle/walk/attack/dash/hit/death
 let animPlaying = true;
@@ -182,14 +176,8 @@ const activeSlotKey = () => {
 };
 
 let catalogData = structuredClone(DEFAULT_CATALOG);
-let catalogSha = null;
 let catalogTab = 'gates';
 let localeData = structuredClone(DEFAULT_LOCALE);
-let localeSha = null;
-
-function utf8ToBase64(str) {
-  return btoa(String.fromCharCode(...new TextEncoder().encode(str)));
-}
 
 function bytesToHex(buffer) {
   return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -549,6 +537,7 @@ function renderAssetInspector() {
   $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
   $('asset-master-open').hidden = !isActorSlot(slot);
   $('asset-publish').disabled = !pending && !attached;
+  $('asset-export-file').hidden = !pending;
   updateAssetVisualTransform(entry);
 }
 
@@ -638,110 +627,241 @@ async function stageAssetFile(file) {
   renderAssetsStudio();
 }
 
-async function githubGetJson(url) {
+function studioDocument(kind) {
+  if (kind === 'catalog') return catalogData;
+  if (kind === 'locale') return localeData;
+  return assetManifest;
+}
+
+function studioMessage(text, error = false) {
+  const state = $('studio-state');
+  state.hidden = false;
+  state.textContent = text;
+  state.classList.toggle('error', error);
+  status(text, error);
+}
+
+function hasStudioEdits() {
+  if (pendingUploads.size) return true;
+  for (const [kind, base] of studioBases) {
+    if (JSON.stringify(studioDocument(kind)) !== JSON.stringify(base.data)) return true;
+  }
+  return false;
+}
+
+function gitSha(value) {
+  if (typeof value !== 'string' || !/^[a-f0-9]{40}$/.test(value)) {
+    throw Error(tr('Invalid GitHub response.', 'رد غير صالح من GitHub.'));
+  }
+  return value;
+}
+
+async function studioGit(path, method = 'GET', body) {
   const headers = {Accept: 'application/vnd.github+json'};
   if (githubToken) headers.Authorization = 'Bearer ' + githubToken;
-  const res = await fetch(url, {headers, cache: 'no-store'});
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error('GitHub HTTP ' + res.status);
-  return res.json();
-}
-
-async function githubPutFile(url, base64Content, message, sha) {
-  const body = {message, content: base64Content, branch: 'main'};
-  if (sha) body.sha = sha;
-  const res = await fetch(url, {
-    method: 'PUT',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: 'Bearer ' + githubToken,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(body)
+  if (body) {
+    if (!githubToken) throw Error(tr('Reconnect to GitHub.', 'أعد الاتصال بـ GitHub.'));
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(STUDIO_GIT_API + path, {
+    method, headers, body: body && JSON.stringify(body),
+    credentials: 'omit', redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.timeout(30000)
   });
-  if (!res.ok) throw new Error('GitHub PUT HTTP ' + res.status);
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      githubToken = '';
+      updateGitControls();
+    }
+    if (method === 'PATCH' && (res.status === 409 || res.status === 422)) throw studioConflict();
+    throw Error('GitHub HTTP ' + res.status);
+  }
   return res.json();
 }
 
-async function publishAssetToGithub() {
+// Read by blob ID from one immutable tree. A truncated listing cannot prove absence.
+async function readStudioTree(ref) {
+  const tree = await studioGit('trees/' + ref + '?recursive=1');
+  if (tree.truncated !== false || !Array.isArray(tree.tree)) {
+    throw Error(tr('Incomplete GitHub tree.', 'قائمة ملفات GitHub غير مكتملة.'));
+  }
+  const files = new Map();
+  for (const item of tree.tree) {
+    if (item.type === 'blob' && item.path.startsWith('content/')) {
+      files.set(item.path, gitSha(item.sha));
+    }
+  }
+  return {sha: gitSha(tree.sha), files};
+}
+
+async function readStudioDocument(kind, sha) {
+  const blob = await studioGit('blobs/' + sha);
+  if (blob.sha !== sha || blob.encoding !== 'base64' || blob.size > STUDIO_MAX_BYTES) {
+    throw Error(tr('Invalid content blob.', 'ملف المحتوى غير صالح.'));
+  }
+  const bytes = Uint8Array.from(atob(blob.content), c => c.charCodeAt(0));
+  if (bytes.length !== blob.size) throw Error(tr('Incomplete download.', 'التنزيل غير مكتمل.'));
+  const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+  if (data?.schemaVersion !== 1 || !Number.isInteger(data.revision) ||
+      data.revision < 1 || data.revision > 2147483647 ||
+      (kind === 'assets' && !data.assets) || (kind === 'locale' && !data.strings)) {
+    throw Error(tr('Unsupported content version.', 'إصدار محتوى غير مدعوم.'));
+  }
+  return data;
+}
+
+async function loadStudioDocuments() {
+  const panels = ['assets', 'catalogs'].flatMap(name =>
+    ['tree', 'panel', 'inspector'].map(area => $(name + '-' + area)));
+  for (const panel of panels) panel.inert = true;
+  try {
+    const {files} = await readStudioTree('main');
+    const results = await Promise.allSettled(Object.entries(STUDIO_PATHS).map(async ([kind, path]) => {
+      const sha = files.get(path) ?? null;
+      const data = sha ? await readStudioDocument(kind, sha) : studioDocument(kind);
+      studioBases.set(kind, {sha, files, data: structuredClone(data)});
+      if (kind === 'assets') assetManifest = data;
+      if (kind === 'locale') localeData = data;
+      if (kind === 'catalog') catalogData = data;
+    }));
+    if (mode === 'assets') renderAssetsStudio();
+    if (mode === 'catalogs') renderCatalogsStudio();
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason;
+    }
+  } catch (err) {
+    studioMessage(tr('Some files could not load. Export edits before refreshing. ',
+      'تعذّر تحميل بعض الملفات. صدّر التعديلات قبل تحديث الصفحة. ') + err.message, true);
+  } finally {
+    for (const panel of panels) panel.inert = false;
+  }
+}
+
+function assetCandidate(base, slotKey, pending) {
+  // Publish only this slot and the strips superseded by its master sheet.
+  const data = structuredClone(base.data);
+  const entry = structuredClone(ensureAssetEntry(slotKey));
+  if (pending) {
+    entry.file = 'content/assets/files/' + slotKey + '.' + pending.sha256 + '.' + pending.ext;
+    entry.sha256 = pending.sha256;
+    entry.bytes = pending.bytes;
+  }
+  if (!entry.file || !entry.bytes) {
+    throw Error(tr('Stage a file first.', 'اختر ملفًا أولًا.'));
+  }
+  entry.updatedAt = new Date().toISOString();
+  data.assets[slotKey] = entry;
+  for (const state of Object.keys(entry.spriteSheet?.stateFrames ?? {})) {
+    const strip = slotKey + '.' + state;
+    if (!Object.hasOwn(assetManifest.assets, strip)) delete data.assets[strip];
+  }
+  return data;
+}
+
+function acceptStudioCommit(kind, attempt) {
+  const {data, files, sha, slotKey, pending} = attempt;
+  studioBases.set(kind, {data, files, sha});
+  const draft = studioDocument(kind);
+  draft.revision = data.revision;
+  if (kind === 'assets') {
+    const entry = data.assets[slotKey];
+    // Keep edits made during upload, including a newly staged replacement.
+    const local = draft.assets[slotKey] ??= structuredClone(entry);
+    Object.assign(local, {file: entry.file, bytes: entry.bytes, updatedAt: entry.updatedAt});
+    if (entry.sha256) local.sha256 = entry.sha256;
+    if (pendingUploads.get(slotKey) === pending) pendingUploads.delete(slotKey);
+    if (mode === 'assets') renderAssetsStudio();
+  } else if (kind === 'catalog') {
+    $('catalog-rev').textContent = tr('Revision ', 'الإصدار ') + data.revision;
+  }
+  const more = hasStudioEdits()
+    ? tr(' More edits remain in this tab.', ' توجد تعديلات أخرى في هذه الصفحة.') : '';
+  studioMessage(tr('Published revision ', 'تم نشر الإصدار ') + data.revision + '.' + more);
+}
+
+async function stageBlob(path, content, encoding) {
+  const blob = await studioGit('blobs', 'POST', {content, encoding});
+  return {path, type: 'blob', mode: '100644', sha: gitSha(blob.sha)};
+}
+
+function studioConflict() {
+  return Error(tr(
+    'GitHub changed. Your draft is here. Export it, then reopen and compare.',
+    'تغيّر المحتوى في GitHub. مسودتك محفوظة هنا. صدّرها ثم افتح الصفحة وقارن التغييرات.'
+  ));
+}
+
+async function commitStudioDocument(kind, base) {
+  const path = STUDIO_PATHS[kind];
+  const slotKey = kind === 'assets' ? activeSlotKey() : null;
+  const pending = pendingUploads.get(slotKey);
+  const data = slotKey ? assetCandidate(base, slotKey, pending) : structuredClone(studioDocument(kind));
+  data.revision = base.sha ? base.data.revision + 1 : 1;
+  const json = JSON.stringify(data, null, 2) + '\n';
+  if (data.revision > 2147483647 || new TextEncoder().encode(json).length > STUDIO_MAX_BYTES) {
+    throw Error(tr('Content exceeds the revision or size limit.', 'تجاوز المحتوى حد الإصدار أو الحجم.'));
+  }
+
+  const ref = await studioGit('ref/heads/main');
+  const parent = gitSha(ref.object?.sha);
+  const head = await studioGit('commits/' + parent);
+  const current = await readStudioTree(gitSha(head.tree?.sha));
+  const remoteSha = current.files.get(path) ?? null;
+  // A timeout can happen after GitHub advanced main. Confirm the exact writes
+  // before retrying so a lost response never creates a second revision.
+  if (base.attempt && base.attempt.changes.every(file => current.files.get(file.path) === file.sha)) {
+    acceptStudioCommit(kind, base.attempt);
+    return;
+  }
+  if (remoteSha !== base.sha) throw studioConflict();
+  if (slotKey) {
+    const oldPath = base.data.assets[slotKey]?.file;
+    if (oldPath && base.files.get(oldPath) !== current.files.get(oldPath)) throw studioConflict();
+  }
+  const manifest = await stageBlob(path, json, 'utf-8');
+  const changes = [manifest];
+  if (pending) {
+    const media = await stageBlob(data.assets[slotKey].file, pending.base64, 'base64');
+    const existing = current.files.get(media.path);
+    if (existing && existing !== media.sha) throw studioConflict();
+    changes.push(media);
+  }
+  const tree = await studioGit('trees', 'POST', {base_tree: current.sha, tree: changes});
+  const commit = await studioGit('commits', 'POST', {
+    message: 'Publish ' + (slotKey ?? kind) + ' rev ' + data.revision,
+    tree: gitSha(tree.sha), parents: [parent]
+  });
+  const sha = gitSha(commit.sha);
+  for (const file of changes) current.files.set(file.path, file.sha);
+  base.attempt = {changes, data, files: current.files, sha: manifest.sha, slotKey, pending};
+  // Only this fast-forward makes the staged blobs visible to the Android feed.
+  const updated = await studioGit('refs/heads/main', 'PATCH', {sha, force: false});
+  if (updated.object?.sha !== sha) throw Error(tr('Unconfirmed commit.', 'لم يتم تأكيد الحفظ.'));
+  acceptStudioCommit(kind, base.attempt);
+}
+
+async function publishStudio(kind) {
   if (!gitEnabled) {
     return status(tr('Open the hosted GitHub Game Builder to publish directly.', 'افتح منشئ اللعبة على GitHub للنشر المباشر.'), true);
   }
-  if (!githubToken) {
-    return requestAccess(false);
+  if (studioPublishing || githubBusy) {
+    return status(tr('A GitHub operation is in progress.', 'المزامنة مع GitHub قيد التنفيذ.'), true);
   }
-  const slot = slotById(selectedAssetId);
-  const slotKey = activeSlotKey();
-  const pending = pendingUploads.get(slotKey);
-  const entry = ensureAssetEntry(slotKey);
-  const supportsAnim = isActorSlot(slot) || slot.cat === 'vfx';
+  const base = studioBases.get(kind);
+  if (!base) {
+    return studioMessage(tr('Source unavailable. Export edits before refreshing.',
+      'المصدر غير متاح. صدّر التعديلات قبل تحديث الصفحة.'), true);
+  }
+  if (!githubToken) return requestAccess(false, () => publishStudio(kind));
+  studioPublishing = true;
+  studioMessage(tr('Publishing to GitHub…', 'جارٍ النشر على GitHub…'));
   try {
-    status(tr('Publishing asset to GitHub…', 'جاري رفع الأصل إلى GitHub…'));
-    let fileRel = entry.file;
-    let sha256 = entry.sha256;
-    let bytes = entry.bytes;
-    if (pending) {
-      const filename = `${slotKey}.${pending.ext}`;
-      fileRel = `content/assets/files/${filename}`;
-      const existing = await githubGetJson(ASSET_FILES_BASE + filename);
-      await githubPutFile(
-        ASSET_FILES_BASE + filename,
-        pending.base64,
-        `Attach asset ${slotKey}`,
-        existing?.sha
-      );
-      sha256 = pending.sha256;
-      bytes = pending.bytes;
-    }
-    const remoteManifest = await githubGetJson(ASSET_MANIFEST_ENDPOINT);
-    if (remoteManifest?.content) {
-      assetManifest = JSON.parse(atob(remoteManifest.content.replace(/\s+/g, '')));
-      assetManifestSha = remoteManifest.sha;
-    }
-    assetManifest.revision = (assetManifest.revision || 0) + 1;
-    const cols = Math.max(1, Number($('asset-cols').value) || 1);
-    const rows = Math.max(1, Number($('asset-rows').value) || 1);
-    const frameCount = Math.max(1, Math.min(cols * rows, Number($('asset-frames').value) || 1));
-    const fps = Math.max(1, Math.min(60, Number($('asset-fps').value) || 10));
-    const hasStateFrames = entry.spriteSheet?.stateFrames && Object.keys(entry.spriteSheet.stateFrames).length > 0;
-    const includeSheet = supportsAnim && (cols > 1 || rows > 1 || frameCount > 1 || selectedAnimState || hasStateFrames);
-    assetManifest.assets[slotKey] = {
-      file: fileRel,
-      bytes,
-      anchorX: Number($('asset-anchor-x').value),
-      anchorY: Number($('asset-anchor-y').value),
-      scale: Number($('asset-scale').value),
-      ...(sha256 ? {sha256} : {}),
-      ...(includeSheet ? {
-        spriteSheet: {
-          columns: cols,
-          rows,
-          frameCount,
-          fps,
-          loop: $('asset-loop').checked,
-          ...(isActorSlot(slot) && selectedAnimState ? {state: selectedAnimState} : {}),
-          ...(hasStateFrames ? {stateFrames: entry.spriteSheet.stateFrames} : {})
-        }
-      } : {}),
-      updatedAt: new Date().toISOString()
-    };
-    // Strip any incomplete draft entries (file === "" or bytes <= 0) so Android
-    // AssetManifest.parse() never rejects the published manifest.
-    for (const [k, v] of Object.entries(assetManifest.assets)) {
-      if (!v || !v.file || !(v.bytes > 0)) delete assetManifest.assets[k];
-    }
-    const put = await githubPutFile(
-      ASSET_MANIFEST_ENDPOINT,
-      utf8ToBase64(JSON.stringify(assetManifest, null, 2) + '\n'),
-      `Update asset manifest rev ${assetManifest.revision} (${slotKey})`,
-      assetManifestSha
-    );
-    assetManifestSha = put.content.sha;
-    pendingUploads.delete(slotKey);
-    status(tr(`Published ${slotKey} (manifest rev ${assetManifest.revision}).`, `تم نشر ${slotKey} (الإصدار ${assetManifest.revision}).`));
-    renderAssetsStudio();
+    await commitStudioDocument(kind, base);
   } catch (err) {
-    status(tr('Asset publish failed: ', 'فشل نشر الأصل: ') + err.message, true);
+    studioMessage(err.message + tr(' Draft kept. Retry to check the remote version.',
+      ' بقيت المسودة. أعد المحاولة للتحقق من الإصدار المنشور.'), true);
+  } finally {
+    studioPublishing = false;
   }
 }
 
@@ -765,22 +885,22 @@ function renderCatalogsStudio() {
 
   const gatesBody = $('catalog-gates-body');
   gatesBody.replaceChildren();
-  for (const [key, g] of Object.entries(catalogData.gates)) {
+  for (const [key, g] of Object.entries(catalogData.gates ?? {})) {
     const trEl = document.createElement('tr');
     trEl.innerHTML = `<td><strong>${g.label}</strong></td>
       <td><input type="number" min="0" max="200" data-g="${key}" data-f="unlockLevel" value="${g.unlockLevel}"></td>
       <td><input type="number" min="0" max="500" data-g="${key}" data-f="prevClears" value="${g.prevClears}"></td>
       <td><input type="number" min="1" max="15" data-g="${key}" data-f="waves" value="${g.waves}"></td>
-      <td><input type="number" min="0" max="100" step="0.01" data-g="${key}" data-f="mythicPct" value="${g.mythicPct}"></td>`;
+      <td><input type="number" min="0" max="100" step="0.01" data-g="${key}" data-f="mythicPct" value="${g.mythicPct}" title="${tr('Metadata only — live Mythic odds are in Loot & Forge.', 'للعرض فقط — نسب الميثك الفعلية في تبويب الغنائم والحدادة.')}"></td>`;
     gatesBody.append(trEl);
   }
   const enemiesBody = $('catalog-enemies-body');
   enemiesBody.replaceChildren();
-  for (const [key, e] of Object.entries(catalogData.enemies)) {
+  for (const [key, e] of Object.entries(catalogData.enemies ?? {})) {
     const slot = ASSET_SLOTS.find(s => s.id === 'enemy.' + key);
     const trEl = document.createElement('tr');
     trEl.innerHTML = `<td><strong>${slot ? slotName(slot) : key}</strong><code>${key}</code></td>
-      <td><select data-e="${key}" data-f="type">
+      <td><select data-e="${key}" data-f="type" title="${tr('Metadata only — archetype is compiled in the runtime.', 'للعرض فقط — نوع القتال مدمج في النسخة الحالية.')}">
         ${['swarm', 'tank', 'ranged', 'caster', 'assassin', 'summoner', 'bruiserBoss']
           .map(t => `<option value="${t}" ${e.type === t ? 'selected' : ''}>${t}</option>`).join('')}
       </select></td>
@@ -816,10 +936,14 @@ function renderCatalogsStudio() {
   const skillsMap = catalogData.skills ?? DEFAULT_CATALOG.skills;
   skillsBody.replaceChildren();
   for (const [node, cfg] of Object.entries(skillsMap)) {
+    const isMetaPerRank = node === 'monarchWill';
+    const metaTitle = isMetaPerRank
+      ? ` title="${tr('Metadata only — Monarch Will uses maxRank (+1 shadow per 3 ranks).', 'للعرض فقط — إرادة الملك تستخدم الحد الأقصى (+1 ظل لكل 3 رتب).')}"`
+      : '';
     const trEl = document.createElement('tr');
-    trEl.innerHTML = `<td><strong>${node}</strong></td>
-      <td><input type="number" min="1" max="30" data-sk="${node}" data-f="maxRank" value="${cfg.maxRank}"></td>
-      <td><input type="number" min="0.1" max="100" step="0.1" data-sk="${node}" data-f="perRankPct" value="${cfg.perRankPct}"></td>`;
+    trEl.innerHTML = `<td><strong>${node}</strong>${isMetaPerRank ? ` <small class="mono-note">${tr('(per-rank meta)', '(بيانات فقط)')}</small>` : ''}</td>
+      <td><input type="number" min="1" max="50" data-sk="${node}" data-f="maxRank" value="${cfg.maxRank}"></td>
+      <td><input type="number" min="0.1" max="100" step="0.1" data-sk="${node}" data-f="perRankPct" value="${cfg.perRankPct}"${metaTitle}></td>`;
     skillsBody.append(trEl);
   }
   const localeBody = $('catalog-locale-body');
@@ -833,57 +957,6 @@ function renderCatalogsStudio() {
     localeBody.append(trEl);
   }
   $('catalog-rev').textContent = tr(`Revision ${catalogData.revision}`, `الإصدار ${catalogData.revision}`);
-}
-
-async function publishLocaleToGithub() {
-  if (!gitEnabled) {
-    return status(tr('Open the hosted GitHub Game Builder to publish directly.', 'افتح منشئ اللعبة على GitHub للنشر المباشر.'), true);
-  }
-  if (!githubToken) {
-    return requestAccess(false);
-  }
-  try {
-    status(tr('Publishing strings.json to GitHub…', 'جاري نشر الترجمة…'));
-    const remote = await githubGetJson(LOCALE_ENDPOINT);
-    if (remote?.sha) localeSha = remote.sha;
-    localeData.revision = (localeData.revision || 0) + 1;
-    const put = await githubPutFile(
-      LOCALE_ENDPOINT,
-      utf8ToBase64(JSON.stringify(localeData, null, 2) + '\n'),
-      `Publish locale strings rev ${localeData.revision}`,
-      localeSha
-    );
-    localeSha = put.content.sha;
-    status(tr(`Published strings.json rev ${localeData.revision}.`, `تم نشر الترجمة (الإصدار ${localeData.revision}).`));
-  } catch (err) {
-    status(tr('Locale publish failed: ', 'فشل نشر الترجمة: ') + err.message, true);
-  }
-}
-
-async function publishCatalogToGithub() {
-  if (!gitEnabled) {
-    return status(tr('Open the hosted GitHub Game Builder to publish directly.', 'افتح منشئ اللعبة على GitHub للنشر المباشر.'), true);
-  }
-  if (!githubToken) {
-    return requestAccess(false);
-  }
-  try {
-    status(tr('Publishing catalog to GitHub…', 'جاري نشر بيانات اللعبة…'));
-    const remote = await githubGetJson(CATALOG_ENDPOINT);
-    if (remote?.sha) catalogSha = remote.sha;
-    catalogData.revision = (catalogData.revision || 0) + 1;
-    const put = await githubPutFile(
-      CATALOG_ENDPOINT,
-      utf8ToBase64(JSON.stringify(catalogData, null, 2) + '\n'),
-      `Publish game catalog rev ${catalogData.revision}`,
-      catalogSha
-    );
-    catalogSha = put.content.sha;
-    status(tr(`Published catalog rev ${catalogData.revision}.`, `تم نشر بيانات اللعبة (الإصدار ${catalogData.revision}).`));
-    renderCatalogsStudio();
-  } catch (err) {
-    status(tr('Catalog publish failed: ', 'فشل نشر بيانات اللعبة: ') + err.message, true);
-  }
 }
 
 function wireStudioEvents() {
@@ -985,6 +1058,7 @@ function wireStudioEvents() {
       const key = activeSlotKey();
       const entry = ensureAssetEntry(key);
       entry.spriteSheet = {
+        ...entry.spriteSheet,
         columns: Math.max(1, Number($('asset-cols').value) || 1),
         rows: Math.max(1, Number($('asset-rows').value) || 1),
         frameCount: Math.max(1, Number($('asset-frames').value) || 1),
@@ -1015,7 +1089,16 @@ function wireStudioEvents() {
       status(tr('Prompt selected — press Ctrl+C.', 'تم تحديد النص — اضغط Ctrl+C.'));
     }
   };
-  $('asset-publish').onclick = publishAssetToGithub;
+  $('asset-publish').onclick = () => publishStudio('assets');
+  $('asset-export-file').onclick = () => {
+    const key = activeSlotKey();
+    const pending = pendingUploads.get(key);
+    if (!pending) return;
+    const link = document.createElement('a');
+    link.download = key + '.' + pending.ext;
+    link.href = pending.dataUrl;
+    link.click();
+  };
   $('asset-add-variant').onclick = () => {
     const cur = slotById(selectedAssetId);
     const cls = cur.id.startsWith('char.hunter.') ? cur.id.split('.')[2] : 'novice';
@@ -1190,7 +1273,7 @@ function wireStudioEvents() {
   };
   $('asset-export-manifest').onclick = () => downloadJson('manifest.json', assetManifest);
   $('catalog-export').onclick = () => downloadJson('catalog.json', catalogData);
-  $('catalog-publish').onclick = publishCatalogToGithub;
+  $('catalog-publish').onclick = () => publishStudio('catalog');
   $('catalog-gates-body').oninput = e => {
     const t = e.target;
     if (t.dataset.g && t.dataset.f) catalogData.gates[t.dataset.g][t.dataset.f] = Number(t.value);
@@ -1232,7 +1315,7 @@ function wireStudioEvents() {
     localeData.strings[t.dataset.loc][t.dataset.lang] = t.value;
   };
   $('locale-export').onclick = () => downloadJson('strings.json', localeData);
-  $('locale-publish').onclick = publishLocaleToGithub;
+  $('locale-publish').onclick = () => publishStudio('locale');
 }
 
 // Master Sprite-Sheet Atlas cell picker (1 image -> built-in + custom actions, up to 64x64)
@@ -1413,47 +1496,5 @@ window.addEventListener('DOMContentLoaded', () => {
   wireStudioEvents();
   requestAnimationFrame(drawAnimPreview);
   requestAnimationFrame(drawAtlasPreview);
-  if (gitEnabled) {
-    // Load live published files via raw.githubusercontent.com first (no API rate
-    // limit, always shows previous integrated assets & configs on refresh).
-    const bust = '?t=' + Date.now();
-    fetch(ASSET_MANIFEST_RAW + bust, {cache: 'no-store'})
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data?.assets) {
-          assetManifest = data;
-          if (mode === 'assets') renderAssetsStudio();
-        }
-      }).catch(() => {});
-    fetch(CATALOG_RAW + bust, {cache: 'no-store'})
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data?.gates) {
-          catalogData = data;
-          if (mode === 'catalogs') renderCatalogsStudio();
-        }
-      }).catch(() => {});
-    fetch(LOCALE_RAW + bust, {cache: 'no-store'})
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data?.strings) {
-          localeData = data;
-          if (mode === 'catalogs') renderCatalogsStudio();
-        }
-      }).catch(() => {});
-    // Also grab SHAs when available via GitHub API for direct publishing.
-    githubGetJson(ASSET_MANIFEST_ENDPOINT).then(res => {
-      if (res?.sha) assetManifestSha = res.sha;
-      if (res?.content && !Object.keys(assetManifest.assets).length) {
-        assetManifest = JSON.parse(atob(res.content.replace(/\s+/g, '')));
-        if (mode === 'assets') renderAssetsStudio();
-      }
-    }).catch(() => {});
-    githubGetJson(CATALOG_ENDPOINT).then(res => {
-      if (res?.sha) catalogSha = res.sha;
-    }).catch(() => {});
-    githubGetJson(LOCALE_ENDPOINT).then(res => {
-      if (res?.sha) localeSha = res.sha;
-    }).catch(() => {});
-  }
+  if (gitEnabled) loadStudioDocuments();
 });
