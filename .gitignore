@@ -7,3 +7,9 @@
 !/content/maps/
 /content/maps/*
 !/content/maps/world.json
+!/docs/
+/docs/*
+!/docs/index.html
+!/docs/editor.js
+!/docs/editor.css
+!/docs/.nojekyll

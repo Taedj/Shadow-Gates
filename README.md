@@ -2,7 +2,7 @@
 
 Android development builds and world data for Shadow Gates, a 2.5D action RPG.
 
-[Download the latest Android debug APK](https://github.com/Taedj/Shadow-Gates/releases/latest/download/app-debug.apk) · [Release notes](https://github.com/Taedj/Shadow-Gates/releases)
+[Open World Editor](https://taedj.github.io/Shadow-Gates/) · [Download the latest Android debug APK](https://github.com/Taedj/Shadow-Gates/releases/latest/download/app-debug.apk) · [Release notes](https://github.com/Taedj/Shadow-Gates/releases)
 
 ## Android updates
 
@@ -16,10 +16,12 @@ The phone update icon configures the [release index](https://github.com/Taedj/Sh
 
 ### Publish a map change
 
-1. Open the current [world file](https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/maps/world.json) in the World Editor. Edit the maps and export for Android.
-2. Keep both maps, the existing IDs and schema version 1. Increase the integer `revision` for each change. Keep the UTF-8 file at or below 64 KiB.
-3. Preview the export with **Import world for this session**. Check both travel doors and their arrival points.
-4. Replace `content/maps/world.json` on `main`. GitHub may cache the previous file for several minutes. Check the new revision on the next launch.
+1. Open the [World Editor](https://taedj.github.io/Shadow-Gates/). It loads the current maps from `main`.
+2. For publishing, create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new?name=Shadow+Gates+World+Editor&target_name=Taedj&contents=write). Choose **Only select repositories → Taedj/Shadow-Gates** and **Contents → Read and write**. Your GitHub account needs write access.
+3. Turn on **Auto-publish** and enter the token in the editor. It commits valid changes after a three-second pause. For manual publishing, edit first and click **Publish to GitHub**. The token stays in page memory until disconnect, reload or close.
+4. Check the live revision after publishing. GitHub may cache the previous map for a few minutes. In the Android game, refresh in Settings and restart to use the new revision.
+
+If the file has changed since you opened it, export your draft before reloading and reapplying your edits. The editor checks the file version on every write.
 
 To roll back, restore an earlier file from Git history and give it a revision higher than the most recent publication.
 
