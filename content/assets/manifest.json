@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 6,
+  "revision": 7,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.webp",
@@ -27,6 +27,23 @@
         "state": "death"
       },
       "updatedAt": "2026-12-27T12:55:51.944Z"
+    },
+    "char.hunter.novice.idle": {
+      "file": "content/assets/files/char.hunter.novice.idle.webp",
+      "bytes": 910794,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "sha256": "e418cf70373bac3117237a05e50d9eeface44f1aa041eb2d6a9f837bf6ca1120",
+      "spriteSheet": {
+        "columns": 4,
+        "rows": 1,
+        "frameCount": 4,
+        "fps": 8,
+        "loop": true,
+        "state": "idle"
+      },
+      "updatedAt": "2026-12-27T13:01:57.242Z"
     }
   }
 }
