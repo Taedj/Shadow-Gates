@@ -756,8 +756,10 @@ function drawArtAndZones(screen, scale) {
     const portalImg = skinOf(id, style) === 'hub_portal'
       ? resolveSceneImage('prop.hub_portal', gateArt)
       : null;
+    const shortId = id.startsWith(mapId + '_') ? id.slice(mapId.length + 1) : id;
     const propImg = !portalImg
       ? (resolveSceneImage('prop.' + id, null) ||
+         (shortId !== id ? resolveSceneImage('prop.' + shortId, null) : null) ||
          (style.skin ? resolveSceneImage('prop.' + style.skin, null) : null) ||
          resolveSceneImage('prop.' + style.kind, null))
       : null;
