@@ -86,6 +86,24 @@ void verify(String root) {
   invalidWorld['maps']['wilderness_north']['rules'] = {'speed': 5.1};
   content(world).writeAsStringSync(jsonEncode(invalidWorld));
   check('speed above maximum', error: world);
+  final orientedWorld = jsonDecode(fixture) as Map<String, dynamic>;
+  final objects = orientedWorld['maps']['city_main']['objects'] as Map;
+  final prop = {
+    'position': [0, 0],
+    'kind': 'tree',
+    'radius': 1,
+    'height': 2,
+    'scale': 1,
+    'rotation': -90,
+    'rotationX': 90,
+    'rotationY': 45,
+  };
+  objects['prop_orientation_fixture'] = prop;
+  content(world).writeAsStringSync(jsonEncode(orientedWorld));
+  check('valid X, Y and Z artwork orientation');
+  prop['rotationX'] = 361;
+  content(world).writeAsStringSync(jsonEncode(orientedWorld));
+  check('X orientation above maximum', error: world);
   content(world).writeAsStringSync(fixture);
 
   write(manifest, {

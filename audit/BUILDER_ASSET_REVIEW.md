@@ -38,6 +38,12 @@ Additional outfits use `char.hunter.<class>.armor_<rarity>` or `weapon_<rarity>`
 
 The simulated revisions exist only in isolated fixtures. Arabic and English projection and source labels were checked at 844 × 390 and 1280 × 720 in the simulated editor. Visual layout and active phone revisions are `Pending`. The Android startup path still refreshes world and media separately. A map update can therefore pair with an earlier or later set of images. [R-21](TECHNICAL_RISKS.md)
 
+## Three-axis props and four-way actors · 2026-12-28
+
+- `Unit-Tested` locally · The Scene and Flutter tests agree on the ground-anchored transform for X 90°, Y 30° and Z −90°. Tests cover styled placement export, reload, deletion, undo, collision scale and camera-edge visibility. Invalid X angles are rejected by both local validators.
+- `Unit-Tested` · The master-sheet picker maps front and back cells through simulated publication. The combat preview checks front, back, mirrored and explicit side frames. Flutter pixel tests check all four hunter views, the Frost Lancer's back view and a shadow's front view with synthetic frames and health indicators. Generated actor shapes also use directional face cues.
+- `Source-Verified` · Manifest 48 has action mappings for the novice hunter and three shadow tiers. It lacks separate facing mappings. Real front and back artwork, hosted deployment, Android build 12 and device verification are `Pending`. [Editing instructions](../gdd/WORLD_MAP_CONTRACT.md#actor-facing)
+
 ## Evidence and limits
 
 - `Unit-Tested` · An isolated Flutter run loaded revision 43 through the real AssetSync decoder using local file reads. All seven lengths and digests matched. The decoded images totaled 6,864,896 pixels, about 26.2 MiB at four bytes per pixel before additional copies. Device memory profiling is `Pending`.

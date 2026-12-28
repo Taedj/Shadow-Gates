@@ -71,8 +71,48 @@ class CapabilityRegistry {
     helpAr: 'مضاعف سرعة المشي والاندفاع لهذه الخريطة (0.1–5.0، الافتراضي 1.0).',
   );
 
+  static const propRotationX = CapabilityField(
+    id: 'prop.rotation.x',
+    path: 'maps.<mapId>.objects.<id>.rotationX',
+    type: 'number',
+    defaultValue: 0.0,
+    min: -360,
+    max: 360,
+    support: CapabilitySupport.live,
+    minBuild: '1.0.11+12',
+    helpEn: 'Tilt the artwork about its horizontal axis at the ground anchor.',
+    helpAr: 'أمل الصورة حول محورها الأفقي عند نقطة ارتكازها على الأرض.',
+  );
+
+  static const propRotationY = CapabilityField(
+    id: 'prop.rotation.y',
+    path: 'maps.<mapId>.objects.<id>.rotationY',
+    type: 'number',
+    defaultValue: 0.0,
+    min: -360,
+    max: 360,
+    support: CapabilitySupport.live,
+    minBuild: '1.0.11+12',
+    helpEn: 'Turn the artwork about its upright axis at the ground anchor.',
+    helpAr: 'أدر الصورة حول محورها الرأسي عند نقطة ارتكازها على الأرض.',
+  );
+
+  static const actorFacing = CapabilityField(
+    id: 'actor.sprite.facing',
+    path: 'assets.<slotId>.spriteSheet.stateFrames.<action>_<direction>',
+    type: 'frameIndices',
+    defaultValue: <int>[],
+    support: CapabilitySupport.live,
+    minBuild: '1.0.11+12',
+    helpEn: 'Map separate front, back and side frames in the master sheet.',
+    helpAr: 'عيّن إطارات مستقلة للأمام والخلف والجانبين في لوحة الحركات.',
+  );
+
   static const List<CapabilityField> all = [
     mapRulesSpeed,
+    propRotationX,
+    propRotationY,
+    actorFacing,
   ];
 
   static Map<String, dynamic> toJson() => {

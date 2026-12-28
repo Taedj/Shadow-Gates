@@ -36,7 +36,8 @@ class ProceduralRig {
     final bob = isMoving ? sin(animPhase).abs() * 0.14 : sin(animPhase) * 0.04;
     final base = proj.project(x, y, bob);
     final s = proj.scale * 0.44;
-    final dir = facingX >= 0 ? 1.0 : -1.0;
+    final facing = SpriteFacing.fromVector(facingX, facingY);
+    final dir = facing == SpriteFacing.left ? -1.0 : 1.0;
 
     // Ground contact shadow
     canvas.drawOval(
@@ -76,7 +77,8 @@ class ProceduralRig {
       time: (actionState != null && actionElapsed != null) ? actionElapsed : time,
       state: hState,
       fallbackStates: fallbacks,
-      flipX: dir < 0,
+      flipX: facingX < 0,
+      facing: facing,
       opacity: alpha,
     )) {
       return;
@@ -172,6 +174,27 @@ class ProceduralRig {
         ..strokeWidth = 1.5,
     );
 
+    if (facing == SpriteFacing.up) {
+      final mantle = Path()
+        ..moveTo(-s * 0.45, -s * 1.7)
+        ..lineTo(s * 0.45, -s * 1.7)
+        ..lineTo(s * (0.65 + sway), -s * 0.32)
+        ..lineTo(s * sway, -s * 0.16)
+        ..lineTo(s * (-0.65 + sway), -s * 0.32)
+        ..close();
+      canvas.drawPath(
+        mantle,
+        Paint()..color = const Color(0xFF111827).withValues(alpha: alpha),
+      );
+      canvas.drawPath(
+        mantle,
+        Paint()
+          ..color = auraColor.withValues(alpha: alpha * 0.65)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
+
     // Head & glowing Hunter eyes
     canvas.drawCircle(
       Offset(0, -s * 2.1),
@@ -188,15 +211,16 @@ class ProceduralRig {
       hairPath,
       Paint()..color = const Color(0xFF020617).withValues(alpha: alpha),
     );
-    // Glowing eye slit
-    canvas.drawLine(
-      Offset(s * 0.12, -s * 2.1),
-      Offset(s * 0.34, -s * 2.12),
-      Paint()
+    if (facing != SpriteFacing.up) {
+      final eye = Paint()
         ..color = auraColor.withValues(alpha: alpha)
         ..strokeWidth = 2.8
-        ..strokeCap = StrokeCap.round,
-    );
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(s * 0.12, -s * 2.1), Offset(s * 0.34, -s * 2.12), eye);
+      if (facing == SpriteFacing.down) {
+        canvas.drawLine(Offset(-s * 0.12, -s * 2.1), Offset(-s * 0.34, -s * 2.12), eye);
+      }
+    }
 
     // Procedural weapon scaled & colored by equipped rarity
     final weaponColor = Color(weaponRarity.colorHex);
@@ -256,7 +280,8 @@ class ProceduralRig {
     final hover = 0.08 + sin(unit.animPhase) * 0.08;
     final base = proj.project(unit.x, unit.y, hover);
     final s = proj.scale * (unit.sourceKind.isBoss ? 0.52 : 0.36 + unit.tier.index * 0.03);
-    final dir = unit.facingX >= 0 ? 1.0 : -1.0;
+    final facing = SpriteFacing.fromVector(unit.facingX, unit.facingY);
+    final dir = facing == SpriteFacing.left ? -1.0 : 1.0;
     final tierColor = Color(unit.tier.auraColorHex);
 
     // Smoky pool colored by evolution tier
@@ -295,7 +320,8 @@ class ProceduralRig {
       },
       state: state,
       fallbackStates: [movement],
-      flipX: dir < 0,
+      flipX: unit.facingX < 0,
+      facing: facing,
     )) {
       _drawShadowHp(canvas, proj, unit, s, tierColor);
       return;
@@ -320,8 +346,7 @@ class ProceduralRig {
         ..strokeWidth = unit.tier == ShadowTier.commander ? 2.6 : 2.0,
     );
 
-    // Eyes
-    canvas.drawCircle(Offset(s * 0.16, -s * 1.55), s * 0.12, Paint()..color = const Color(0xFF38BDF8));
+    _drawEyes(canvas, facing, s, -s * 1.55, const Color(0xFF38BDF8));
     if (unit.sourceKind.isBoss || unit.tier == ShadowTier.commander) {
       // Horned knight plume
       final plume = Path()
@@ -333,6 +358,23 @@ class ProceduralRig {
     canvas.restore();
 
     _drawShadowHp(canvas, proj, unit, s, tierColor);
+  }
+
+  static void _drawEyes(
+    Canvas canvas,
+    SpriteFacing facing,
+    double scale,
+    double y,
+    Color color, {
+    double centerX = 0,
+  }) {
+    if (facing == SpriteFacing.up) return;
+    final paint = Paint()..color = color;
+    final offset = scale * 0.16;
+    canvas.drawCircle(Offset(centerX + offset, y), scale * 0.11, paint);
+    if (facing == SpriteFacing.down) {
+      canvas.drawCircle(Offset(centerX - offset, y), scale * 0.11, paint);
+    }
   }
 
   static void _drawShadowHp(Canvas canvas, IsoProjection proj, ShadowUnit unit, double s, Color tierColor) {
@@ -371,7 +413,8 @@ class ProceduralRig {
         ? (enemy.tier == EnemyTier.sovereign ? 0.78 : 0.68)
         : (enemy.kind == EnemyKind.brute ? 0.5 : 0.36) * enemy.tier.sizeScale;
     final s = proj.scale * baseScale;
-    final dir = enemy.facingX >= 0 ? 1.0 : -1.0;
+    final facing = SpriteFacing.fromVector(enemy.facingX, enemy.facingY);
+    final dir = facing == SpriteFacing.left ? -1.0 : 1.0;
     final tint = enemy.flashTimer > 0
         ? const Color(0xFFFFFFFF)
         : Color(enemy.kind.colorHex);
@@ -400,7 +443,8 @@ class ProceduralRig {
       },
       state: eState,
       fallbackStates: [movement],
-      flipX: dir < 0,
+      flipX: enemy.facingX < 0,
+      facing: facing,
     )) {
       _drawEnemyIndicators(canvas, proj, enemy, s, tint);
       return;
@@ -609,8 +653,7 @@ class ProceduralRig {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.0,
       );
-      canvas.drawCircle(Offset(s * 0.2, -s * 0.72), s * 0.1, Paint()..color = const Color(0xFFBEF264));
-      canvas.drawCircle(Offset(-s * 0.1, -s * 0.72), s * 0.1, Paint()..color = const Color(0xFFBEF264));
+      _drawEyes(canvas, facing, s, -s * 0.72, const Color(0xFFBEF264));
     } else if (enemy.kind == EnemyKind.serpent) {
       // Swamp Viper: S-curve coiled serpent + flared hood
       final coil = sin(enemy.animPhase * 1.6) * s * 0.22;
@@ -630,7 +673,7 @@ class ProceduralRig {
         Rect.fromCenter(center: Offset(s * 0.15, -s * 1.65), width: s * 0.85, height: s * 0.72),
         Paint()..color = const Color(0xFF064E3B),
       );
-      canvas.drawCircle(Offset(s * 0.3, -s * 1.72), s * 0.11, Paint()..color = const Color(0xFFFACC15));
+      _drawEyes(canvas, facing, s, -s * 1.72, const Color(0xFFFACC15), centerX: s * 0.15);
     } else if (enemy.kind == EnemyKind.wisp) {
       // Frost Wisp: floating 6-point crystal + orbiting shards
       final hover = -s * 1.35 + sin(enemy.animPhase) * s * 0.22;
@@ -678,13 +721,16 @@ class ProceduralRig {
           ..strokeWidth = 2.0,
       );
       // Pointed ears & eye
+      canvas.save();
+      if (!facing.isSide) canvas.translate(-s * 0.65, 0);
       final head = Path()
         ..moveTo(s * 0.45, -s * 1.05)
         ..lineTo(s * 0.65, -s * 1.45)
         ..lineTo(s * 0.95, -s * 0.98)
         ..close();
       canvas.drawPath(head, Paint()..color = tint);
-      canvas.drawCircle(Offset(s * 0.72, -s * 0.92), s * 0.09, Paint()..color = const Color(0xFF38BDF8));
+      _drawEyes(canvas, facing, s, -s * 1.05, const Color(0xFF38BDF8), centerX: s * 0.65);
+      canvas.restore();
     } else if (enemy.kind == EnemyKind.golem) {
       // Flame Golem: massive faceted monolith torso + floating rock fists
       final torso = Path()
@@ -726,8 +772,7 @@ class ProceduralRig {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.2,
       );
-      canvas.drawCircle(Offset(s * 0.14, hover - s * 1.52), s * 0.11, Paint()..color = const Color(0xFFE879F9));
-      canvas.drawCircle(Offset(-s * 0.14, hover - s * 1.52), s * 0.11, Paint()..color = const Color(0xFFE879F9));
+      _drawEyes(canvas, facing, s, hover - s * 1.52, const Color(0xFFE879F9));
     } else {
       // Goblin Stalker: crouched nimble silhouette with pointed ears
       final bodyRect = RRect.fromRectAndRadius(
@@ -751,8 +796,17 @@ class ProceduralRig {
       canvas.drawPath(ear, Paint()..color = tint);
     }
 
-    // Glowing eyes
-    canvas.drawCircle(Offset(s * 0.18, -s * (enemy.kind.isBoss ? 2.15 : 1.95)), s * 0.11, Paint()..color = tint);
+    if (enemy.kind.isBoss || const {
+      EnemyKind.goblin, EnemyKind.brute, EnemyKind.archer, EnemyKind.frostElf,
+      EnemyKind.golem, EnemyKind.wisp,
+    }.contains(enemy.kind)) {
+      final eyeHeight = switch (enemy.kind) {
+        EnemyKind.goblin => 1.75,
+        EnemyKind.wisp => 1.35,
+        _ => enemy.kind.isBoss ? 2.15 : 1.95,
+      };
+      _drawEyes(canvas, facing, s, -s * eyeHeight, tint);
+    }
     canvas.restore();
 
     _drawEnemyIndicators(canvas, proj, enemy, s, tint);

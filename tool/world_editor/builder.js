@@ -773,6 +773,23 @@ function drawPropImage(img, slot, portal, r, h) {
   else ctx.drawImage(img, ...dest);
 }
 
+// Keep in step with IsoProjection.propOrientation. The anchor is the origin.
+function propOrientation(style) {
+  const radians = Math.PI / 180;
+  const x = (style.rotationX ?? 0) * radians;
+  const y = (style.rotationY ?? 0) * radians;
+  const z = (style.rotation ?? 0) * radians;
+  const sinX = Math.sin(x), cosX = Math.cos(x);
+  const sinY = Math.sin(y), cosY = Math.cos(y);
+  const sinZ = Math.sin(z), cosZ = Math.cos(z);
+  const depth = 0.66 / 0.9;
+  const projectedX = -depth * sinY;
+  const projectedY = cosX + depth * cosY * sinX;
+  const shear = sinY * sinX;
+  return [cosZ * cosY - sinZ * projectedX, sinZ * cosY + cosZ * projectedX,
+    cosZ * shear - sinZ * projectedY, sinZ * shear + cosZ * projectedY, 0, 0];
+}
+
 function drawArtAndZones(screen, scale, painted = !!sceneBackground()) {
   const paintedCity = painted && rules().terrain === 'city';
   const objects = Object.entries(active().objects).sort(([a, left], [b, right]) =>
@@ -785,7 +802,6 @@ function drawArtAndZones(screen, scale, painted = !!sceneBackground()) {
     const [x, y] = screen(style.position);
     const h = scale * clampMetric(style.height, 64) * clampMetric(style.scale, 8);
     const r = scale * clampMetric(style.radius, 64) * clampMetric(style.scale, 8);
-    const rotRad = (Number(style.rotation) || 0) * Math.PI / 180;
     const portal = skinOf(id, style) === 'hub_portal';
     let img, slot;
     for (slot of propSlots(mapId, id, style)) {
@@ -809,7 +825,7 @@ function drawArtAndZones(screen, scale, painted = !!sceneBackground()) {
         ctx.ellipse(0, 0, r, r * 0.66 * 0.625, 0, 0, 2 * Math.PI);
         ctx.fill();
       }
-      if (rotRad) ctx.rotate(rotRad);
+      if (style.rotationX || style.rotationY || style.rotation) ctx.transform(...propOrientation(style));
       if (img) drawPropImage(img, slot, portal, r, h);
       else drawProp(id, style, 0, 0, r, h);
       ctx.restore();

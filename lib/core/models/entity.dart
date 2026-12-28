@@ -149,6 +149,7 @@ class AfterImage {
     required this.x,
     required this.y,
     required this.facingX,
+    this.facingY = 0,
     required this.colorHex,
     this.ttl = 0.26,
   }) : maxTtl = ttl;
@@ -156,6 +157,7 @@ class AfterImage {
   final double x;
   final double y;
   final double facingX;
+  final double facingY;
   final int colorHex;
   double ttl;
   final double maxTtl;
@@ -270,6 +272,7 @@ class RemoteHunter {
     this.x = 1.5,
     this.y = 0,
     this.facingX = 1,
+    this.facingY = 0,
     this.animPhase = 0,
   });
 
@@ -277,5 +280,6 @@ class RemoteHunter {
   double x;
   double y;
   double facingX;
+  double facingY;
   double animPhase;
 }

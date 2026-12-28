@@ -148,7 +148,10 @@ void main() {
     final atlas = await atlasRecorder.endRecording().toImage(128, 32);
     const sheet = SpriteSheetMeta(
       columns: 4, rows: 1, frameCount: 4,
-      stateFrames: {'idle': [0], 'walk': [1], 'attack': [2], 'hit': [3]},
+      stateFrames: {
+        'idle': [0], 'walk': [1], 'attack': [2], 'hit': [3],
+        'walk_up': [2], 'walk_down': [3],
+      },
     );
     WorldArtAssets.registerOverride('shadow.soldier', atlas, meta: sheet);
     WorldArtAssets.registerOverride('enemy.frostelf', atlas, meta: sheet);
@@ -184,6 +187,14 @@ void main() {
     unit.flashTimer = 0.14;
     await checkFrame(colors[3]);
     await checkFrame(colors[1], monster: true);
+    enemy.facingX = 0;
+    enemy.facingY = -1;
+    await checkFrame(colors[2], monster: true);
+    unit.flashTimer = 0;
+    unit.attackCooldown = 0;
+    unit.facingX = 0;
+    unit.facingY = 1;
+    await checkFrame(colors[3]);
     atlas.dispose();
   });
 
@@ -546,6 +557,73 @@ void main() {
 
     WorldArtAssets.registerOverride('enemy.goblin.walk', sheet, meta: metaLoop);
     expect(WorldArtAssets.metaFor('enemy.goblin.walk')?.frameCount, 6);
+  });
+
+  test('prop orientation projects all three axes around the ground point', () {
+    const prop = WorldObject(
+      id: 'example', regionId: 'city_main', kind: WorldObjectKind.tree,
+      x: 0, y: 0, radius: 1, height: 2, scale: 1, variant: '',
+      rotationX: 90, rotationY: 30, rotation: -90,
+    );
+    final matrix = IsoProjection.propOrientation(prop);
+    // This is the same authored transform exercised by the Builder test.
+    expect(matrix.entry(0, 0), closeTo(-0.366667, 1e-6));
+    expect(matrix.entry(1, 0), closeTo(-0.866025, 1e-6));
+    expect(matrix.entry(0, 1), closeTo(0.635085, 1e-6));
+    expect(matrix.entry(1, 1), closeTo(-0.5, 1e-6));
+    expect(matrix.entry(0, 3), 0);
+    expect(matrix.entry(1, 3), 0);
+  });
+
+  test('actor facing paints front, back and side frames from the authored atlas', () async {
+    const colors = [0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00];
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (var i = 0; i < colors.length; i++) {
+      canvas.drawRect(
+        ui.Rect.fromLTWH(i * 8.0, 0, 8, 8),
+        ui.Paint()..color = ui.Color(colors[i]),
+      );
+    }
+    final sheet = await recorder.endRecording().toImage(32, 8);
+    const slot = 'char.hunter.novice';
+    WorldArtAssets.registerOverride(
+      slot,
+      sheet,
+      meta: SpriteSheetMeta.fromJson({
+        'columns': 4,
+        'stateFrames': {
+          'walk_up': [0],
+          'walk_down': [1],
+          'walk_left': [2],
+          'walk_right': [3],
+        },
+      }, slot),
+    );
+    final legacy = await _makeTestImage(0xFFFFFFFF);
+    WorldArtAssets.registerOverride('$slot.walk', legacy);
+    const directions = [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)];
+    for (var i = 0; i < directions.length; i++) {
+      final (dx, dy) = directions[i];
+      final picture = ui.PictureRecorder();
+      ProceduralRig.drawHunter(
+        ui.Canvas(picture),
+        const IsoProjection(
+          center: ui.Offset(32, 40), scale: 20, cameraX: 0, cameraY: 0,
+        ),
+        x: 0, y: 0, facingX: dx, facingY: dy,
+        animPhase: 0, squash: 1, flash: 0,
+        aura: AuraSkin.none, weaponRarity: ItemRarity.common,
+        hunterClass: HunterClass.novice, time: 1, isMoving: true,
+      );
+      final image = await picture.endRecording().toImage(64, 64);
+      final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final pixel = data.getUint32((30 * 64 + 32) * 4);
+      expect(pixel, ((colors[i] & 0xffffff) << 8) | 0xff);
+      image.dispose();
+    }
+    sheet.dispose();
+    legacy.dispose();
   });
 
   test('WorldArtAssets stores live scale and anchor transforms per slot', () async {

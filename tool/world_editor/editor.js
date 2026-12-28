@@ -99,8 +99,12 @@ function outsideMap([x, y]) {
   const [w, h] = active().size;
   return (2 * x / w) ** 2 + (2 * y / h) ** 2 > 1;
 }
-const numericFields = ['x', 'y', 'width', 'height', 'scale', 'object-height', 'radius', 'rotation'];
-const styleFields = {scale: 'scale', 'object-height': 'height', radius: 'radius', rotation: 'rotation'};
+const styleFields = {
+  scale: 'scale', 'object-height': 'height', radius: 'radius',
+  'rotation-x': 'rotationX', 'rotation-y': 'rotationY', rotation: 'rotation',
+};
+const numericFields = ['x', 'y', 'width', 'height', ...Object.keys(styleFields)];
+const rotationFields = ['rotation', 'rotationX', 'rotationY'];
 
 function objectStyle(id, value) {
   if (!Array.isArray(value)) return {rotation: 0, ...value};
@@ -127,7 +131,8 @@ function validate(data) {
         if (!Object.hasOwn(templates[id].objects, key) || !validPair(value)) return bad;
       } else if (!value || !validPair(value.position) || !kinds.includes(value.kind) ||
           ![value.radius, value.height, value.scale].every(Number.isFinite) ||
-          (value.rotation !== undefined && (!Number.isFinite(value.rotation) || Math.abs(value.rotation) > 360))) return bad;
+          rotationFields.some(key => value[key] !== undefined &&
+            (!Number.isFinite(value[key]) || Math.abs(value[key]) > 360))) return bad;
     }
     if (!validLayer(map)) return tr('Invalid collision or gameplay data.', 'بيانات التصادم أو اللعب غير صالحة.');
   }
@@ -223,7 +228,7 @@ function updateInputs() {
     $('kind').value = style.kind;
     refreshSkin(style);
     $('scene-asset').hidden = previewingMap();
-    for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key];
+    for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key] ?? 0;
   } else {
     $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
   }

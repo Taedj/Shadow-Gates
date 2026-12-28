@@ -189,9 +189,9 @@ function drawPlaySim(ctx, w, h) {
   if (s.img?.complete && s.img.naturalWidth) {
     const cols = s.sheet?.columns || 1, rows = s.sheet?.rows || 1;
     const fw = s.img.naturalWidth / cols, fh = s.img.naturalHeight / rows;
-    const idx = simulatorFrame(s);
+    const {index: idx, flip} = simulatorPose(s);
     const cx = (idx % cols) * fw, cy = Math.floor(idx / cols) * fh;
-    ctx.save(); ctx.translate(s.px, s.py); if (s.fx < 0) ctx.scale(-1, 1);
+    ctx.save(); ctx.translate(s.px, s.py); if (flip) ctx.scale(-1, 1);
     const height = 72 * s.transform.scale;
     const width = height * fw / fh;
     ctx.drawImage(s.img, cx, cy, fw, fh, -width * s.transform.anchorX, -height * s.transform.anchorY, width, height);
@@ -216,8 +216,12 @@ function drawPlaySim(ctx, w, h) {
   }
 }
 
-function simulatorFrame(s) {
-  if (!s.sheet) return 0;
+function simulatorPose(s) {
+  const flip = s.fx < 0;
+  if (!s.sheet) return {index: 0, flip};
+  const facing = Math.abs(s.fy) > Math.abs(s.fx) || (s.fx === 0 && s.fy === 0)
+    ? (s.fy < 0 ? 'up' : 'down') : (flip ? 'left' : 'right');
+  const opposite = {left: 'right', right: 'left'}[facing];
   const {stateFrames = {}, stateConfig = {}, columns = 1, rows = 1} = s.sheet;
   const elapsed = s.t - s.actionStart;
   const action = elapsed < s.actionDuration ? s.action : '';
@@ -225,14 +229,20 @@ function simulatorFrame(s) {
   if (action === 'dash') candidates.push('walk');
   if (action === 'skill_domain') candidates.push('cast');
   if (action.startsWith('skill_')) candidates.push('attack');
-  const state = [...candidates, 'idle', ...Object.keys(stateFrames)].find(key => stateFrames[key]?.length);
+  const keys = Object.keys(stateFrames);
+  const choices = [...candidates, 'idle'].flatMap(action => [
+    action + '_' + facing, ...(opposite ? [action + '_' + opposite] : []), action
+  ]);
+  const state = [...choices, ...keys.filter(key => !atlasFacingSuffix.test(key)),
+    ...keys.filter(key => key.endsWith('_down')), ...keys].find(key => stateFrames[key]?.length);
   const frames = stateFrames[state];
   const config = stateConfig[state];
-  const loop = config?.loop ?? (state ? ['walk', 'idle'].includes(state) : s.sheet.loop !== false);
+  const loop = config?.loop ?? (state ? ['walk', 'idle'].includes(state.replace(atlasFacingSuffix, '')) : s.sheet.loop !== false);
   const count = frames?.length ?? s.sheet.frameCount ?? columns * rows;
   const tick = Math.floor((action ? elapsed : s.t) * (config?.fps ?? s.sheet.fps ?? 10));
   const index = loop ? tick % count : Math.min(tick, count - 1);
-  return frames ? frames[index] : index;
+  const mappedView = state?.match(atlasFacingSuffix)?.[1];
+  return {index: frames ? frames[index] : index, flip: mappedView ? mappedView === opposite : flip};
 }
 
 // Mirrors Dart ContentMerge (M1.3) for interactive browser conflict resolution.

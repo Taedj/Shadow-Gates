@@ -105,12 +105,18 @@ Use **Collision → Circle / Box / Chain Line / Pen** and **Attach to** for fixe
 
 In the local Builder, use **Scene → Objects → select an object → Open object slot in Assets**. Choose an image, set the ground anchor and return to **Scene** to check the displayed slot. Select a spawn from the list first to drag it independently when it shares a position with a gate.
 
-- **Placement** lives in `world.json`. Scene accepts object scale 0.1–8, height and radius 0.1–64, and rotation −360° to 360°. The ground projection multiplies Y by 0.66. Equal-depth props draw in ascending ID order.
+- **Placement** lives in `world.json`. Scene accepts object scale 0.1–8 and height and radius 0.1–64. Each angle accepts −360° to 360°. **X tilt** (`rotationX`) pitches the artwork toward or away from the ground. **Y turn** (`rotationY`) turns the artwork about its upright axis. **Z roll** reuses the existing `rotation` field and rotates in the screen plane. The artwork pivots at the ground anchor. X and Y default to 0° for existing placements. Equal-depth props draw in ascending ID order.
 - **Artwork** lives in `manifest.json`. The renderer looks up `prop.<full ID>`, short ID, inherited or selected variant, the fountain alias where applicable, then lowercase type. The portal skin uses `prop.hub_portal` alone. An uploaded image defaults to anchor (0.5, 0.85). The bundled portal uses (0.5, 0.96). Scene labels generated fallback shapes as approximate previews.
 - **Calibration** uses the same ground pivot for rotation and image placement. A regular prop has projected height × object scale × 1.1 × image scale, with width from its frame aspect ratio. The portal uses height × 5.8/6 and radius × 5.8/2.5 × image aspect, both multiplied by projection and the two scales. Android checks rotated artwork at the camera edge.
 - **Collision** follows the object's position and scale. Image scale, ground anchor and visual rotation affect the picture only. Use **Draw hitbox** to adjust an asymmetric footprint. Removing a placement removes its attached bodies and keeps its asset. Newly added props skip IDs with existing or staged artwork.
 
-These controls reuse existing world schemas and manifest schema 1. The local target for the rendering fixes is `1.0.10+11`. Map and asset updates have separate revisions. [Local verification](../audit/BUILDER_ASSET_REVIEW.md#scene-review)
+These controls reuse existing world schemas and manifest schema 1. X and Y orientation target Android `1.0.11+12`. Build 11 renders the legacy Z roll. Keep X/Y orientation drafts local until the compatible APK is available. Map and asset updates have separate revisions. [Local verification](../audit/BUILDER_ASSET_REVIEW.md#scene-review)
+
+### Actor facing
+
+Use **Assets → select a hunter, monster or shadow → Map Master Sheet Cells → Facing view**. Choose the action and facing, select the cells in playback order, check the animated preview and click **Apply Mapping**. For example, a four-cell sheet with back, front, left and right walk frames in that order uses `walk_up: [0]`, `walk_down: [1]`, `walk_left: [2]` and `walk_right: [3]`. Map `idle`, attack and other supported actions the same way where artwork exists.
+
+The master sheet stores direction in its existing `stateFrames` and `stateConfig` keys. A matching view wins for that action. A single side profile can be mirrored for the other side. General action artwork remains available for missing views. Upload distinct front and back frames for a visible turn. Directional playback targets Android `1.0.11+12`. [Asset review](../audit/BUILDER_ASSET_REVIEW.md)
 
 ## Game Builder exchange v3
 

@@ -6,6 +6,24 @@ import 'package:flutter/services.dart';
 
 import '../core/models/asset_manifest.dart';
 
+enum SpriteFacing {
+  up, down, left, right;
+
+  static SpriteFacing fromVector(double x, double y) {
+    if (x == 0 && y == 0) return down;
+    if (y.abs() > x.abs()) return y < 0 ? up : down;
+    return x < 0 ? left : right;
+  }
+
+  bool get isSide => this == left || this == right;
+
+  SpriteFacing? get oppositeSide => switch (this) {
+    left => right,
+    right => left,
+    _ => null,
+  };
+}
+
 /// Lazy, zero-dependency cache for 2.5D painted world art, actor sprite sheets,
 /// and VFX sheets with alpha channels.
 /// Supports runtime overrides attached from the hosted GitHub Game Builder via
@@ -96,6 +114,35 @@ class WorldArtAssets {
     _bundledDungeonGate = gate;
   }
 
+  static final _facingSuffix = RegExp(r'_(up|down|left|right)$');
+
+  static ({String state, bool flip})? _facingFrame(
+    String slotId,
+    SpriteFacing facing,
+    String state,
+    List<String> fallbackStates,
+  ) {
+    final frames = _meta[slotId]?.stateFrames;
+    if (frames == null) return null;
+    for (final action in [state, ...fallbackStates, 'idle']) {
+      final key = '${action}_${facing.name}';
+      if (frames[key]?.isNotEmpty ?? false) return (state: key, flip: false);
+      final opposite = facing.oppositeSide;
+      if (opposite != null) {
+        final mirrored = '${action}_${opposite.name}';
+        if (frames[mirrored]?.isNotEmpty ?? false) {
+          return (state: mirrored, flip: true);
+        }
+      }
+      // Keep an existing attack/walk animation when that view isn't authored.
+      if ((frames[action]?.isNotEmpty ?? false) ||
+          resolve('$slotId.$action') != null) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   /// Computes the source frame [ui.Rect] inside [image] for [meta] at [time].
   /// When [state] is provided and `meta.stateFrames[state]` exists, plays only
   /// those assigned cell indices from a single master sprite-sheet atlas.
@@ -114,7 +161,11 @@ class WorldArtAssets {
     String? resolvedState;
     List<int>? assigned;
     if (state != null && meta.stateFrames != null) {
-      final candidates = [state, ...fallbackStates, 'idle', ...meta.stateFrames!.keys];
+      final keys = meta.stateFrames!.keys;
+      final candidates = [state, ...fallbackStates, 'idle']
+          .followedBy(keys.where((key) => !_facingSuffix.hasMatch(key)))
+          .followedBy(keys.where((key) => key.endsWith('_down')))
+          .followedBy(keys);
       for (final candidate in candidates) {
         final frames = meta.stateFrames![candidate];
         if (frames != null && frames.isNotEmpty) {
@@ -127,7 +178,8 @@ class WorldArtAssets {
     if (assigned != null && assigned.isNotEmpty && resolvedState != null) {
       final cfg = meta.stateConfig?[resolvedState];
       final fps = cfg?.fps ?? meta.fps;
-      final loopState = cfg?.loop ?? (resolvedState == 'idle' || resolvedState == 'walk');
+      final action = resolvedState.replaceFirst(_facingSuffix, '');
+      final loopState = cfg?.loop ?? (action == 'idle' || action == 'walk');
       final raw = (time * fps).floor();
       final pos = loopState
           ? raw % assigned.length
@@ -232,16 +284,33 @@ class WorldArtAssets {
     bool flipX = false,
     double opacity = 1.0,
     double? fallbackAnchorY,
+    SpriteFacing? facing,
   }) {
-    for (final slotId in slotIds) {
+    for (final candidate in slotIds) {
+      if (resolve(candidate) == null) continue;
+      var slotId = candidate;
+      ({String state, bool flip})? directional;
+      if (facing != null && state != null) {
+        // A separate action strip may coexist with a directional master.
+        // Never treat an equipped outfit as an action of its parent.
+        final separator = candidate.lastIndexOf('.');
+        final suffix = candidate.substring(separator + 1);
+        if (separator > 0 && (suffix == state || fallbackStates.contains(suffix))) {
+          final parent = candidate.substring(0, separator);
+          directional = _facingFrame(parent, facing, state, fallbackStates);
+          if (directional != null) slotId = parent;
+        }
+        directional ??= _facingFrame(slotId, facing, state, fallbackStates);
+      }
       final image = resolve(slotId);
       if (image == null) continue;
+      final mirror = directional?.flip ?? flipX;
       final meta = _meta[slotId];
       final src = frameRect(
         image,
         meta,
         time,
-        state: state,
+        state: directional?.state ?? state,
         fallbackStates: fallbackStates,
       );
       final dest = anchoredRect(
@@ -250,7 +319,7 @@ class WorldArtAssets {
         groundPoint,
         baseHeight: baseHeight,
         fallbackAnchorY: fallbackAnchorY,
-        flipX: flipX,
+        flipX: mirror,
       );
       final paint = ui.Paint()
         ..filterQuality = ui.FilterQuality.medium
@@ -260,7 +329,7 @@ class WorldArtAssets {
           255,
           255,
         );
-      if (flipX) {
+      if (mirror) {
         canvas.save();
         canvas.translate(dest.center.dx, dest.center.dy);
         canvas.scale(-1, 1);

@@ -153,6 +153,8 @@ Asset schema 1 uses lowercase slot IDs and up to 256 entries in 128 KiB. The loc
 
 The local Scene Inspector opens the existing prop slot or offers a slot based on the object's full ID. Creating a placement alone leaves the manifest clean. Scene and the Android renderer use the same slot priority and ground pivot. Moving and scaling an object transforms its local collision points. Artwork transforms stay in the manifest and rotation stays on the map object. [Scene and Assets contract](WORLD_MAP_CONTRACT.md#scene-and-assets)
 
+The local orientation controls store optional `rotationX` and `rotationY` on the map object. The existing `rotation` remains the screen-plane Z roll. The asset atlas stores directional frames under action keys such as `walk_up` and `walk_down` in the existing manifest. Both additions target Android build 12. [Placement and facing contracts](WORLD_MAP_CONTRACT.md#scene-and-assets)
+
 `content/gameplay/engine.json` uses schema 1, a positive revision and a 128 KiB UTF-8 limit. Android consumes `skills.<id>.cooldown` for four built-in IDs. [Current coverage](GAME_ENGINE_MASTER_PLAN.md#what-connects-today) · [Five-feed validator](../tool/validate_content.dart) · [Shared locale parser](../lib/core/i18n/locale_document.dart)
 
 The local and generated delivery validators check raw file sizes and share Android's Dart parsers. World schema versions must be integers. Malformed skill or prefab entries, invalid drop odds and non-string translations fail validation. Sparse skill overrides remain valid. Missing translations warn and allow fallback. [Parity checks](../test/delivery_validation_check.dart)

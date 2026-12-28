@@ -442,6 +442,12 @@ class WorldMapPatch {
       scale: metric('scale', original?.scale ?? 1, 8),
       variant: variant,
       rotation: rotation,
+      rotationX: CapabilityRegistry.propRotationX.validateDouble(
+        settings?['rotationX'] ?? original?.rotationX,
+      ),
+      rotationY: CapabilityRegistry.propRotationY.validateDouble(
+        settings?['rotationY'] ?? original?.rotationY,
+      ),
       authored: true,
     );
   }

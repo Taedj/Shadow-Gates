@@ -121,7 +121,7 @@ class DungeonPainter extends CustomPainter {
           x: peer.x,
           y: peer.y,
           facingX: peer.facingX,
-          facingY: 0,
+          facingY: peer.facingY,
           animPhase: peer.animPhase,
           squash: 1.0,
           flash: 0,
@@ -136,6 +136,9 @@ class DungeonPainter extends CustomPainter {
       ));
     }
 
+    final moving = sim.playerVx.abs() > 0.05 || sim.playerVy.abs() > 0.05;
+    // Auto-aim can turn independently of movement during combat.
+    final followMovement = moving && sim.playerActionState == null;
     final weaponRarity =
         sim.equipped[EquipmentSlot.weapon]?.rarity ?? ItemRarity.common;
     final armorRarity = sim.equipped[EquipmentSlot.armor]?.rarity;
@@ -154,8 +157,8 @@ class DungeonPainter extends CustomPainter {
         proj,
         x: sim.playerX,
         y: sim.playerY,
-        facingX: sim.facingX,
-        facingY: sim.facingY,
+        facingX: followMovement ? sim.playerVx : sim.facingX,
+        facingY: followMovement ? sim.playerVy : sim.facingY,
         animPhase: sim.playerAnimPhase,
         squash: sim.playerSquash,
         flash: sim.playerFlash,
@@ -163,7 +166,7 @@ class DungeonPainter extends CustomPainter {
         weaponRarity: weaponRarity,
         hunterClass: sim.hunterClass,
         time: sim.worldTime,
-        isMoving: sim.playerVx.abs() > 0.05 || sim.playerVy.abs() > 0.05,
+        isMoving: moving,
         actionState: sim.playerActionState,
         actionElapsed: sim.playerActionElapsed,
         variantSlots: variantSlots,
@@ -392,7 +395,6 @@ class DungeonPainter extends CustomPainter {
 
   void _drawHubGatePortal(Canvas canvas, IsoProjection proj, WorldObject prop) {
     final base = proj.project(prop.x, prop.y);
-    final rotRad = prop.rotation * (pi / 180.0);
     final gateImg = WorldArtAssets.resolve('prop.hub_portal');
     if (gateImg != null) {
       final dest = OverworldRenderer.portalImageRect(
@@ -420,7 +422,9 @@ class DungeonPainter extends CustomPainter {
       );
       canvas.save();
       canvas.translate(base.dx, base.dy);
-      if (rotRad != 0.0) canvas.rotate(rotRad);
+      if (prop.hasOrientation) {
+        canvas.transform(IsoProjection.propOrientation(prop).storage);
+      }
       canvas.drawImageRect(
         gateImg,
         Rect.fromLTWH(0, 0, gateImg.width.toDouble(), gateImg.height.toDouble()),
@@ -435,7 +439,9 @@ class DungeonPainter extends CustomPainter {
     final h = proj.scale * prop.scale * prop.height * (4.6 / 6);
     canvas.save();
     canvas.translate(base.dx, base.dy);
-    canvas.rotate(rotRad);
+    if (prop.hasOrientation) {
+      canvas.transform(IsoProjection.propOrientation(prop).storage);
+    }
     final archRect = Rect.fromCenter(
       center: Offset(0, -h * 0.48),
       width: w,
@@ -661,7 +667,7 @@ class DungeonPainter extends CustomPainter {
         x: a.x,
         y: a.y,
         facingX: a.facingX,
-        facingY: 0,
+        facingY: a.facingY,
         animPhase: sim.playerAnimPhase,
         squash: 1.0,
         flash: 0.1,

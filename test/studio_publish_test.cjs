@@ -433,7 +433,7 @@ test('Scene opens object art in Assets and preserves object, image and collision
   assert.equal(ui.run('hasEdits() || hasStudioEdits()'), false);
   ui.modes.find(button => button.dataset.mode === 'scene').onclick();
   ui.element('add-object').onclick();
-  for (const [id, value] of Object.entries({x: 6, y: 2, scale: 2, rotation: -90})) {
+  for (const [id, value] of Object.entries({x: 6, y: 2, scale: 2, 'rotation-x': 90, 'rotation-y': 30, rotation: -90})) {
     ui.element(id).valueAsNumber = value;
     ui.element(id).onchange();
   }
@@ -461,13 +461,13 @@ test('Scene opens object art in Assets and preserves object, image and collision
     image.naturalHeight = 10;
     const draws = [];
     ctx.translate = (x, y) => draws.push([x, y]);
-    ctx.rotate = angle => draws.push(angle);
+    ctx.transform = (...matrix) => draws.push(matrix);
     ctx.drawImage = (img, ...args) => draws.push(args);
     drawArtAndZones(p => [p[0] * 10, p[1] * 6.6], 10);
   `);
-  const [base, angle, rect] = JSON.parse(ui.run('JSON.stringify(draws.slice(-3))'));
+  const [base, orientation, rect] = JSON.parse(ui.run('JSON.stringify(draws.slice(-3))'));
   assert.deepEqual(base, [60, 13.2]);
-  assert.equal(angle, -Math.PI / 2);
+  assert.deepEqual(orientation.map(n => Number(n.toFixed(6))), [-0.366667, -0.866025, 0.635085, -0.5, 0, 0]);
   assert.deepEqual(rect, [-49.5, -74.25, 198, 99]);
   assert.deepEqual(JSON.parse(ui.run('JSON.stringify(worldZone(zones()[0]))')).points, [[6, 2]]);
   assert.equal(ui.run('worldZone(zones()[0]).radius'), 3);
@@ -878,10 +878,17 @@ test('combat preview respects mapped frames, action start and non-looping playba
     sheet: {columns: 4, rows: 2, stateFrames: {idle: [1], walk: [2], attack: [4, 5]},
       stateConfig: {attack: {fps: 12, loop: false}}}
   }`);
-  assert.equal(ui.run('simulatorFrame(actor)'), 4);
-  assert.equal(ui.run('actor.t = 10.2; simulatorFrame(actor)'), 5);
-  assert.equal(ui.run('actor.t = 11; simulatorFrame(actor)'), 1);
-  assert.equal(ui.run('actor.moving = true; simulatorFrame(actor)'), 2);
+  assert.equal(ui.run('simulatorPose(actor).index'), 4);
+  assert.equal(ui.run('actor.t = 10.2; simulatorPose(actor).index'), 5);
+  assert.equal(ui.run('actor.t = 11; simulatorPose(actor).index'), 1);
+  assert.equal(ui.run('actor.moving = true; simulatorPose(actor).index'), 2);
+  ui.run('Object.assign(actor.sheet.stateFrames, {walk_up: [3], walk_down: [5], walk_right: [6]})');
+  assert.equal(ui.run('actor.fx = 0; actor.fy = -1; simulatorPose(actor).index'), 3);
+  assert.equal(ui.run('actor.fy = 1; simulatorPose(actor).index'), 5);
+  assert.equal(ui.run('actor.fx = -1; actor.fy = 0; simulatorPose(actor).flip'), true);
+  assert.equal(ui.run('simulatorPose(actor).index'), 6);
+  assert.equal(ui.run('actor.sheet.stateFrames.walk_left = [7]; simulatorPose(actor).flip'), false);
+  assert.equal(ui.run('simulatorPose(actor).index'), 7);
 });
 
 test('invalid sheet dimensions and mappings stop before any publication', async () => {
@@ -941,6 +948,22 @@ test('master-sheet animation rows publish to the base slot and empty slots canno
   assert.equal(published.assets['char.hunter.novice'].file, file);
   assert.equal(published.assets['char.hunter.novice.idle'], undefined);
 
+  ui.element('asset-master-open').onclick();
+  ui.element('atlas-facing').value = 'up';
+  ui.element('atlas-facing').onchange();
+  ui.element('atlas-fill-row-idx').value = 3;
+  ui.element('atlas-fill-row-btn').onclick();
+  ui.element('atlas-facing').value = 'down';
+  ui.element('atlas-facing').onchange();
+  ui.element('atlas-fill-row-idx').value = 4;
+  ui.element('atlas-fill-row-btn').onclick();
+  ui.element('atlas-apply-btn').onclick();
+  await ui.run('publishStudio("assets")');
+  const mapped = git.read('assets').assets['char.hunter.novice'].spriteSheet.stateFrames;
+  assert.deepEqual(mapped.idle_up, [12, 13, 14, 15, 16, 17]);
+  assert.deepEqual(mapped.idle_down, [18, 19, 20, 21, 22, 23]);
+  assert.deepEqual(mapped.idle, [0, 1, 2]);
+
   // A slot without a media file or staged upload keeps publish disabled after edits.
   ui.run('selectedAssetId = "prop.tree"; selectedAnimState = ""; renderAssetsStudio();');
   assert.equal(ui.element('asset-publish').disabled, true);
@@ -952,7 +975,7 @@ test('master-sheet animation rows publish to the base slot and empty slots canno
 
 test('remote styled objects survive load, export, deletion and undo', async () => {
   const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
-  const gate = {rotation: -90, position: [-32.4, 35.9], kind: 'gateArch', radius: 8, height: 10, scale: 4};
+  const gate = {rotation: -90, rotationX: 25, rotationY: -50, position: [-32.4, 35.9], kind: 'gateArch', radius: 8, height: 10, scale: 4};
   world.maps.wilderness_north.objects.wilderness_north_south_gate = gate;
   const git = fakeGit({world});
   const ui = editor(git, {world: true});

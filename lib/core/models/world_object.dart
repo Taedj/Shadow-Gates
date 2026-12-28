@@ -25,6 +25,8 @@ class WorldObject {
           scale: scale,
           variant: variant,
           rotation: rotation,
+          rotationX: rotationX,
+          rotationY: rotationY,
           authored: authored || point.x != x || point.y != y,
         );
 
@@ -39,6 +41,8 @@ class WorldObject {
     required this.scale,
     required this.variant,
     this.rotation = 0.0,
+    this.rotationX = 0.0,
+    this.rotationY = 0.0,
     this.authored = false,
   });
 
@@ -66,8 +70,14 @@ class WorldObject {
   /// Uniform scale multiplier for rendering.
   final double scale;
 
-  /// Rotation angle in degrees (-360..360) around ground anchor.
+  /// Screen-plane Z rotation in degrees around the ground anchor.
   final double rotation;
+
+  /// Tilt around the prop?s horizontal axis and turn around its upright axis.
+  final double rotationX;
+  final double rotationY;
+
+  bool get hasOrientation => rotation != 0 || rotationX != 0 || rotationY != 0;
 
   /// Cosmetic family name (e.g. `'gnarled_oak'`, `'hub_portal'`).
   final String variant;

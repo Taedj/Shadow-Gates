@@ -50,6 +50,8 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Earlier baseline** · **Shadow Army Rework `S-1..S-4` (`Source-Verified` + `Unit-Tested` 384/384):** Hub auto-recall, specific-shadow aggro (`aggroShadowId`), shadow HP/death/revive + mini HP bar, 11 parallel archetypes & AR/EN names, 3-attempt `ARISE` w/ mana & Boss Essence pity, smart single `ARISE` button, `Summon ALL` 15% discount, and dismiss-for-shards. `flutter analyze`: **0 issues** • `flutter test`: **384/384 passed**. Production release `Blocked` (`R-08`).
 >
+> **Local orientation work** · `Unit-Tested` · Scene supports X tilt, Y turn and Z roll. Master sheets support four actor views. 32 Builder tests, 410 Flutter tests and 19 validator parity cases passed. The engine tracker remains at 9/26 tasks. Build 12, deployment, directional art and Android verification are `Pending`. [Orientation review](../audit/BUILDER_ASSET_REVIEW.md#three-axis-props-and-four-way-actors--2026-12-28)
+>
 > **Delivery baseline** · Game source `3.1` at `daf5cef` plus local work. GitHub Pages deployed Builder commit `3255d04` with world 60 and asset manifest 48. The latest GitHub release is [Android debug 1.0.10+11](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.10). Both public update indexes serve build 11. [Delivery history](../audit/GITHUB_DELIVERY.md)
 >
 > **Evidence labels:** `Implemented` (code exists) • `Source-Verified` (inspected/analyzed, not executed on target) • `Unit-Tested` (automated tests with mocks/unit/widget harnesses) • `Build-Verified` (build artifact produced) • `Device-Verified` (real target device run) • `Browser-Verified` (browser run) • `Production-Ready` (release-hardened) • `Blocked` (requires an unapproved decision/redesign) • `Pending` (not yet executed). `Planned` marks unstarted backlog items.
@@ -129,6 +131,7 @@ Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Teste
 
 | Date | Summary | Touched Docs |
 | :--- | :--- | :--- |
+| `2026-12-28` | **Prop orientation and actor facing** · `Unit-Tested` · Added local X/Y orientation, retained Z roll and connected directional atlas frames to actor rendering and combat preview. | [World contract](WORLD_MAP_CONTRACT.md#actor-facing), [tracker](../task.md) |
 | `2026-12-28` | **GitHub release v1.0.10** · `Source-Verified` · Published build 11 as latest. Verified GitHub asset hashes, both public indexes and the APK range response. | [Delivery history](../audit/GITHUB_DELIVERY.md), [tracker](../task.md) |
 | `2026-12-28` | **Android debug 1.0.10+11** · `Build-Verified` · Corrected stale Gradle version fields and verified the package, signing certificate, bundled assets and renderer sources. Analyzer clean and 408/408 Flutter tests passed. | [APK evidence](../audit/GITHUB_DELIVERY.md#local-android-debug-build-11--2026-12-28), [R-18](../audit/TECHNICAL_RISKS.md), [tracker](../task.md) |
 | `2026-12-28` | **Builder delivery** · Pushed `3255d04` after validating world 60 and manifest 48. GitHub Actions and Pages deployment passed. The public page serves the Scene asset control. | [Delivery history](../audit/GITHUB_DELIVERY.md), [tracker](../task.md) |

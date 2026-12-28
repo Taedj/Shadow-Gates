@@ -63,15 +63,15 @@ Keep one short current entry. Record the branch, base commit and existing uncomm
 
 | Field | Current handoff |
 | --- | --- |
-| Task and state | [Scene and Assets review](audit/BUILDER_ASSET_REVIEW.md#scene-review) `Unit-Tested` locally. M0/M1 and M2.1 passed local checks. Next critical task is M2.2. |
-| Game source | Started on `master` at `6fef764` with prior local edits. Workspace switched during review to `3.1` at `daf5cef`, target `1.0.10+11`. Scene work spans `tool/world_editor/{builder.js,editor.js,studio.js,index.html,editor.css}`, `lib/engine/{world_art_assets,overworld_renderer,dungeon_painter}.dart`, `test/{studio_publish_test.cjs,asset_sync_test.dart}` and docs. Final ornament and test adjustments are local. Preserve the separate `.kilo/` worktree. |
-| Delivery checkout | `.publish/Shadow-Gates` at `3255d04`, pushed to `origin/main`. Builder files incorporate the prior draft fixes. The push preserved world 60 and manifest 48. GitHub Actions content validation and Pages deployment succeeded. The hosted HTML exposes the Scene asset control. |
+| Task and state | [X/Y/Z placement and four-way facing](gdd/WORLD_MAP_CONTRACT.md#actor-facing) `Unit-Tested` locally. Runtime target `1.0.11+12`. M2.2 remains the next critical engine task. |
+| Game source | Branch `3.1` at `8fa4a8f` plus local orientation changes in core models, simulation, renderers, `tool/world_editor/`, tests and docs. Preserve the separate `.kilo/` worktree. |
+| Delivery checkout | `.publish/Shadow-Gates` at `3255d04` with local generated validator updates. Hosted world 60 and manifest 48 predate facing controls. GitHub CI and Pages checks for the new work are `Pending`. |
 | Local Android APK | `Build-Verified` · Debug `1.0.10+11` at `build/app/outputs/flutter-apk/app-debug.apk`. Refreshed the local Gradle version fields from `pubspec.yaml`. Package, signing certificate, ZIP and bundled sources checked. [APK evidence](audit/GITHUB_DELIVERY.md#local-android-debug-build-11--2026-12-28) |
 | GitHub release | `Source-Verified` · [v1.0.10](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.10) is latest. The updater index points to build 11. Both asset hashes and public download links checked. |
 | Observed Android revision | `Pending` for the installed build, world and asset manifest. The local simulation checked session pinning, explicit Apply, round-trip travel and all seven delivery images. |
-| Evidence | `Unit-Tested` · Node 32/32, Flutter 408/408, validator parity 17/17, `flutter analyze` clean. Capability, content and delivery drift checks passed. Isolated checks matched 12 templates and 4,512 collision samples. The staged eighth image matched the preview rectangle and rendered with an offscreen base. |
+| Evidence | `Unit-Tested` · Node 32/32, Flutter 410/410, validator parity 19/19. Dart analysis, capability, content and delivery drift checks passed. [Orientation checks](audit/BUILDER_ASSET_REVIEW.md#three-axis-props-and-four-way-actors--2026-12-28) |
 | Decision or blocker | This uses existing world and asset schemas. Camera visibility is an internal rendering fix. Map and media refresh separately pending `ContentBundleManager` startup integration. Custom routes are tab-only previews. Public publishing, live changes and installation require explicit authorization. [Coverage](gdd/GAME_ENGINE_MASTER_PLAN.md#what-connects-today). |
-| Exact next action | On an authorized Android device, check build 11 against the hosted Builder and record the active world and asset revisions. Resume M2.2 startup integration. The game source repository has no configured remote. |
+| Exact next action | Check an authored directional master sheet and a tilted prop in an isolated build 12 on an authorized device. Record active revisions. Resume M2.2 startup integration. |
 | Safe work for another model | Prepare isolated M2 failure/offline-restart fixtures and M2.3 reproducible Pages packaging without overwriting local `.publish/Shadow-Gates/docs` work. Map recovery covers valid two-map JSON; Studio documents and staged media still need separate recovery. |
 
 **Resume prompt**
@@ -103,3 +103,4 @@ Keep one short current entry. Record the branch, base commit and existing uncomm
 | 2026-12-28 | Scene review | `Unit-Tested` locally. [Scene → Assets → Android](audit/BUILDER_ASSET_REVIEW.md#scene-review) verified with simulated publishing, real delivery files and Flutter rendering. 32 Node and 408 Flutter tests passed. | M2.2 startup integration and authorized rollout checks |
 | 2026-12-28 | Local Android debug build 11 | `Build-Verified` · Analyzer clean, 408/408 Flutter tests passed. Verified APK version `1.0.10+11` and signer after correcting stale Gradle metadata. | Device check and GitHub release `Pending` |
 | 2026-12-28 | GitHub release v1.0.10 | `Source-Verified` · Published the APK and updater index as latest. Both public indexes matched the local file. | Android device check `Pending` |
+| 2026-12-28 | Orientation and facing | `Unit-Tested` · Added prop tilt, turn and actor facing across the Builder and Android source. | Directional artwork and build 12 verification `Pending` |

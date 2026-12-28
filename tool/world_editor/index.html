@@ -7,11 +7,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
   <link rel="stylesheet" href="editor.css?v=12">
-  <script src="builder.js?v=12" defer></script>
-  <script src="studio.js?v=15" defer></script>
-  <script src="editor.js?v=13" defer></script>
+  <script src="builder.js?v=13" defer></script>
+  <script src="studio.js?v=16" defer></script>
+  <script src="editor.js?v=14" defer></script>
   <script src="engine_studio.js?v=6" defer></script>
-  <script src="play_and_merge.js?v=7" defer></script>
+  <script src="play_and_merge.js?v=8" defer></script>
 </head>
 <body>
   <header>
@@ -268,8 +268,11 @@
           <label><span data-ar="المقياس">Scale</span><input id="scale" type="number" min="0.1" max="8" step="any"></label>
           <label><span data-ar="الارتفاع">Height</span><input id="object-height" type="number" min="0.1" max="64" step="any"></label>
           <label><span data-ar="نصف قطر القاعدة">Footprint radius</span><input id="radius" type="number" min="0.1" max="64" step="any"></label>
-          <label><span data-ar="الدوران (°)">Rotation (°)</span><input id="rotation" type="number" min="-360" max="360" step="any" value="0"></label>
+          <label><span data-ar="ميل X (°)">X tilt (°)</span><input id="rotation-x" type="number" min="-360" max="360" step="any" value="0"></label>
+          <label><span data-ar="التفاف Y (°)">Y turn (°)</span><input id="rotation-y" type="number" min="-360" max="360" step="any" value="0"></label>
+          <label><span data-ar="دوران Z (°)">Z roll (°)</span><input id="rotation" type="number" min="-360" max="360" step="any" value="0"></label>
         </div>
+        <p class="mono-note" data-ar="يدور الرسم حول نقطة ارتكازه. أدخل 0 لإلغاء دوران أي محور. يتطلب X وY البناء 12.">Rotate around the ground anchor. Enter 0 to reset an axis. X and Y require build 12.</p>
         <label><span data-ar="المظهر">Artwork</span><select id="skin"></select></label>
         <button id="scene-asset" type="button" data-ar="فتح خانة العنصر في الأصول">Open object slot in Assets</button>
         <p id="scene-art-source"></p>
@@ -463,6 +466,18 @@
       <button id="atlas-clean-grid-btn" type="button" data-ar="مسح خطوط الشبكة">Clean Grid Lines</button>
       <button id="atlas-prompt-btn" type="button" data-ar="نسخ وصف اللوحة الكاملة">Copy Master Prompt</button>
       <button id="atlas-close-btn" type="button" data-ar="إغلاق">Close</button>
+    </div>
+    <div class="atlas-cfg-bar">
+      <label><span data-ar="اتجاه العرض">Facing view</span>
+        <select id="atlas-facing">
+          <option value="" data-ar="الاتجاه العام">General</option>
+          <option value="up" data-ar="أعلى (خلف)">Up (back)</option>
+          <option value="down" data-ar="أسفل (أمام)">Down (front)</option>
+          <option value="left" data-ar="يسار">Left</option>
+          <option value="right" data-ar="يمين">Right</option>
+        </select>
+      </label>
+      <span data-ar="اختر حركة واتجاهاً، ثم عيّن خلايا الرسم المطابقة. يلزم البناء 12 من اللعبة.">Choose an action and facing, then assign the matching artwork cells. Requires Android build 12.</span>
     </div>
     <div id="atlas-states" class="atlas-states"></div>
     <div class="atlas-cfg-bar">

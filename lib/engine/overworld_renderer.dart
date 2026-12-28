@@ -312,14 +312,11 @@ class OverworldRenderer {
         continue;
       }
       final image = _localImageRect(prop, projection.scale);
-      if (image == null && prop.rotation == 0) continue;
+      if (image == null && !prop.hasOrientation) continue;
       final local = image ?? bounds.shift(-base);
-      final rotated = prop.rotation == 0
-          ? local
-          : MatrixUtils.transformRect(
-              Matrix4.rotationZ(prop.rotation * math.pi / 180),
-              local,
-            );
+      final rotated = prop.hasOrientation
+          ? MatrixUtils.transformRect(IsoProjection.propOrientation(prop), local)
+          : local;
       if (rotated.shift(base).overlaps(viewport)) yield prop;
     }
   }
@@ -381,11 +378,10 @@ class OverworldRenderer {
     // Match the Builder's size formula: h = projection * height * scale,
     // then draw the image at h * 1.1 with its manifest or prop anchor.
     final propHeight = projection.scale * prop.height * prop.scale;
-    final rotRad = prop.rotation * (math.pi / 180.0);
-    if (rotRad != 0.0) {
+    if (prop.hasOrientation) {
       canvas.save();
       canvas.translate(base.dx, base.dy);
-      canvas.rotate(rotRad);
+      canvas.transform(IsoProjection.propOrientation(prop).storage);
       canvas.translate(-base.dx, -base.dy);
     }
     final drew = WorldArtAssets.drawAnchoredMatch(
@@ -396,7 +392,7 @@ class OverworldRenderer {
       fallbackAnchorY: 0.9,
     );
     if (!drew) _paintFallback(canvas, prop, base, top, radius, depth, shadow);
-    if (rotRad != 0.0) canvas.restore();
+    if (prop.hasOrientation) canvas.restore();
   }
 
   void _paintFallback(
