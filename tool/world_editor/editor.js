@@ -272,6 +272,15 @@ $('add-object').onclick = () => {
   active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1, rotation: 0};
   commit(before);
 };
+$('add-gate-btn').onclick = () => {
+  const before = snapshot();
+  let ordinal = 1;
+  while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal)) ordinal++;
+  const gateId = mapId + '_gate_' + ordinal;
+  active().objects[gateId] = {position: [0, 0], kind: 'gateArch', radius: 2, height: 6, scale: 1, rotation: 0, skin: 'hub_portal'};
+  selected = gateId;
+  commit(before);
+};
 $('add-spawn-btn').onclick = () => {
   const before = snapshot();
   let ordinal = 1;
@@ -379,8 +388,15 @@ function packageText(next) {
     (map.solids ?? []).some(z =>
       z.type === 'ellipse' || z.fill === false || z.side === 'exterior' ||
       z.role !== undefined || z.name !== undefined || z.radiusY !== undefined || z.locked !== undefined));
-  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps};
-  // Keep ordinary edits compatible with build 4. Compact detailed drawings.
+  const pkgMaps = {};
+  for (const [mapId, map] of Object.entries(maps)) {
+    pkgMaps[mapId] = {...map};
+    const doors = preview.doors?.[mapId];
+    if (doors && Object.keys(doors).length > 0) {
+      pkgMaps[mapId].doors = doors;
+    }
+  }
+  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps: pkgMaps};
   const text = JSON.stringify(pkg, null, extended ? 0 : 2) + '\n';
   if (new TextEncoder().encode(text).length <= 65536) return text;
   status(tr('Over 64 KiB. Reduce objects or pen detail.', 'تجاوز الحجم 64 كيلوبايت. قلل العناصر أو تفاصيل الرسم.'), true);

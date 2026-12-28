@@ -570,41 +570,72 @@ function renderDoorLinker() {
   if (!wrap) return;
   wrap.replaceChildren();
   if (!active()) return;
-  const doors = preview.doors[mapId] ?? [];
+
   const allMaps = {...maps, ...preview.maps};
-  doors.forEach((d, idx) => {
+  const gateEntries = Object.entries(active().objects).filter(([id, obj]) => {
+    const style = objectStyle(id, obj);
+    return style.kind === 'gateArch';
+  });
+
+  const doors = preview.doors[mapId] ?? {};
+
+  if (gateEntries.length === 0) {
+    wrap.innerHTML = '<p style="color:#888">No gate objects on this map. Use "Add object" to place gateArch gates, then wire them here.</p>';
+    return;
+  }
+
+  for (const [objectId, gateObj] of gateEntries) {
+    const door = doors[objectId] || {targetMapId: '', targetSpawnId: '', radius: 2};
+    const targetMap = door.targetMapId || Object.keys(allMaps).find(id => id !== mapId) || mapId;
+    const targetSpawns = Object.keys(allMaps[targetMap]?.spawns ?? {});
+    const targetSpawn = door.targetSpawnId || targetSpawns[0] || '';
+
     const row = document.createElement('div');
     row.className = 'door-row';
     row.innerHTML = `
-      <code>${d.id}</code>
-      <select data-di="${idx}" data-df="targetMapId">
-        ${Object.keys(allMaps).map(id => `<option value="${id}" ${d.targetMapId === id ? 'selected' : ''}>${id}</option>`).join('')}
+      <code>${objectId}</code>
+      <select data-oid="${objectId}" data-df="targetMapId">
+        ${Object.keys(allMaps).map(id => `<option value="${id}" ${targetMap === id ? 'selected' : ''}>${id}</option>`).join('')}
       </select>
-      <select data-di="${idx}" data-df="targetSpawnId">
-        ${Object.keys(allMaps[d.targetMapId].spawns).map(id => `<option value="${id}" ${d.targetSpawnId === id ? 'selected' : ''}>${id}</option>`).join('')}
+      <select data-oid="${objectId}" data-df="targetSpawnId">
+        ${targetSpawns.map(id => `<option value="${id}" ${targetSpawn === id ? 'selected' : ''}>${id}</option>`).join('')}
       </select>
-      <button type="button" data-del-door="${idx}" class="atlas-del-btn">×</button>`;
+      <label>Radius <input type="number" data-oid="${objectId}" data-df="radius" value="${door.radius}" min="0.1" max="64" step="any"></label>
+      <button type="button" data-del-gate="${objectId}" class="atlas-del-btn">×</button>
+    `;
     wrap.append(row);
-  });
+  }
+
   wrap.onchange = e => {
     const t = e.target;
-    const door = doors[Number(t.dataset.di)];
-    if (!door) return;
+    const objectId = t.dataset.oid;
+    if (!objectId) return;
     const before = snapshot();
+    const doors = preview.doors[mapId] ??= {};
+    doors[objectId] = doors[objectId] || {};
     if (t.dataset.df === 'targetMapId') {
-      door.targetMapId = t.value;
-      door.targetSpawnId = Object.keys(allMaps[t.value].spawns)[0];
-    } else {
-      door.targetSpawnId = t.value;
+      doors[objectId].targetMapId = t.value;
+      const newSpawns = Object.keys(allMaps[t.value]?.spawns ?? {});
+      doors[objectId].targetSpawnId = newSpawns[0] || '';
+    } else if (t.dataset.df === 'targetSpawnId') {
+      doors[objectId].targetSpawnId = t.value;
+    } else if (t.dataset.df === 'radius') {
+      doors[objectId].radius = parseFloat(t.value) || 2;
     }
     commit(before);
+    renderDoorLinker();
   };
+
   wrap.onclick = e => {
-    if (e.target.dataset.delDoor !== undefined) {
+    if (e.target.dataset.delGate !== undefined) {
       const before = snapshot();
-      doors.splice(Number(e.target.dataset.delDoor), 1);
-      if (!doors.length) delete preview.doors[mapId];
+      const doors = preview.doors[mapId];
+      if (doors) {
+        delete doors[e.target.dataset.delGate];
+        if (Object.keys(doors).length === 0) delete preview.doors[mapId];
+      }
       commit(before);
+      renderDoorLinker();
     }
   };
 }
@@ -670,14 +701,24 @@ function wireEngineStudio() {
   $('engine-export').onclick = () => downloadJson('engine.json', engineData);
   $('engine-publish').onclick = () => publishStudio('engine');
   $('add-map-btn').onclick = addCustomMapFromEngine;
-  $('add-door-btn').onclick = () => {
+  $('add-gate-btn').onclick = () => {
     const before = snapshot();
-    const doors = preview.doors[mapId] ??= [];
-    const target = Object.keys(maps).find(id => id !== mapId) ?? mapId;
-    let number = 1;
-    while (doors.some(door => door.id === 'door_' + number)) number++;
-    doors.push({id: 'door_' + number, targetMapId: target, targetSpawnId: Object.keys(maps[target].spawns)[0], radius: 2});
+    let ordinal = 1;
+    while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal)) ordinal++;
+    const gateId = mapId + '_gate_' + ordinal;
+    active().objects[gateId] = {position: [0, 0], kind: 'gateArch', radius: 2, height: 6, scale: 1, rotation: 0, skin: 'hub_portal'};
+    const doors = preview.doors[mapId] ??= {};
+    const allMaps = {...maps, ...preview.maps};
+    const target = Object.keys(allMaps).find(id => id !== mapId) ?? mapId;
+    const targetSpawns = Object.keys(allMaps[target]?.spawns ?? {});
+    doors[gateId] = {
+      targetMapId: target,
+      targetSpawnId: targetSpawns[0] || '',
+      radius: 2,
+    };
+    selected = gateId;
     commit(before);
+    renderDoorLinker();
   };
   renderDoorLinker();
 }
