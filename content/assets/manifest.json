@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 47,
+  "revision": 48,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -80,11 +80,11 @@
     "prop.north_gate": {
       "file": "content/assets/files/prop.north_gate.34f428540b0d4fad55f8d73683c8a12c0cd00bd02af413097985264c8b836f51.webp",
       "bytes": 159346,
-      "anchorX": 0.5,
-      "anchorY": 0.8,
+      "anchorX": 0.51,
+      "anchorY": 0.96,
       "scale": 0.97,
       "sha256": "34f428540b0d4fad55f8d73683c8a12c0cd00bd02af413097985264c8b836f51",
-      "updatedAt": "2026-12-27T22:53:46.301Z"
+      "updatedAt": "2026-12-28T00:42:54.756Z"
     },
     "world.wilderness_north.bg": {
       "file": "content/assets/files/world.wilderness_north.bg.d6e8346b9a34b0410c83196575fb6460a84e110fd9009176cac94e81482b148a.webp",
