@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 45,
+  "revision": 46,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -323,7 +323,7 @@
         }
       },
       "sha256": "a6b34deee9d2fc6dfc6a3f48e5f5841e6633abc994b9c7dd4a6bc8364631ce19",
-      "updatedAt": "2026-12-28T00:17:56.804Z"
+      "updatedAt": "2026-12-28T00:40:29.467Z"
     }
   }
 }
