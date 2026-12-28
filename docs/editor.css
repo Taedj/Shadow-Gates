@@ -1,7 +1,7 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 :root { color-scheme: dark; font: 14px/1.45 "Segoe UI", sans-serif; background: #0d1119; color: #edf1fa }
-body { margin: 0; min-width: 900px }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column }
 header, .brand, .actions, .toolbar, .status { display: flex; align-items: center; gap: 10px }
 header { padding: 0 22px; height: 68px; border-bottom: 1px solid #2a3240; background: #121722 }
 .brand { font: bold 20px Georgia, serif; letter-spacing: .5px }
@@ -14,7 +14,9 @@ button:hover:not(:disabled), select:hover { background: #2b3547 }
 button:disabled { cursor: default; opacity: .42 }
 button.primary { background: #85dfd6; color: #102723; font-weight: 650; border-color: transparent }
 button.primary:hover:not(:disabled) { background: #a7f3e9 }
-main { display: grid; grid-template-columns: clamp(215px, 18vw, 280px) 1fr clamp(220px, 19vw, 290px); height: calc(100dvh - 68px); min-height: 510px }
+main { display: grid; grid-template-columns: clamp(190px, 18vw, 280px) minmax(0, 1fr) clamp(205px, 19vw, 290px); flex: 1; min-height: 0 }
+main.without-inspector { grid-template-columns: clamp(190px, 18vw, 280px) minmax(0, 1fr) }
+@media (min-width: 761px) { body { height: 100dvh } header, #modes { flex: none } }
 aside { padding: 22px 18px; background: #141a25; overflow: auto }
 aside:first-child { border-inline-end: 1px solid #2a3240 }
 aside:last-child { border-inline-start: 1px solid #2a3240 }
@@ -34,7 +36,12 @@ aside div > button::before { content: "◆"; color: #b39cda; margin-inline-end: 
 button[aria-pressed=true] { color: #a3f4e6; background: #1b393e; border-color: #315d61 }
 p { color: #abbaCF; line-height: 1.65; font-size: 13px }
 hr { border: 0; border-top: 1px solid #303849; margin: 26px 0 }
-#view { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-width: 0 }
+#view { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+#view > #stage, #view > section { flex: 1; min-height: 0; overflow: auto }
+.workspace-guide { padding: 8px 16px; color: #b7cbd4; background: #18242c; font-size: 13px }
+#workspace-source { padding: 4px 16px; background: #141a25; color: #98ded2 }
+#catalog-odds-body [data-valid=true] { color: #85dfd6 }
+#catalog-odds-body [data-valid=false] { color: #ff998e }
 .toolbar, .status { padding: 12px 16px; gap: 8px; background: #111721 }
 .toolbar { border-bottom: 1px solid #262f3b }
 .toolbar button { font-size: 13px; padding: 5px 9px }
@@ -42,24 +49,40 @@ hr { border: 0; border-top: 1px solid #303849; margin: 26px 0 }
 canvas { width: 100%; height: 100%; touch-action: none; cursor: crosshair }
 .status { border-top: 1px solid #262f3b; justify-content: space-between; font-size: 12px; color: #a1b1c9; min-height: 44px }
 #pointer { white-space: nowrap; font-family: Consolas, monospace }
-#status { color: #8ee4d3 }
+#status { color: #8ee4d3; overflow-wrap: anywhere }
 #status.error { color: #ff998e }
 #github-panel { border-inline-start: 2px solid #315d61; padding-inline-start: 14px }
 #github-panel button { margin-block-end: 8px; font-size: 13px }
 #github-state { color: #8ee4d3; font-weight: 600 }
-#github-state.error, #studio-state.error { color: #ff998e }
+#github-state.error { color: #ff998e }
 #restore-object[hidden] { display: none }
 #add-object { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61 }
-#object-controls .pair { align-items: end; margin: 10px 0 }
-#object-controls .pair label:last-child { grid-column: span 2 }
+#object-controls .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; margin: 10px 0 }
+#scene-asset { width: 100%; margin: 8px 0; color: #a3f4e6; border-color: #315d61 }
+#scene-art-source { overflow-wrap: anywhere; margin: 0 0 12px }
 #delete-object { color: #ffb5ac; border-color: #754349; margin-bottom: 8px }
 #reset, #delete-object, #add-body, #trace-body, #delete-zone { width: 100% }
 #objects button.off-map { color: #ecc481 }
 #objects button.off-map::before { content: "◇"; color: #ecc481 }
 #stage { position: relative; min-height: 0; overflow: hidden }
 #stage canvas { position: absolute; inset: 0; outline: none }
-#modes { display: flex; gap: 6px; padding: 10px 14px; background: #141a25; border-bottom: 1px solid #2a3240 }
-#modes button { padding: 7px 12px; font-weight: 600 }
+#modes { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 14px; background: #141a25; border-bottom: 1px solid #2a3240 }
+#modes > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px }
+#modes > div > span { color: #95a4ba; font-size: 12px; font-weight: 600; margin-inline-end: 3px }
+#modes button { padding: 5px 8px; font-weight: 600 }
+@media (max-width: 760px) {
+  header { flex-wrap: wrap; height: auto; padding-block: 8px }
+  .actions { flex-wrap: wrap }
+  main { display: flex; flex-direction: column }
+  #view { order: -1; min-height: 52dvh }
+  #view > #stage { min-height: 40dvh }
+  #view > section { max-height: 65dvh }
+  main.without-inspector #view { order: 0 }
+  main.without-inspector aside { padding: 10px 14px }
+  #catalogs-tree .cat-list, #engine-sidebar-list { display: flex; flex-flow: row wrap; gap: 4px }
+  #catalogs-tree .cat-list button, .engine-list button { width: auto; margin: 0 }
+  aside { overflow: visible }
+}
 #modes button[aria-pressed=false] { background: transparent; border-color: transparent; color: #a9b6cb }
 #modes button[aria-pressed=false]:hover { background: #20293a }
 #test-walk { margin-inline-start: auto; color: #eece92; border-color: #79633e }
@@ -114,7 +137,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
-#assets-panel, #catalogs-panel { min-height: 0; overflow: auto; background: #0d1119; padding: 14px }
+#assets-panel, #catalogs-panel, #prefabs-panel, #waves-panel, #quests-panel { padding: 14px }
 .studio-bar { display: flex; gap: 8px; margin-bottom: 12px }
 .studio-bar input[type=search] { flex: 1; padding: 9px 12px; border-radius: 8px }
 .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
@@ -134,7 +157,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 }
 .asset-tag.pending { background: #5a4319; color: #fde68a }
 .asset-tag.built { background: #262f42; color: #b7c6dc }
-.asset-meta { padding: 8px 9px; display: flex; flex-direction: column; gap: 2px }
+.asset-meta { padding: 8px 9px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere }
 .asset-meta strong { font-size: 12px; color: #edf1fa }
 .asset-meta code { font-size: 10px; color: #8394ae }
 .dropzone {
@@ -143,6 +166,10 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
   display: grid; place-items: center; overflow: auto; margin: 12px 0 8px;
 }
 .dropzone.drag { border-color: #85dfd6; background-color: #163036 }
+#asset-frame { position: relative; max-width: 100%; min-width: 0; width: fit-content }
+#asset-frame img, #asset-frame canvas { display: block }
+#asset-frame .crosshair, .scale-handle { touch-action: none }
+#asset-preview-audio { width: 100%; min-width: 0 }
 .dropzone img, .dropzone canvas {
   max-width: 100%; max-height: 260px; width: auto; height: auto;
   object-fit: contain; transform-origin: center center;
@@ -185,7 +212,6 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
   background: #1c2330; border: 1px solid #364051; border-radius: 6px; color: #cad5e3;
 }
 #asset-tools-wrap button:hover { background: #2b3547; color: #fff }
-#assets-panel, #catalogs-panel { min-height: 0; height: 100%; overflow: auto; background: #0d1119; padding: 14px }
 #autofit-city { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61; background: #142a2f }
 #zone-budget { margin-top: 10px; padding-top: 8px; border-top: 1px solid #252e3d }
 
@@ -254,7 +280,5 @@ dialog.atlas-dialog { width: min(920px, 95vw); max-height: 92vh; overflow: auto 
 .door-row code { font-size: 11px }
 .merge-row { display: flex; flex-direction: column; gap: 6px; margin-top: 8px }
 #play-sim-canvas { border: 1px solid #364051; border-radius: 8px; max-width: 100%; height: auto }
+#engine-tree > button { width: 100%; margin-bottom: 8px }
 #play-sim-btn { color: #86efac; border-color: #2f6f47 }
-
-
-

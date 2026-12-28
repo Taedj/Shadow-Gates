@@ -6,27 +6,55 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data: blob: https://raw.githubusercontent.com; media-src 'self' file: data: blob: https://raw.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
-  <link rel="stylesheet" href="editor.css?v=8">
-  <script src="builder.js?v=8" defer></script>
-  <script src="editor.js?v=10" defer></script>
-  <script src="studio.js?v=11" defer></script>
-  <script src="engine_studio.js?v=4" defer></script>
-  <script src="play_and_merge.js?v=6" defer></script>
+  <link rel="stylesheet" href="editor.css?v=12">
+  <script src="builder.js?v=12" defer></script>
+  <script src="studio.js?v=15" defer></script>
+  <script src="editor.js?v=13" defer></script>
+  <script src="engine_studio.js?v=6" defer></script>
+  <script src="play_and_merge.js?v=7" defer></script>
 </head>
 <body>
   <header>
     <div class="brand"><i>◈</i>Shadow Gates</div>
-    <h1 data-ar="منشئ اللعبة">Game Builder</h1>
+    <h1 id="builder-title" data-ar="منشئ اللعبة">Game Builder</h1>
     <div class="actions">
       <button id="language">العربية</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
-      <button id="open" data-ar="فتح ملف">Open JSON</button>
-      <button id="export" class="primary" data-ar="تصدير لأندرويد ↓">Export JSON ↓</button>
-      <button id="github-publish" class="primary" hidden disabled data-ar="نشر على GitHub">Publish to GitHub</button>
+      <button id="open" data-ar="فتح ملف">Open map</button>
+      <button id="export" class="primary" data-ar="تصدير الخريطة">Export map</button>
+      <button id="github-publish" class="primary" hidden disabled data-ar="نشر الخريطة">Publish map</button>
+      <button id="asset-export-manifest" type="button" hidden data-ar="تصدير manifest.json ↓">Export manifest.json ↓</button>
+      <button id="asset-publish" type="button" hidden class="primary" data-ar="ربط ونشر على GitHub">Attach &amp; Publish to GitHub</button>
+      <button id="catalog-export" type="button" hidden data-ar="تصدير catalog.json ↓">Export catalog.json ↓</button>
+      <button id="catalog-publish" type="button" hidden class="primary" data-ar="نشر البيانات على GitHub">Publish catalog</button>
+      <button id="locale-export" type="button" hidden data-ar="تصدير strings.json ↓">Export strings.json ↓</button>
+      <button id="locale-publish" type="button" hidden class="primary" data-ar="نشر الترجمة على GitHub">Publish strings.json</button>
+      <button id="engine-export" type="button" hidden data-ar="تصدير engine.json ↓">Export engine.json ↓</button>
+      <button id="engine-publish" type="button" hidden class="primary" data-ar="نشر engine.json على GitHub">Publish engine.json</button>
     </div>
   </header>
-  <main>
+  <nav id="modes" aria-labelledby="builder-title">
+    <div role="group" aria-labelledby="map-modes-label">
+      <span id="map-modes-label" data-ar="الخريطة">Map</span>
+      <button data-mode="scene" data-ar="المشهد">Scene</button>
+      <button data-mode="collision" data-ar="التصادم">Collision</button>
+      <button data-mode="gameplay" data-ar="قواعد الخريطة">Map rules</button>
+    </div>
+    <div role="group" aria-labelledby="content-modes-label">
+      <span id="content-modes-label" data-ar="محتوى اللعبة">Game content</span>
+      <button data-mode="assets" data-ar="الأصول">Assets</button>
+      <button data-mode="catalogs" data-ar="التوازن والنصوص">Balance &amp; text</button>
+      <button data-mode="prefabs" data-ar="القوالب والقتال">Prefabs &amp; combat</button>
+    </div>
+    <div role="group" aria-labelledby="preview-modes-label">
+      <span id="preview-modes-label" data-ar="المعاينة والمسودات">Preview &amp; drafts</span>
+      <button data-mode="waves" data-ar="الموجات">Waves</button>
+      <button data-mode="quests" data-ar="القصة">Story</button>
+    </div>
+  </nav>
+  <main id="workspace">
     <aside>
+      <section id="map-settings">
       <h2 data-ar="الخريطة">Map</h2>
       <select id="map" aria-label="Map">
         <option value="city_main" data-ar="المدينة الرئيسية">Main City</option>
@@ -37,6 +65,7 @@
         <label><span data-ar="العرض">Width</span><input id="width" type="number" min="64" max="512"></label>
         <label><span data-ar="الارتفاع">Height</span><input id="height" type="number" min="64" max="512"></label>
       </div>
+      </section>
       <div id="scene-tree">
       <h2 data-ar="العناصر">Objects</h2>
       <button id="add-object" data-ar="إضافة عنصر">Add object</button>
@@ -75,40 +104,32 @@
           <button type="button" data-asset-cat="hud" aria-pressed="false" data-ar="الواجهة">HUD</button>
           <button type="button" data-asset-cat="audio" aria-pressed="false" data-ar="الأصوات">Audio</button>
         </div>
-        <button id="asset-export-manifest" type="button" data-ar="تصدير manifest.json ↓">Export manifest.json ↓</button>
+
         <button id="asset-export-file" type="button" hidden data-ar="حفظ الملف المجهّز ↓">Save staged file ↓</button>
       </section>
       <section id="catalogs-tree" hidden>
-        <h2 data-ar="إدارة اللعبة">Game catalogs</h2>
-        <p data-ar="عدّل شروط البوابات وقوة الوحوش ثم انشرها إلى مستودع GitHub.">Edit Gate progression rules and monster base stats, then publish to GitHub.</p>
-        <div id="catalog-rev"></div>
-        <button id="catalog-export" type="button" data-ar="تصدير catalog.json ↓">Export catalog.json ↓</button>
-        <button id="catalog-publish" type="button" class="primary" data-ar="نشر البيانات على GitHub">Publish catalog</button>
+        <h2 data-ar="التوازن والنصوص">Balance &amp; text</h2>
+        <div class="cat-list">
+          <button type="button" data-cat-tab="gates" aria-pressed="true" data-ar="البوابات">Gates</button>
+          <button type="button" data-cat-tab="enemies" aria-pressed="false" data-ar="الوحوش">Monsters</button>
+          <button type="button" data-cat-tab="loot" aria-pressed="false" data-ar="الغنائم والحدادة">Loot &amp; Forge</button>
+          <button type="button" data-cat-tab="skills" aria-pressed="false" data-ar="شجرة المهارات">Skill tree</button>
+          <button type="button" data-cat-tab="locale" aria-pressed="false" data-ar="الترجمة AR/EN">AR / EN</button>
+        </div>
       </section>
       <section id="engine-tree" hidden>
-        <h2 data-ar="استوديو المحرك">Engine Studio</h2>
-        <p data-ar="يطبّق أندرويد مدة تهدئة المهارات الأربع المدمجة فقط من هذا الملف. بقية الحقول للتجربة.">Android uses cooldowns for the four built-in skills from this file. Other fields are for preview.</p>
-        <div id="engine-rev" class="mono-note"></div>
+        <button id="play-sim-btn" type="button" data-ar="معاينة القتال">Combat preview</button>
         <button id="engine-add-btn" type="button" class="primary" data-ar="+ إضافة">+ Add</button>
         <div id="engine-sidebar-list" class="engine-list"></div>
-        <button id="engine-export" type="button" data-ar="تصدير engine.json ↓">Export engine.json ↓</button>
-        <button id="engine-publish" type="button" class="primary" data-ar="نشر engine.json على GitHub">Publish engine.json</button>
+
       </section>
     </aside>
     <section id="view">
-      <nav id="modes" aria-label="Game Builder">
-        <button data-mode="scene" data-ar="المشهد">Scene</button>
-        <button data-mode="collision" data-ar="التصادم">Collision</button>
-        <button data-mode="gameplay" data-ar="اللعب">Gameplay</button>
-        <button data-mode="assets" data-ar="الأصول">Assets</button>
-        <button data-mode="catalogs" data-ar="إدارة اللعبة">Catalogs</button>
-        <button data-mode="prefabs" data-ar="القوالب والمهارات">Prefabs &amp; Skills</button>
-        <button data-mode="waves" data-ar="الموجات والزعماء">Waves &amp; Bosses</button>
-        <button data-mode="quests" data-ar="المهام والرسائل">Story &amp; Quests</button>
-        <button id="test-walk" data-ar="▷ تجربة المشي">▷ Test walk</button>
-        <button id="play-sim-btn" type="button" data-ar="▶ تجربة القتال">▶ Play</button>
-      </nav>
+
+      <div id="workspace-guide" class="workspace-guide"></div>
+      <div id="workspace-source" class="mono-note" hidden></div>
       <div class="toolbar" id="toolbar-world">
+        <button id="test-walk" data-ar="▷ تجربة المشي">▷ Test walk</button>
         <button id="undo" data-ar="تراجع">↶ Undo</button>
         <button id="redo" data-ar="إعادة">↷ Redo</button>
         <button id="zoom-out" aria-label="Zoom out">−</button>
@@ -137,18 +158,11 @@
       </section>
       <section id="catalogs-panel" hidden>
         <div class="catalog-scroll">
-          <div class="studio-bar">
-            <button type="button" data-cat-tab="gates" aria-pressed="true" data-ar="البوابات">Gates</button>
-            <button type="button" data-cat-tab="enemies" aria-pressed="false" data-ar="الوحوش">Monsters</button>
-            <button type="button" data-cat-tab="loot" aria-pressed="false" data-ar="الغنائم والحدادة">Loot &amp; Forge</button>
-            <button type="button" data-cat-tab="skills" aria-pressed="false" data-ar="المهارات">Skills</button>
-            <button type="button" data-cat-tab="locale" aria-pressed="false" data-ar="الترجمة AR/EN">AR / EN</button>
-          </div>
           <div id="cat-pane-gates">
             <h2 data-ar="تقدم البوابات">Gate progression</h2>
             <table class="catalog-table">
               <thead>
-                <tr><th>Gate</th><th data-ar="المستوى">Unlock Lv</th><th data-ar="الإنجازات">Prev Clears</th><th data-ar="الموجات">Waves</th><th data-ar="ميثك % (للعرض فقط)" title="Metadata only — live Mythic chance is set in Loot &amp; Forge">Mythic % (meta)</th></tr>
+                <tr><th>Gate</th><th data-ar="المستوى">Unlock Lv</th><th data-ar="الإنجازات">Prev Clears</th><th data-ar="الموجات">Waves</th></tr>
               </thead>
               <tbody id="catalog-gates-body"></tbody>
             </table>
@@ -191,8 +205,7 @@
           <div id="cat-pane-locale" hidden>
             <div class="studio-bar">
               <h2 data-ar="الترجمة العربية والإنجليزية">AR / EN Localization</h2>
-              <button id="locale-export" type="button" data-ar="تصدير strings.json ↓">Export strings.json ↓</button>
-              <button id="locale-publish" type="button" class="primary" data-ar="نشر الترجمة على GitHub">Publish strings.json</button>
+
             </div>
             <table class="catalog-table">
               <thead>
@@ -207,7 +220,7 @@
         <div class="catalog-scroll">
           <div class="studio-bar">
             <button type="button" data-eng-tab="prefabs" aria-pressed="true" data-ar="القوالب (صياد/وحش/زعيم)">Prefabs</button>
-            <button type="button" data-eng-tab="skills" aria-pressed="false" data-ar="المهارات القتالية">Skills</button>
+            <button type="button" data-eng-tab="skills" aria-pressed="false" data-ar="المهارات القتالية">Combat skills</button>
           </div>
           <div id="prefabs-editor"></div>
         </div>
@@ -226,9 +239,12 @@
           <div id="quests-editor"></div>
         </div>
       </section>
-      <div class="status"><span id="pointer" dir="ltr">X — &nbsp; Y —</span><span id="status" role="status"></span></div>
+      <div class="status">
+        <span id="pointer" dir="ltr">X — &nbsp; Y —</span>
+        <span id="status" role="status"></span>
+      </div>
     </section>
-    <aside>
+    <aside id="inspector">
       <section id="scene-inspector">
       <h2 data-ar="خصائص العنصر">Inspector</h2>
       <h3 id="name"></h3>
@@ -249,12 +265,14 @@
           </select>
         </label>
         <div class="pair">
-          <label><span data-ar="المقياس">Scale</span><input id="scale" type="number" step="any"></label>
-          <label><span data-ar="الارتفاع">Height</span><input id="object-height" type="number" step="any"></label>
-          <label><span data-ar="نصف قطر القاعدة">Footprint radius</span><input id="radius" type="number" step="any"></label>
-          <label><span data-ar="الدوران (°)">Rotation (°)</span><input id="rotation" type="number" min="-360" max="360" step="5" value="0"></label>
+          <label><span data-ar="المقياس">Scale</span><input id="scale" type="number" min="0.1" max="8" step="any"></label>
+          <label><span data-ar="الارتفاع">Height</span><input id="object-height" type="number" min="0.1" max="64" step="any"></label>
+          <label><span data-ar="نصف قطر القاعدة">Footprint radius</span><input id="radius" type="number" min="0.1" max="64" step="any"></label>
+          <label><span data-ar="الدوران (°)">Rotation (°)</span><input id="rotation" type="number" min="-360" max="360" step="any" value="0"></label>
         </div>
         <label><span data-ar="المظهر">Artwork</span><select id="skin"></select></label>
+        <button id="scene-asset" type="button" data-ar="فتح خانة العنصر في الأصول">Open object slot in Assets</button>
+        <p id="scene-art-source"></p>
         <button id="add-body" data-ar="إضافة جسم صلب">Add solid body</button>
         <button id="trace-body" data-ar="رسم منطقة تصادم">Draw hitbox</button>
         <button id="delete-object" data-ar="حذف العنصر">Delete object</button>
@@ -266,7 +284,7 @@
         <p id="drawing-help"></p>
         <label><span data-ar="ربط بـ">Attach to</span><select id="anchor"></select></label>
         <label id="closed-wrap"><input id="closed" type="checkbox" checked> <span data-ar="ملء المنطقة">Fill pen shape</span></label>
-        <label id="width-wrap"><span id="size-label">Wall width</span><input id="zone-size" type="number" min="0.01" step="any" value="0.6"></label>
+        <label id="width-wrap"><span data-ar="عرض الجدار">Wall width</span><input id="zone-size" type="number" min="0.01" step="any" value="0.6"></label>
         <div id="zone-edit" hidden>
           <label><span data-ar="اسم المنطقة">Zone name</span><input id="zone-name" type="text" maxlength="64" placeholder="e.g. City Edge"></label>
           <label><span data-ar="الدور">Role</span>
@@ -293,8 +311,8 @@
             </label>
           </div>
           <div id="zone-ellipse-wrap" class="pair" hidden>
-            <label>Radius X<input id="zone-rx" type="number" min="0.1" step="any"></label>
-            <label>Radius Y<input id="zone-ry" type="number" min="0.1" step="any"></label>
+            <label><span data-ar="نصف القطر الأفقي">Radius X</span><input id="zone-rx" type="number" min="0.01" step="any"></label>
+            <label><span data-ar="نصف القطر العمودي">Radius Y</span><input id="zone-ry" type="number" min="0.1" step="any"></label>
           </div>
           <div class="studio-btn-row">
             <button id="zone-toggle-closed" type="button" data-ar="فتح/إغلاق">Open/Close</button>
@@ -337,14 +355,17 @@
         <h2 data-ar="تعديل الأصل">Asset Inspector</h2>
         <h3 id="asset-title"></h3>
         <code id="asset-id"></code>
+        <p id="asset-support" hidden></p>
         <div id="asset-dropzone" class="dropzone checker">
           <div id="asset-zone-ref" class="zone-ref-oval" hidden title="Reference ground shadow"></div>
-          <img id="asset-preview-img" alt="" hidden>
-          <canvas id="asset-anim-canvas" width="220" height="160" hidden></canvas>
-          <span id="asset-crosshair" class="crosshair" hidden title="Drag to move Anchor X/Y"></span>
+          <div id="asset-frame">
+            <img id="asset-preview-img" alt="" hidden>
+            <canvas id="asset-anim-canvas" width="220" height="160" hidden></canvas>
+            <span id="asset-crosshair" class="crosshair" hidden title="Drag to move Anchor X/Y"></span>
+          </div>
           <span id="asset-scale-handle" class="scale-handle" hidden title="Drag to resize Scale"></span>
           <audio id="asset-preview-audio" controls hidden></audio>
-          <p class="drop-hint" data-ar="اسحب PNG/WAV • اسحب الدائرة الحمراء للمرساة أو المربع الأزرق للحجم">Drop PNG/WAV · Drag red dot (Anchor) or cyan corner (Scale)</p>
+          <p class="drop-hint" id="asset-drop-hint"></p>
         </div>
         <button id="asset-play-btn" type="button" hidden data-ar="⏸ إيقاف">⏸ Pause</button>
         <input id="asset-file" type="file" accept=".png,.webp,.jpg,.jpeg,.wav" hidden>
@@ -376,11 +397,11 @@
           </div>
           <label class="toggle"><input id="asset-loop" type="checkbox" checked> <span data-ar="تكرار الحركة">Loop animation</span></label>
         </div>
-        <div class="pair">
+        <div id="asset-anchors" class="pair">
           <label>Anchor X<input id="asset-anchor-x" type="number" min="0" max="1" step="0.01" value="0.5"></label>
           <label>Anchor Y<input id="asset-anchor-y" type="number" min="0" max="1" step="0.01" value="0.85"></label>
         </div>
-        <label><span data-ar="المقياس">Scale</span><input id="asset-scale" type="number" min="0.1" max="4" step="0.05" value="1"></label>
+        <label id="asset-scale-wrap"><span data-ar="المقياس">Scale</span><input id="asset-scale" type="number" min="0.1" max="4" step="0.05" value="1"></label>
         <p id="asset-sha" class="mono-note"></p>
         <label><span data-ar="وصف توليد الصورة (AI)">AI generation prompt</span>
           <textarea id="asset-prompt" rows="4" readonly></textarea>
@@ -388,17 +409,10 @@
         <label class="toggle"><input id="asset-style-lock" type="checkbox" checked> <span data-ar="تثبيت أسلوب الرسم الموحد">Style Lock prefix</span></label>
         <button id="asset-copy-prompt" type="button" data-ar="نسخ وصف الصورة">Copy AI prompt</button>
         <button id="asset-master-open" type="button" hidden data-ar="⊞ ربط الحركات من صورة واحدة (Atlas)">⊞ Map Master Sheet Cells</button>
-        <button id="asset-publish" type="button" class="primary" data-ar="ربط ونشر على GitHub">Attach &amp; Publish to GitHub</button>
-      </section>
-      <section id="catalogs-inspector" hidden>
-        <h2 data-ar="ملاحظة النشر">Publishing note</h2>
-        <p data-ar="تُحفظ التعديلات في content/gameplay/catalog.json داخل مستودع GitHub العام.">Changes commit to content/gameplay/catalog.json in your GitHub repository.</p>
-      </section>
-      <section id="engine-inspector" hidden>
-        <h2 data-ar="استوديو المحرك">Engine Studio</h2>
-        <p data-ar="يُحفظ التصميم في content/gameplay/engine.json عبر نشر ذري آمن (M0.3).">Definitions publish atomically to content/gameplay/engine.json (M0.3).</p>
+
       </section>
       <hr>
+      <section id="map-delivery">
       <p id="draft-warning" role="status" hidden data-ar="تعذّر حفظ المسودة محلياً. صدّر ملف الخريطة لحفظ عملك.">Local draft storage unavailable. Export the map to keep your edits.</p>
       <section id="draft-panel" hidden>
         <label><span data-ar="مسودات الخرائط من صفحات أخرى">Map drafts from other tabs</span>
@@ -413,9 +427,9 @@
         <h2 data-ar="النشر على GitHub">GitHub publishing</h2>
         <code dir="ltr">Taedj/Shadow-Gates · main</code>
         <p id="github-state" role="status"></p>
-        <p id="studio-state" role="status" hidden></p>
+
         <label><input id="github-auto" type="checkbox" disabled autocomplete="off"> <span data-ar="نشر تلقائي">Auto-publish</span></label>
-        <p data-ar="ينشر التعديلات بعد ثلاث ثوانٍ. يتطلب التصادم نسخة أندرويد 1.0.4.">Saves after a 3-second pause. Collision and gameplay edits need Android 1.0.4.</p>
+        <p data-ar="تُنشر الخريطة بعد ثلاث ثوانٍ. في نسخة متوافقة افتح الإعدادات ← تحديثات الخريطة ← تطبيق عند جاهزية الإصدار.">Auto-publish saves this map after three seconds. On a compatible phone, open Settings → Map updates → Apply when the revision is ready.</p>
         <button id="github-reload" data-ar="تحميل من GitHub">Reload from GitHub</button>
         <button id="github-disconnect" hidden data-ar="قطع الاتصال">Disconnect</button>
       </section>
@@ -424,6 +438,7 @@
         <p data-ar="انقل ملف JSON إلى الهاتف. في نسخة التطوير افتح الإعدادات من الخريطة واختر استيراد العالم لهذه الجلسة.">Copy the exported JSON to your phone. In the debug game, open Settings on the world map and choose “Import world for this session”.</p>
         <p data-ar="عند الاستيراد ينتقل اللاعب إلى نقطة البداية في الخريطة الحالية.">Import moves the player to the current map’s starting point.</p>
         <div id="revision"></div>
+      </section>
       </section>
     </aside>
   </main>
@@ -464,7 +479,7 @@
     </div>
     <div class="atlas-stage checker">
       <div id="atlas-wrap" class="atlas-wrap">
-        <img id="atlas-img" alt="">
+        <img id="atlas-img" crossorigin="anonymous" alt="">
         <div id="atlas-grid" class="atlas-grid"></div>
       </div>
     </div>

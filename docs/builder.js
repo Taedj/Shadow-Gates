@@ -22,9 +22,18 @@ const skinOptions = {
   building: {id: 'stone_fountain', title: ['Stone fountain', 'نافورة حجرية']}
 };
 const defaultSkins = {
+  city_main_north_gate: 'north_exit',
   city_main_gate_portal: 'hub_portal',
   city_main_plaza_fountain: 'stone_fountain',
-  wilderness_north_pine_tree: 'pine'
+  city_main_guild_hall: 'guild_hall_main',
+  city_main_guild_hall_wing: 'guild_hall_wing',
+  wilderness_north_south_gate: 'south_exit',
+  wilderness_north_old_tree: 'gnarled_oak',
+  wilderness_north_standing_stone: 'standing_stone',
+  wilderness_north_pine_tree: 'pine',
+  wilderness_north_boulder: 'ashen_boulder',
+  wilderness_north_trail_marker: 'wooden_signpost',
+  wilderness_north_lookout_rock: 'cliff_outlook'
 };
 const skinOf = (id, style) => style.skin ??
   (styleDefaults[id]?.[0] === style.kind ? defaultSkins[id] : '') ?? '';
@@ -116,7 +125,7 @@ function refreshSkin(style) {
   const option = skinOptions[style.kind];
   $('skin').replaceChildren(new Option(tr('Standard', 'افتراضي'), ''));
   if (option) $('skin').add(new Option(tr(...option.title), option.id));
-  $('skin').value = skinOf(selected, style);
+  $('skin').value = skinOf(selected, style) === option?.id ? option.id : '';
   $('skin').parentElement.hidden = !option;
 }
 
@@ -147,7 +156,8 @@ function refreshBuilder() {
   }
   if (mode !== 'collision') return;
   const labels = {
-    circle: tr('Circle', 'دائرة'), wall: tr('Wall', 'جدار'), polygon: tr('Area', 'منطقة')
+    circle: tr('Circle', 'دائرة'), ellipse: tr('Ellipse', 'شكل بيضاوي'),
+    wall: tr('Wall', 'جدار'), polygon: tr('Area', 'منطقة')
   };
   $('empty-zones').hidden = zones().length > 0;
   $('zones').replaceChildren();
@@ -187,12 +197,10 @@ function refreshBuilder() {
   $('solid').checked = zone?.enabled !== false;
   $('closed-wrap').hidden = tool !== 'pen';
   const showWidth = zone
-    ? (zone.type === 'wall' || zone.fill === false || zone.type === 'circle' || zone.type === 'ellipse')
+    ? (zone.type === 'wall' || (zone.type === 'polygon' && zone.fill === false))
     : (tool === 'line' || (tool === 'pen' && !$('closed').checked));
   $('width-wrap').hidden = !showWidth;
-  const circle = zone?.type === 'circle' || zone?.type === 'ellipse';
-  $('size-label').textContent = circle ? tr('Radius', 'نصف القطر') : tr('Wall width', 'عرض الجدار');
-  $('zone-size').value = zone ? roundUnit(worldZone(zone).radius * (circle ? 1 : 2)) : wallWidth;
+  if (showWidth) $('zone-size').value = zone ? roundUnit(worldZone(zone).radius * 2) : wallWidth;
   const help = {
     select: tr('Drag shape or handles. Click + midpoint to add node; Alt-click node to delete.', 'اسحب الشكل أو النقاط. اضغط + لإضافة عقدة أو Alt+نقر لحذفها.'),
     circle: tr('Drag center to rim, then stretch any of the 8 handles to shape an ellipse.', 'اسحب من المركز ثم عدّل المقابض الـ 8 لتشكيل دائرة أو بيضاوي.'),
@@ -309,7 +317,7 @@ function initBuilder() {
       return;
     }
     const before = snapshot();
-    zone.radius = value / (zone.type === 'circle' ? 1 : 2) / anchorTransform(zone.objectId).scale;
+    zone.radius = value / 2 / anchorTransform(zone.objectId).scale;
     commit(before);
   };
   $('solid').onchange = () => {
@@ -360,10 +368,10 @@ function initBuilder() {
   $('zone-rx').onchange = () => {
     const zone = zones()[zoneIndex];
     const v = $('zone-rx').valueAsNumber;
-    if (!zone || !Number.isFinite(v) || v < 0.1) return refresh();
+    if (!zone || !Number.isFinite(v) || v < 0.01) return refresh();
     const before = snapshot();
     const s = anchorTransform(zone.objectId).scale;
-    zone.radius = roundUnit(v / s);
+    zone.radius = v / s;
     commit(before);
   };
   $('zone-ry').onchange = () => {
@@ -482,23 +490,10 @@ function initBuilder() {
   $('test-walk').onclick = toggleWalking;
   canvas.onkeydown = handleKey;
   canvas.onlostpointercapture = () => { if (drag) canvas.onpointercancel(); };
-  numericFields.push('speed', 'doorRadius', 'discoveryRadius', 'zone-size', 'weatherDensity');
+  numericFields.push('speed', 'doorRadius', 'discoveryRadius', 'zone-size', 'zone-rx', 'zone-ry', 'weatherDensity');
 }
 
 const studioImgCache = new Map();
-function studioImageUrl(slotId) {
-  if (typeof pendingUploads !== 'undefined') {
-    const p = pendingUploads.get(slotId);
-    if (p?.dataUrl) return p.dataUrl;
-  }
-  if (typeof assetManifest !== 'undefined' && typeof ASSET_RAW_BASE !== 'undefined') {
-    const entry = assetManifest?.assets?.[slotId];
-    if (entry?.file && entry.bytes > 0) {
-      return ASSET_RAW_BASE + entry.file.replace(/^content\/assets\/files\//, '');
-    }
-  }
-  return '';
-}
 
 function resolveSceneImage(slotId, fallbackImg) {
   const url = studioImageUrl(slotId);
@@ -515,9 +510,36 @@ function resolveSceneImage(slotId, fallbackImg) {
   return rec.img.naturalWidth ? rec.img : (fallbackImg && fallbackImg.naturalWidth ? fallbackImg : null);
 }
 
+function clampAssetTransform(value, fallback, min, max) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+
+// Read live manifest anchor/scale the same way Android's WorldArtAssets does.
+function assetTransformFor(slotId, defaultAnchorY) {
+  const entry = typeof assetManifest !== 'undefined' ? assetManifest?.assets?.[slotId] : null;
+  const staged = typeof pendingUploads !== 'undefined' && pendingUploads.has(slotId);
+  if (!entry) {
+    // A freshly staged upload will be published with the manifest's 0.85
+    // default anchor unless the inspector has already authored a transform.
+    return {scale: 1, anchorX: 0.5, anchorY: staged ? 0.85 : defaultAnchorY};
+  }
+  return {
+    scale: clampAssetTransform(entry.scale, 1, 0.1, 4),
+    anchorX: clampAssetTransform(entry.anchorX, 0.5, 0, 1),
+    anchorY: clampAssetTransform(entry.anchorY ?? 0.85, 0.85, 0, 1),
+  };
+}
+
+function sceneBackground() {
+  const slot = 'world.' + mapId + '.bg';
+  const background = resolveSceneImage(slot, mapId === 'city_main' ? cityArt : null);
+  if (background || rules().terrain !== 'city' || mapId === 'city_main') return background;
+  return resolveSceneImage('world.city_main.bg', cityArt);
+}
+
 function drawCity(left, top, width, height) {
-  const fallback = rules().terrain === 'city' ? cityArt : null;
-  const img = resolveSceneImage('world.' + mapId + '.bg', fallback);
+  const img = sceneBackground();
   if (!img) return false;
   if (rules().terrain === 'city') {
     ctx.drawImage(img, left - width * 0.04, top - height * 0.14, width * 1.08, height * 1.38);
@@ -674,7 +696,6 @@ function drawProp(id, style, x, y, r, h) {
     ctx.closePath();
     ctx.fill();
   }
-  ellipse(x, y, r, depth * 0.625, '#08091266');
   switch (style.kind) {
     case 'tree':
       ctx.fillStyle = '#563f35';
@@ -696,11 +717,17 @@ function drawProp(id, style, x, y, r, h) {
       }
       break;
     case 'gateArch':
+      if (skin === 'hub_portal') {
+        const height = h * (4.6 / 6);
+        ellipse(x, y - height * 0.48, r * (2.1 / 2.5), height / 2, '#581c87');
+        break;
+      }
       ctx.fillStyle = '#737c8c';
       ctx.fillRect(x - r, top, r * 0.3, y - top);
       ctx.fillRect(x + r * 0.7, top, r * 0.3, y - top);
       ctx.fillRect(x - r, top, r * 2, depth * 0.32);
-      ellipse(x, top + depth * 0.16, r * 0.09, r * 0.09, '#73e8f5');
+      ellipse(x, top + depth * 0.16, r * 0.135, r * 0.135, '#0a2331');
+      ellipse(x, top + depth * 0.16, r * 0.078, r * 0.078, '#73e8f5');
       break;
     case 'banner':
       ctx.fillStyle = '#7f6d51';
@@ -714,38 +741,44 @@ function drawProp(id, style, x, y, r, h) {
   }
 }
 
-function drawPlaceholderMarker(id, style, x, y, r, rotRad) {
-  // Subtle non-obtrusive placement guide when no image asset is attached yet.
-  ctx.save();
-  ctx.translate(x, y);
-  if (rotRad) ctx.rotate(rotRad);
-  ctx.strokeStyle = '#64748b88';
-  ctx.setLineDash([4, 4]);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, Math.max(8, r), Math.max(5, r * 0.66), 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
-  ctx.moveTo(0, -6); ctx.lineTo(0, 6);
-  ctx.strokeStyle = '#38bdf8aa';
-  ctx.stroke();
-  // Orientation notch indicating rotation angle
-  ctx.beginPath();
-  ctx.moveTo(0, 0); ctx.lineTo(0, -Math.max(12, r * 0.8));
-  ctx.strokeStyle = '#facc15aa';
-  ctx.stroke();
-  ctx.restore();
-  ctx.font = '10px Consolas, monospace';
-  ctx.fillStyle = '#94a3b8cc';
-  ctx.textAlign = 'center';
-  ctx.fillText(style.kind + ' (no asset)', x, y + Math.max(14, r * 0.66 + 10));
+function shortPropId(regionId, id) {
+  return id.startsWith(regionId + '_') ? id.slice(regionId.length + 1) : id;
 }
 
-function drawArtAndZones(screen, scale) {
-  const painted = !!resolveSceneImage('world.' + mapId + '.bg', rules().terrain === 'city' ? cityArt : null);
-  const objects = Object.entries(active().objects).sort((a, b) => coordinates(a[1])[1] - coordinates(b[1])[1]);
+function propSlots(regionId, id, style) {
+  const skin = skinOf(id, style);
+  if (skin === 'hub_portal') return ['prop.hub_portal'];
+  const shortId = shortPropId(regionId, id);
+  return [
+    'prop.' + id,
+    ...(shortId !== id ? ['prop.' + shortId] : []),
+    ...(skin ? ['prop.' + skin] : []),
+    ...(skin === 'stone_fountain' || shortId === 'plaza_fountain' ? ['prop.fountain'] : []),
+    'prop.' + style.kind.toLowerCase(),
+  ];
+}
+
+function drawPropImage(img, slot, portal, r, h) {
+  const tf = img === gateArt
+    ? {scale: 1, anchorX: 0.5, anchorY: 0.96}
+    : assetTransformFor(slot, portal ? 0.96 : 0.9);
+  // Android paints the first frame for static props with legacy sheet metadata.
+  const sheet = portal ? null : assetManifest.assets[slot]?.spriteSheet;
+  const frameWidth = img.naturalWidth / (sheet?.columns ?? 1);
+  const frameHeight = img.naturalHeight / (sheet?.rows ?? 1);
+  const height = h * (portal ? 5.8 / 6 : 1.1) * tf.scale;
+  const width = (portal ? r * (5.8 / 2.5) * tf.scale : height) * frameWidth / frameHeight;
+  const dest = [-width * tf.anchorX, -height * tf.anchorY, width, height];
+  if (sheet) ctx.drawImage(img, 0, 0, frameWidth, frameHeight, ...dest);
+  else ctx.drawImage(img, ...dest);
+}
+
+function drawArtAndZones(screen, scale, painted = !!sceneBackground()) {
+  const paintedCity = painted && rules().terrain === 'city';
+  const objects = Object.entries(active().objects).sort(([a, left], [b, right]) =>
+    coordinates(left)[1] - coordinates(right)[1] || (a < b ? -1 : a > b ? 1 : 0));
+  const source = $('scene-art-source');
+  source.hidden = true;
   for (const [id, value] of objects) {
     const style = objectStyle(id, value);
     if (outsideMap(style.position)) continue;
@@ -753,37 +786,33 @@ function drawArtAndZones(screen, scale) {
     const h = scale * clampMetric(style.height, 64) * clampMetric(style.scale, 8);
     const r = scale * clampMetric(style.radius, 64) * clampMetric(style.scale, 8);
     const rotRad = (Number(style.rotation) || 0) * Math.PI / 180;
-    const portalImg = skinOf(id, style) === 'hub_portal'
-      ? resolveSceneImage('prop.hub_portal', gateArt)
-      : null;
-    const shortId = id.startsWith(mapId + '_') ? id.slice(mapId.length + 1) : id;
-    const propImg = !portalImg
-      ? (resolveSceneImage('prop.' + id, null) ||
-         (shortId !== id ? resolveSceneImage('prop.' + shortId, null) : null) ||
-         (style.skin ? resolveSceneImage('prop.' + style.skin, null) : null) ||
-         resolveSceneImage('prop.' + style.kind, null))
-      : null;
-    if (portalImg) {
-      const height = h * (5.8 / 6);
-      const width = r * (5.8 / 2.5) * (portalImg.naturalWidth / portalImg.naturalHeight);
+    const portal = skinOf(id, style) === 'hub_portal';
+    let img, slot;
+    for (slot of propSlots(mapId, id, style)) {
+      img = resolveSceneImage(slot, slot === 'prop.hub_portal' ? gateArt : null);
+      if (img) break;
+    }
+    const original = templates[mapId]?.objects?.[id];
+    const baked = !img && !portal && paintedCity && Array.isArray(value) && original && distance(original, value) === 0;
+    if (mode === 'scene' && id === selected) {
+      source.hidden = false;
+      source.textContent = img ? tr('Showing ', 'الصورة المعروضة ') + slot
+        : baked ? tr('Part of the city background', 'جزء من خلفية المدينة')
+        : tr('Generated shape · approximate preview', 'شكل مولّد · معاينة تقريبية');
+    }
+    if (!baked) {
       ctx.save();
       ctx.translate(x, y);
+      if (!portal) {
+        ctx.fillStyle = '#08091266';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r, r * 0.66 * 0.625, 0, 0, 2 * Math.PI);
+        ctx.fill();
+      }
       if (rotRad) ctx.rotate(rotRad);
-      ctx.drawImage(portalImg, -width / 2, -height * 0.96, width, height);
+      if (img) drawPropImage(img, slot, portal, r, h);
+      else drawProp(id, style, 0, 0, r, h);
       ctx.restore();
-    } else if (propImg) {
-      const aspect = propImg.naturalWidth / Math.max(1, propImg.naturalHeight);
-      const height = h * 1.1;
-      const width = height * aspect;
-      ctx.save();
-      ctx.translate(x, y);
-      if (rotRad) ctx.rotate(rotRad);
-      ctx.drawImage(propImg, -width / 2, -height * 0.9, width, height);
-      ctx.restore();
-    } else {
-      const original = templates[mapId]?.objects?.[id];
-      if (painted && rules().terrain === 'city' && Array.isArray(value) && original && distance(original, value) === 0) continue;
-      drawPlaceholderMarker(id, style, x, y, r, rotRad);
     }
     if (mode === 'collision' && anchorId === id && !walker) {
       ctx.beginPath();

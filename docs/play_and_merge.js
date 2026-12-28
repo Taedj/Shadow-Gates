@@ -38,14 +38,15 @@ function openPlaySimulator() {
   }
   const hunterImg = new Image();
   const entry = typeof assetManifest !== 'undefined' ? assetManifest.assets['char.hunter.novice'] : null;
-  if (entry?.file && typeof ASSET_RAW_BASE !== 'undefined') {
-    hunterImg.src = ASSET_RAW_BASE + entry.file.replace(/^content\/assets\/files\//, '');
-  }
+  const src = studioImageUrl('char.hunter.novice');
+  if (src) hunterImg.src = src;
   simState = {
     px: 360, py: 210, fx: 1, fy: 0, hp: 120, maxHp: 120,
     cds: {slash: 0, dash: 0, storm: 0, domain: 0},
     dashT: 0, slashT: 0, domainT: 0, proj: [], texts: [],
     keys: new Set(), enemies, img: hunterImg, sheet: entry?.spriteSheet ?? null,
+    transform: assetTransformFor('char.hunter.novice', 0.85),
+    action: '', actionStart: 0, actionDuration: 0, moving: false,
     t: 0, last: performance.now()
   };
 
@@ -86,6 +87,9 @@ function simCast(kind) {
   const s = simState;
   const cfg = simSkillCfg('skill_' + kind, {cooldown: 0.8, range: 2.6, damagePct: 100});
   s.cds[kind] = Math.max(0.2, Number(cfg.cooldown) || 0.8);
+  s.action = kind === 'dash' ? 'dash' : 'skill_' + kind;
+  s.actionStart = s.t;
+  s.actionDuration = {dash: 0.24, slash: 0.36, storm: 0.42, domain: 0.55}[kind];
   const rangePx = (Number(cfg.range) || 2.6) * 32;
   const dmg = Math.max(5, Math.round(18 * ((Number(cfg.damagePct) || 100) / 100)));
   if (kind === 'slash') {
@@ -128,6 +132,7 @@ function updatePlaySim(dt) {
   if (s.keys.has('w') || s.keys.has('arrowup')) my -= 1;
   if (s.keys.has('s') || s.keys.has('arrowdown')) my += 1;
   const len = Math.hypot(mx, my);
+  s.moving = len > 0;
   if (len > 0) { mx /= len; my /= len; s.fx = mx; s.fy = my; }
   const spd = s.dashT > 0 ? 480 : 190;
   if (s.dashT > 0) { s.dashT -= dt; mx = s.fx; my = s.fy; }
@@ -184,12 +189,12 @@ function drawPlaySim(ctx, w, h) {
   if (s.img?.complete && s.img.naturalWidth) {
     const cols = s.sheet?.columns || 1, rows = s.sheet?.rows || 1;
     const fw = s.img.naturalWidth / cols, fh = s.img.naturalHeight / rows;
-    const st = s.slashT > 0 ? 'attack' : (s.dashT > 0 ? 'dash' : 'idle');
-    const arr = s.sheet?.stateFrames?.[st] ?? [0];
-    const idx = arr[Math.floor(s.t * 8) % arr.length] ?? 0;
+    const idx = simulatorFrame(s);
     const cx = (idx % cols) * fw, cy = Math.floor(idx / cols) * fh;
     ctx.save(); ctx.translate(s.px, s.py); if (s.fx < 0) ctx.scale(-1, 1);
-    ctx.drawImage(s.img, cx, cy, fw, fh, -36, -42, 72, 72);
+    const height = 72 * s.transform.scale;
+    const width = height * fw / fh;
+    ctx.drawImage(s.img, cx, cy, fw, fh, -width * s.transform.anchorX, -height * s.transform.anchorY, width, height);
     ctx.restore();
   } else {
     ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(s.px, s.py, 15, 0, Math.PI * 2); ctx.fill();
@@ -209,6 +214,25 @@ function drawPlaySim(ctx, w, h) {
       `الأعداء: ${alive} | [1/Space] ضربة ${s.cds.slash.toFixed(1)}ث · [Shift] اندفاع ${s.cds.dash.toFixed(1)}ث · [2] عاصفة ${s.cds.storm.toFixed(1)}ث · [3] نطاق ${s.cds.domain.toFixed(1)}ث`
     );
   }
+}
+
+function simulatorFrame(s) {
+  if (!s.sheet) return 0;
+  const {stateFrames = {}, stateConfig = {}, columns = 1, rows = 1} = s.sheet;
+  const elapsed = s.t - s.actionStart;
+  const action = elapsed < s.actionDuration ? s.action : '';
+  const candidates = [action || (s.moving ? 'walk' : 'idle')];
+  if (action === 'dash') candidates.push('walk');
+  if (action === 'skill_domain') candidates.push('cast');
+  if (action.startsWith('skill_')) candidates.push('attack');
+  const state = [...candidates, 'idle', ...Object.keys(stateFrames)].find(key => stateFrames[key]?.length);
+  const frames = stateFrames[state];
+  const config = stateConfig[state];
+  const loop = config?.loop ?? (state ? ['walk', 'idle'].includes(state) : s.sheet.loop !== false);
+  const count = frames?.length ?? s.sheet.frameCount ?? columns * rows;
+  const tick = Math.floor((action ? elapsed : s.t) * (config?.fps ?? s.sheet.fps ?? 10));
+  const index = loop ? tick % count : Math.min(tick, count - 1);
+  return frames ? frames[index] : index;
 }
 
 // Mirrors Dart ContentMerge (M1.3) for interactive browser conflict resolution.

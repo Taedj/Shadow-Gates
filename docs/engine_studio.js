@@ -185,17 +185,15 @@ function refreshEngineStudio() {
   const wPanel = $('waves-panel');
   const qPanel = $('quests-panel');
   const eTree = $('engine-tree');
-  const eInsp = $('engine-inspector');
-  if (!pPanel || !wPanel || !qPanel || !eTree || !eInsp) return;
+  if (!pPanel || !wPanel || !qPanel || !eTree) return;
 
   pPanel.hidden = mode !== 'prefabs';
   wPanel.hidden = mode !== 'waves';
   qPanel.hidden = mode !== 'quests';
   eTree.hidden = !active;
-  eInsp.hidden = !active;
+  $('play-sim-btn').hidden = mode !== 'prefabs';
 
   if (!active) return;
-  $('engine-rev').textContent = tr(`Revision ${engineData.revision}`, `الإصدار ${engineData.revision}`);
   renderEngineSidebar();
   if (mode === 'prefabs') renderPrefabsStudio();
   if (mode === 'waves') renderWavesStudio();
@@ -340,7 +338,9 @@ function renderPrefabsStudio() {
       <div class="eng-grid">
         <label>${tr('Label (EN)', 'الاسم بالإنجليزية')}<input type="text" data-skf="labelEn" value="${htmlText(sk.labelEn ?? '')}"></label>
         <label>${tr('Label (AR)', 'الاسم بالعربية')}<input type="text" dir="rtl" data-skf="labelAr" value="${htmlText(sk.labelAr ?? '')}"></label>
-        <label>${tr('Cooldown (s)', 'التهدئة (ثانية)')}<input type="number" min="0.15" max="60" step="any" data-skf="cooldown" value="${htmlText(sk.cooldown ?? DEFAULT_ENGINE_DATA.skills[selectedSkillId]?.cooldown ?? 1)}"></label>
+        <label>${Object.hasOwn(DEFAULT_ENGINE_DATA.skills, selectedSkillId)
+          ? tr('Android cooldown (s)', 'التهدئة في أندرويد (ثانية)')
+          : tr('Preview cooldown (s)', 'التهدئة في المعاينة (ثانية)')}<input type="number" min="0.15" max="60" step="any" data-skf="cooldown" value="${htmlText(sk.cooldown ?? DEFAULT_ENGINE_DATA.skills[selectedSkillId]?.cooldown ?? 1)}"></label>
         <label>${tr('Range', 'المدى')}<input type="number" min="0.5" max="20" step="0.1" data-skf="range" value="${htmlText(sk.range ?? 2.5)}"></label>
         <label>${tr('Damage %', 'الضرر %')}<input type="number" min="0" max="1000" step="1" data-skf="damagePct" value="${htmlText(sk.damagePct ?? 100)}"></label>
         <label>${tr('Atlas Anim State', 'حركة اللوحة')}<input type="text" data-skf="animState" value="${htmlText(sk.animState ?? 'attack')}"></label>

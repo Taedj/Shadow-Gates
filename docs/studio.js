@@ -17,7 +17,7 @@ const STUDIO_PATHS = {
 const STUDIO_MAX_BYTES = 128 * 1024;
 const STUDIO_ASSET_BYTES = 4 * 1024 * 1024;
 const ASSET_RAW_BASE =
-  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/assets/files/';
+  'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/';
 
 const ASSET_SLOTS = [
   // Maps & Worlds
@@ -26,7 +26,7 @@ const ASSET_SLOTS = [
   // Props & Structures
   {id: 'prop.hub_portal', cat: 'props', type: 'image', size: '384×512', preview: 'images/dungeon_gate.png', en: 'Dungeon Gate Portal', ar: 'بوابة الزنازين', prompt: 'Centered 2.5D dark-fantasy obsidian stone arch portal with swirling violet and cyan energy vortex, floating rune shards, transparent alpha background, no text'},
   {id: 'prop.building', cat: 'props', type: 'image', size: '512×512', en: 'Building (Default)', ar: 'مبنى (افتراضي)', prompt: '2.5D oblique isometric dark-fantasy gothic stone building with slate roof and amber windows, transparent alpha background, no text'},
-  {id: 'prop.gateArch', cat: 'props', type: 'image', size: '384×384', en: 'Gate Arch (Default)', ar: 'قوس بوابة (افتراضي)', prompt: '2.5D oblique dark-fantasy carved obsidian stone archway with glowing cyan runes, transparent alpha background, no text'},
+  {id: 'prop.gatearch', cat: 'props', type: 'image', size: '384×384', en: 'Gate Arch (Default)', ar: 'قوس بوابة (افتراضي)', prompt: '2.5D oblique dark-fantasy carved obsidian stone archway with glowing cyan runes, transparent alpha background, no text'},
   {id: 'prop.guild_hall', cat: 'props', type: 'image', size: '512×512', en: 'Guild Hall', ar: 'قاعة النقابة', prompt: '2.5D oblique isometric dark-fantasy gothic stone guild hall, amber windows, slate roof, transparent alpha background, no text'},
   {id: 'prop.north_gate', cat: 'props', type: 'image', size: '384×384', en: 'North Arch Gate', ar: 'البوابة الشمالية', prompt: '2.5D dark-fantasy carved stone exit archway with subtle glowing cyan runes, transparent alpha background, no text'},
   {id: 'prop.fountain', cat: 'props', type: 'image', size: '256×256', en: 'Plaza Fountain', ar: 'نافورة الساحة', prompt: '2.5D isometric dark-fantasy stone fountain with glowing cyan arcane water, transparent alpha background, no text'},
@@ -40,7 +40,7 @@ const ASSET_SLOTS = [
   {id: 'enemy.brute', cat: 'monsters', type: 'image', size: '320×320', en: 'Iron Brute (E)', ar: 'الوحش الحديدي (E)', prompt: '2.5D dark-fantasy massive armored iron brute with spiked pauldrons and heavy club, transparent alpha background, no text'},
   {id: 'enemy.spider', cat: 'monsters', type: 'image', size: '256×256', en: 'Web Skitterer (D)', ar: 'عنكبوت متسلل (D)', prompt: '2.5D dark-fantasy venomous shadow spider with glowing lime fangs and armored carapace, transparent alpha background, no text'},
   {id: 'enemy.serpent', cat: 'monsters', type: 'image', size: '256×256', en: 'Swamp Viper (C)', ar: 'أفعى المستنقع (C)', prompt: '2.5D dark-fantasy coiled emerald swamp viper with flared hood and venom glow, transparent alpha background, no text'},
-  {id: 'enemy.frostElf', cat: 'monsters', type: 'image', size: '256×320', en: 'Frost Lancer (B)', ar: 'رمّاح الجليد (B)', prompt: '2.5D dark-fantasy tall pale ice elf warrior holding a glowing frost spear, transparent alpha background, no text'},
+  {id: 'enemy.frostelf', cat: 'monsters', type: 'image', size: '256×320', en: 'Frost Lancer (B)', ar: 'رمّاح الجليد (B)', prompt: '2.5D dark-fantasy tall pale ice elf warrior holding a glowing frost spear, transparent alpha background, no text'},
   {id: 'enemy.wisp', cat: 'monsters', type: 'image', size: '256×256', en: 'Frost Wisp (B)', ar: 'طيف الصقيع (B)', prompt: '2.5D dark-fantasy floating 6-point ice crystal spirit with orbiting snow shards, transparent alpha background, no text'},
   {id: 'enemy.wolf', cat: 'monsters', type: 'image', size: '320×256', en: 'Ice Wolf (B/A)', ar: 'ذئب الجليد (B/A)', prompt: '2.5D dark-fantasy sleek frost wolf with glowing cyan eyes and icy mane, transparent alpha background, no text'},
   {id: 'enemy.golem', cat: 'monsters', type: 'image', size: '384×384', en: 'Flame Golem (A/S)', ar: 'غولم اللهب (A/S)', prompt: '2.5D dark-fantasy massive obsidian golem with floating rock fists and molten magma core, transparent alpha background, no text'},
@@ -171,13 +171,37 @@ let animImageSrc = '';
 let assetCategory = 'all';
 let assetQuery = '';
 const pendingUploads = new Map(); // slotKey -> {file, dataUrl, base64, sha256, bytes, ext}
+const pendingReads = new Map();
 
 const ANIM_STATES = ['', 'idle', 'walk', 'attack', 'dash', 'hit', 'death'];
-const isActorSlot = slot => slot.cat === 'characters' || slot.cat === 'monsters' || slot.cat === 'shadows';
+const isActorSlot = slot => slot.id.startsWith('char.hunter.') || slot.cat === 'monsters' || slot.cat === 'shadows';
+
+function previewOnly(slot, state = '') {
+  if (slot.cat === 'hud') return true;
+  if (slot.cat === 'vfx') return !['vfx.slash_arc', 'vfx.dagger_storm'].includes(slot.id);
+  if (slot.custom && !/\.(armor|weapon)_(common|uncommon|rare|epic|legendary|mythic)$/.test(slot.id)) return true;
+  if (!state || !isActorSlot(slot)) return false;
+  if (slot.cat === 'characters') {
+    return !['idle', 'walk', 'attack', 'dash', 'skill_slash', 'skill_storm', 'skill_domain', 'cast'].includes(state);
+  }
+  if (state === 'attack') return slot.cat !== 'shadows' && slot.id !== 'enemy.boss';
+  return !['idle', 'walk', 'hit'].includes(state);
+}
 const activeSlotKey = () => {
   const slot = slotById(selectedAssetId);
   return isActorSlot(slot) && selectedAnimState ? `${slot.id}.${selectedAnimState}` : slot.id;
 };
+// A selected animation row backed by the base master sheet resolves to the base
+// slot so manifest edits, staged media and the published entry stay together.
+function activeAssetKey() {
+  const slot = slotById(selectedAssetId);
+  if (!isActorSlot(slot) || !selectedAnimState) return slot.id;
+  const stripKey = `${slot.id}.${selectedAnimState}`;
+  const frames = assetManifest.assets[slot.id]?.spriteSheet?.stateFrames?.[selectedAnimState];
+  const masterState = Array.isArray(frames) && frames.length > 0 &&
+    !(assetManifest.assets[stripKey]?.bytes > 0) && !pendingUploads.has(stripKey);
+  return masterState ? slot.id : stripKey;
+}
 
 let catalogData = structuredClone(DEFAULT_CATALOG);
 let catalogTab = 'gates';
@@ -199,9 +223,54 @@ function arrayBufferToBase64(buf) {
 
 const BASE_ANIM_SUFFIXES = new Set(['idle', 'walk', 'attack', 'dash', 'hit', 'death', 'cast']);
 
+function studioImageUrl(key) {
+  const staged = pendingUploads.get(key);
+  if (staged?.dataUrl) return staged.dataUrl;
+  const entry = assetManifest.assets[key];
+  return entry?.file && entry.bytes > 0 ? ASSET_RAW_BASE + entry.file : '';
+}
+
+function hasAssetDraft(key) {
+  return Object.hasOwn(assetManifest.assets, key) || pendingUploads.has(key) || pendingReads.has(key);
+}
+
+// Prefer existing named slots. A new placement gets an independent override
+// so editing its image never changes every tree or arch in the world.
+function sceneAssetKey(regionId, id, style) {
+  const skin = skinOf(id, style);
+  if (skin === 'hub_portal') return 'prop.hub_portal';
+  const full = 'prop.' + id;
+  if (hasAssetDraft(full)) return full;
+  const short = 'prop.' + shortPropId(regionId, id);
+  if (hasAssetDraft(short) || ASSET_SLOTS.some(slot => slot.id === short)) return short;
+  if (id === 'city_main_plaza_fountain') {
+    if (skin === 'stone_fountain' && hasAssetDraft('prop.stone_fountain')) return 'prop.stone_fountain';
+    return 'prop.fountain';
+  }
+  return full;
+}
+
 function allAssetSlots() {
   const known = new Set(ASSET_SLOTS.map(s => s.id));
   const extra = [];
+  const props = new Set([...Object.keys(assetManifest.assets), ...pendingUploads.keys()]);
+  if (typeof maps !== 'undefined') {
+    for (const [regionId, map] of Object.entries(maps)) {
+      for (const [id, value] of Object.entries(map.objects)) {
+        props.add(sceneAssetKey(regionId, id, objectStyle(id, value)));
+      }
+    }
+  }
+  for (const key of props) {
+    if (known.has(key) || !/^prop\.[a-z0-9_]+$/.test(key)) continue;
+    const id = key.slice(5);
+    const names = typeof labels !== 'undefined' && Object.hasOwn(labels, id) ? labels[id] : [id, id];
+    extra.push({
+      id: key, cat: 'props', type: 'image', size: '512×512',
+      en: names[0], ar: names[1],
+      prompt: '2.5D dark-fantasy ' + names[0] + ', transparent background, no text'
+    });
+  }
   for (const key of Object.keys(assetManifest.assets || {})) {
     if (known.has(key)) continue;
     const parts = key.split('.');
@@ -222,7 +291,7 @@ function allAssetSlots() {
 }
 
 function slotById(id) {
-  return allAssetSlots().find(s => s.id === id) ?? ASSET_SLOTS[0];
+  return ASSET_SLOTS.find(s => s.id === id) ?? allAssetSlots().find(s => s.id === id) ?? ASSET_SLOTS[0];
 }
 
 function slotName(slot) {
@@ -250,8 +319,56 @@ function isStudioMode() {
     mode === 'prefabs' || mode === 'waves' || mode === 'quests';
 }
 
+function refreshWorkspaceActions() {
+  const studio = isStudioMode();
+  const kind = mode === 'catalogs' ? (catalogTab === 'locale' ? 'locale' : 'catalog')
+    : mode === 'assets' ? 'assets' : studio ? 'engine' : 'world';
+  $('map-settings').hidden = $('map-delivery').hidden = $('pointer').hidden = studio;
+  $('open').hidden = $('export').hidden = studio;
+  $('github-publish').hidden = studio || !gitEnabled;
+  for (const [doc, exp, publish] of [
+    ['assets', 'asset-export-manifest', 'asset-publish'],
+    ['catalog', 'catalog-export', 'catalog-publish'],
+    ['locale', 'locale-export', 'locale-publish'],
+    ['engine', 'engine-export', 'engine-publish'],
+  ]) {
+    $(exp).hidden = kind !== doc;
+    $(publish).hidden = kind !== doc || !gitEnabled;
+  }
+  const instructions = {
+    scene: ['Select an object or spawn, then drag it on the map.', 'اختر عنصراً أو نقطة وصول ثم اسحبها على الخريطة.'],
+    collision: ['Draw a boundary, attach it to the map or object, then use Test walk.', 'ارسم حداً واربطه بالخريطة أو بالعنصر ثم جرّب المشي.'],
+    gameplay: ['Map rules affect this map. Custom door links are tab previews.', 'القواعد تخص هذه الخريطة. روابط الأبواب المخصصة للمعاينة في هذه الصفحة.'],
+    assets: ['Choose a slot, stage the file, then publish that slot. Other staged files stay in this tab.', 'اختر خانة وجهّز ملفها ثم انشر الخانة. تبقى الملفات الأخرى في الصفحة.'],
+    catalog: ['Tune gate progression, monsters, loot or skill-tree ranks. Mythic drop odds are in Loot & Forge.', 'عدّل تقدم البوابات أو الوحوش أو الغنائم أو رتب شجرة المهارات. نسب سقوط الميثك في الغنائم والحدادة.'],
+    locale: ['Edit an existing translation key, publish strings.json, then check that text in the game.', 'عدّل مفتاح ترجمة مستخدماً وانشر ملف الترجمة ثم تحقق من النص في اللعبة.'],
+    prefabs: ['Android reads Cooldown for the four built-in skills. Prefabs, custom skills and other fields are previews.', 'يقرأ أندرويد التهدئة للمهارات الأربع المدمجة. القوالب والمهارات المخصصة والحقول الأخرى للمعاينة.'],
+    waves: ['Preview custom waves here. To change Android wave counts, open Balance & text → Gates.', 'عاين الموجات المخصصة هنا. لتغيير عدد الموجات في أندرويد افتح التوازن والنصوص ← البوابات.'],
+    quests: ['Author story drafts here. Published messages and quests have no Android gameplay handler yet.', 'اكتب مسودات القصة هنا. لا يعرض أندرويد الرسائل والمهام المنشورة بعد.'],
+  };
+  const hint = tr(...instructions[mode === 'catalogs' ? kind : mode]);
+  const file = studio ? STUDIO_PATHS[kind].split('/').pop() : 'world.json';
+  $('workspace-guide').textContent = studio ? hint : file + ' · ' + hint;
+  const source = $('workspace-source');
+  source.hidden = !studio;
+  if (studio) {
+    const base = studioBases.get(kind);
+    const state = !gitEnabled ? tr('Local revision ', 'الإصدار المحلي ') + studioDocument(kind).revision
+      : !base ? tr('GitHub source unavailable', 'مصدر GitHub غير متاح')
+      : base.sha ? tr('GitHub revision ', 'إصدار GitHub ') + base.data.revision
+      : tr('First publication', 'النشر الأول');
+    const dirty = studioDocumentDirty(kind);
+    source.textContent = file + ' · ' + state +
+      (dirty ? tr(' · Unpublished edits', ' · تعديلات غير منشورة') : '');
+  }
+}
+
 function refreshStudio() {
   const studio = isStudioMode();
+  const withoutInspector = studio && mode !== 'assets';
+  $('workspace').classList.toggle('without-inspector', withoutInspector);
+  $('inspector').hidden = withoutInspector;
+  refreshWorkspaceActions();
   $('stage').hidden = studio;
   $('toolbar-world').hidden = studio;
   $('assets-panel').hidden = mode !== 'assets';
@@ -259,8 +376,6 @@ function refreshStudio() {
   $('assets-tree').hidden = mode !== 'assets';
   $('assets-inspector').hidden = mode !== 'assets';
   $('catalogs-tree').hidden = mode !== 'catalogs';
-  $('catalogs-inspector').hidden = mode !== 'catalogs';
-  $('studio-state').hidden = !studio || !$('studio-state').textContent;
   if (studio) {
     $('scene-tree').hidden = $('scene-inspector').hidden = true;
     $('zone-tree').hidden = $('zone-inspector').hidden = true;
@@ -271,6 +386,11 @@ function refreshStudio() {
   if (mode === 'assets') renderAssetsStudio();
   if (mode === 'catalogs') renderCatalogsStudio();
   if (typeof refreshEngineStudio === 'function') refreshEngineStudio();
+}
+
+function bundledPreview(slot) {
+  if (!slot.preview) return '';
+  return location.protocol === 'file:' ? '../../assets/' + slot.preview : slot.preview;
 }
 
 function renderAssetsStudio() {
@@ -284,6 +404,19 @@ function renderAssetsStudio() {
       s.ar.includes(q);
   });
   grid.replaceChildren();
+  if (filtered.length && !filtered.some(slot => slot.id === selectedAssetId)) {
+    selectedAssetId = filtered[0].id;
+    selectedAnimState = '';
+    animFrame = 0;
+  }
+  if (!filtered.length) {
+    grid.textContent = tr('No matching assets.', 'لا توجد أصول مطابقة.');
+    $('assets-inspector').hidden = true;
+    $('asset-publish').disabled = true;
+    $('asset-export-file').hidden = true;
+    return;
+  }
+  $('assets-inspector').hidden = mode !== 'assets';
   for (const slot of filtered) {
     const card = document.createElement('button');
     card.type = 'button';
@@ -292,8 +425,7 @@ function renderAssetsStudio() {
     const pending = pendingUploads.get(slot.id);
     const attached = assetManifest.assets[slot.id];
     const hasFile = attached && typeof attached.file === 'string' && attached.file.length > 0 && (attached.bytes ?? 0) > 0;
-    const thumbSrc = pending?.dataUrl ??
-      (hasFile ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : slot.preview);
+    const thumbSrc = studioImageUrl(slot.id) || bundledPreview(slot);
     const media = slot.type === 'audio'
       ? `<div class="asset-audio-badge">♪</div>`
       : (thumbSrc
@@ -304,10 +436,14 @@ function renderAssetsStudio() {
       : (hasFile
           ? `<span class="asset-tag live">GitHub</span>`
           : (slot.preview ? `<span class="asset-tag built">${tr('Built-in', 'مدمج')}</span>` : ''));
+    const note = previewOnly(slot) ? tr('Preview only', 'للمعاينة فقط') : '';
     card.innerHTML = `<div class="asset-thumb checker">${media}${badge}</div>
-      <div class="asset-meta"><strong>${htmlText(slotName(slot))}</strong><code>${htmlText(slot.id)}</code></div>`;
+      <div class="asset-meta"><strong>${htmlText(slotName(slot))}</strong><code>${htmlText(slot.id)}</code>${note}</div>`;
     card.onclick = () => {
       selectedAssetId = slot.id;
+      selectedAnimState = '';
+      animFrame = 0;
+      animLastTime = 0;
       renderAssetsStudio();
     };
     grid.append(card);
@@ -319,7 +455,7 @@ const STYLE_LOCK_PREFIX =
   'Solo Leveling inspired dark-fantasy 2.5D mobile RPG art, cohesive obsidian slate & charcoal palette with crisp spectral cyan (#38BDF8), arcane violet (#A855F7), and ember gold (#F59E0B) rim lighting, clean game-ready painted cel-shading, zero UI, zero text, zero watermark. ';
 
 function currentPromptFor(slot) {
-  const entry = ensureAssetEntry(activeSlotKey());
+  const entry = ensureAssetEntry(activeAssetKey());
   const parts = [slot.prompt];
   const scale = Number(entry.scale ?? 1.0);
   const cols = Math.max(1, Number($('asset-cols')?.value ?? entry.spriteSheet?.columns ?? 1));
@@ -347,7 +483,7 @@ function currentPromptFor(slot) {
     }
   } else if (slot.cat === 'monsters') {
     const kind = slot.id.replace(/^enemy\./, '');
-    const cfg = catalogData?.enemies?.[kind];
+    const cfg = catalogData?.enemies?.[kind === 'frostelf' ? 'frostElf' : kind];
     if (cfg) {
       parts.push(
         `LIVE MONSTER CONFIG: archetype "${cfg.type}" (HP ${cfg.baseHp}, DMG ${cfg.baseDmg}, speed ${cfg.speed}), in-game display scale ${scale.toFixed(2)}x, ground anchor (${entry.anchorX ?? 0.5}, ${entry.anchorY ?? 0.85}).`
@@ -357,10 +493,9 @@ function currentPromptFor(slot) {
     const activeObj = typeof active === 'function' && typeof selected === 'string'
       ? active()?.objects?.[selected]
       : null;
-    const objRot = activeObj && !Array.isArray(activeObj) ? Number(activeObj.rotation || 0) : 0;
-    const rotNote = slot.cat === 'props' && objRot !== 0
-      ? `, scene orientation ${objRot}°`
-      : '';
+    const appliesToSelection = slot.cat === 'props' && activeObj &&
+      propSlots(mapId, selected, objectStyle(selected, activeObj)).includes(slot.id);
+    const rotNote = appliesToSelection && activeObj.rotation ? `, scene orientation ${activeObj.rotation}°` : '';
     parts.push(
       `LIVE SIZE & ANCHOR: display scale ${scale.toFixed(2)}x, feet/base aligned at anchor (${entry.anchorX ?? 0.5}, ${entry.anchorY ?? 0.85})${rotNote}, ${slot.cat === 'props' ? '2.5D oblique angle matching isometric world' : 'face RIGHT (game mirrors left automatically)'}.`
     );
@@ -381,26 +516,31 @@ function currentPromptFor(slot) {
 }
 
 function updateAssetVisualTransform(entry) {
-  const s = Math.max(0.25, Math.min(2.2, Number(entry.scale ?? 1.0)));
+  const transforms = !$('asset-anchors').hidden;
+  const s = transforms ? Math.max(0.1, Math.min(4, Number(entry.scale ?? 1.0))) : 1;
   const imgEl = $('asset-preview-img');
   const animCanvas = $('asset-anim-canvas');
   const cross = $('asset-crosshair');
   const handle = $('asset-scale-handle');
   const ref = $('asset-zone-ref');
-  if (imgEl) imgEl.style.transform = `scale(${s})`;
-  if (animCanvas) animCanvas.style.transform = `scale(${s})`;
+  const frame = $('asset-frame');
+  frame.hidden = imgEl.hidden && animCanvas.hidden;
+  frame.style.transform = `scale(${s})`;
+  // Keep the handle a constant touch target even at the smallest zoom.
+  cross.style.transform = `translate(-50%, -50%) scale(${1 / s})`;
   if (cross) {
     cross.style.left = ((entry.anchorX ?? 0.5) * 100) + '%';
     cross.style.top = ((entry.anchorY ?? 0.85) * 100) + '%';
   }
-  const showRef = !imgEl?.hidden || !animCanvas?.hidden;
+  const showRef = transforms && (!imgEl?.hidden || !animCanvas?.hidden);
+  cross.hidden = !showRef;
   if (handle) handle.hidden = !showRef;
   if (ref) ref.hidden = !showRef;
 }
 
 async function processStagedImage(modeKind) {
   const slot = slotById(selectedAssetId);
-  const slotKey = activeSlotKey();
+  const slotKey = activeAssetKey();
   const pending = pendingUploads.get(slotKey);
   if (!pending || slot.type === 'audio') {
     return status(tr('Stage an image file first.', 'اختر صورة أولاً.'), true);
@@ -453,21 +593,45 @@ async function processStagedImage(modeKind) {
   const sha256 = bytesToHex(await crypto.subtle.digest('SHA-256', buf));
   const base64 = arrayBufferToBase64(buf);
   const dataUrl = `data:${outMime};base64,${base64}`;
+  if (pendingUploads.get(slotKey) !== pending) return;
+  if (blob.size > STUDIO_ASSET_BYTES || blob.type !== outMime) {
+    return status(tr('Conversion failed or exceeded 4 MiB.', 'تعذر التحويل أو تجاوز الحجم الحد المسموح.'), true);
+  }
   pendingUploads.set(slotKey, {file: pending.file, dataUrl, base64, sha256, bytes: blob.size, ext: outExt});
   status(tr(
     `Updated ${slotKey} → ${(blob.size / 1024).toFixed(1)} KB (.${outExt})`,
     `تم تحسين ${slotKey} ← ${(blob.size / 1024).toFixed(1)} KB (.${outExt})`
   ));
-  renderAssetsStudio();
+  refreshAfterMediaChange();
+}
+
+function refreshAfterMediaChange() {
+  if (mode === 'assets') renderAssetsStudio();
+  else if (!isStudioMode() && typeof draw === 'function') draw();
+  refreshWorkspaceActions();
 }
 
 function renderAssetInspector() {
   const slot = slotById(selectedAssetId);
-  const slotKey = activeSlotKey();
+  const slotKey = activeAssetKey();
   const entry = ensureAssetEntry(slotKey);
   const sheet = entry.spriteSheet ?? {columns: 1, rows: 1, frameCount: 1, fps: 10, loop: true};
   const pending = pendingUploads.get(slotKey);
   const supportsAnim = isActorSlot(slot) || slot.cat === 'vfx';
+  const bundledGate = slotKey === 'prop.hub_portal' && !studioImageUrl(slotKey);
+  const transforms = supportsAnim || (slot.cat === 'props' && !bundledGate);
+  $('asset-anchors').hidden = $('asset-scale-wrap').hidden = !transforms;
+  $('asset-file').accept = slot.type === 'audio' ? '.wav' : '.png,.webp,.jpg,.jpeg';
+  $('asset-drop-hint').textContent = slot.type === 'audio'
+    ? tr('WAV up to 2 MB', 'ملف WAV حتى ٢ ميغابايت')
+    : tr('PNG, WebP or JPEG up to 4 MiB', 'صورة PNG أو WebP أو JPEG حتى ٤ ميبيبايت');
+  const support = $('asset-support');
+  support.hidden = !bundledGate && !previewOnly(slot, selectedAnimState);
+  support.textContent = bundledGate
+    ? tr('Built-in portal anchor (0.5, 0.96). Upload an image to customize it.',
+      'نقطة ارتكاز البوابة المدمجة (0.5، 0.96). ارفع صورة لتخصيصها.')
+    : tr('Preview only. Android has no binding for this slot or action.',
+      'للمعاينة فقط. هذه الخانة أو الحركة غير مرتبطة بلعبة أندرويد.');
 
   $('asset-title').textContent = slotName(slot);
   $('asset-id').textContent = `${slotKey} · ${slot.size}`;
@@ -476,7 +640,7 @@ function renderAssetInspector() {
   $('asset-sheet-wrap').hidden = !supportsAnim;
   $('asset-cols').value = sheet.columns ?? 1;
   $('asset-rows').value = sheet.rows ?? 1;
-  $('asset-frames').value = sheet.frameCount ?? 1;
+  $('asset-frames').value = sheet.frameCount ?? (sheet.columns ?? 1) * (sheet.rows ?? 1);
   $('asset-fps').value = sheet.fps ?? 10;
   $('asset-loop').checked = sheet.loop !== false;
   $('asset-anchor-x').value = entry.anchorX ?? 0.5;
@@ -496,19 +660,16 @@ function renderAssetInspector() {
   const baseEntry = assetManifest.assets[slot.id];
   const baseHasMasterState = !!selectedAnimState &&
     isActorSlot(slot) &&
+    slotKey === slot.id &&
     Array.isArray(baseEntry?.spriteSheet?.stateFrames?.[selectedAnimState]) &&
-    baseEntry.spriteSheet.stateFrames[selectedAnimState].length > 0 &&
-    !(assetManifest.assets[slotKey]?.bytes > 0) &&
-    !pendingUploads.has(slotKey);
-  const effectiveKey = baseHasMasterState ? slot.id : slotKey;
-  const effectiveEntry = baseHasMasterState ? baseEntry : entry;
+    baseEntry.spriteSheet.stateFrames[selectedAnimState].length > 0;
+  const effectiveKey = slotKey;
+  $('asset-frames').disabled = baseHasMasterState;
+  const effectiveEntry = entry;
   const effectiveSheet = effectiveEntry.spriteSheet ?? sheet;
   const attached = assetManifest.assets[effectiveKey];
   const hasFile = attached && typeof attached.file === 'string' && attached.file.length > 0 && (attached.bytes ?? 0) > 0;
-  const src = pending?.dataUrl ??
-    (baseHasMasterState && pendingUploads.has(slot.id)
-      ? pendingUploads.get(slot.id).dataUrl
-      : (hasFile ? ASSET_RAW_BASE + attached.file.replace(/^content\/assets\/files\//, '') : (selectedAnimState ? '' : slot.preview)));
+  const src = studioImageUrl(effectiveKey) || (selectedAnimState ? '' : bundledPreview(slot));
   const useAnimCanvas = supportsAnim && !!src && (effectiveSheet.frameCount > 1 || effectiveSheet.columns > 1 || effectiveSheet.rows > 1);
   if (baseHasMasterState) {
     $('asset-cols').value = effectiveSheet.columns ?? 1;
@@ -525,6 +686,7 @@ function renderAssetInspector() {
       `من لوحة الحركات الموحدة: "${selectedAnimState}" (${effectiveSheet.stateFrames[selectedAnimState].length} إطارات)`
     );
   }
+  if (audioEl.src && audioEl.src !== src) audioEl.pause();
   if (slot.type === 'audio') {
     imgEl.hidden = true;
     animCanvas.hidden = true;
@@ -538,6 +700,7 @@ function renderAssetInspector() {
     cross.hidden = false;
     if (animImageSrc !== src) {
       animImageSrc = src;
+      animCanvas.getContext('2d').clearRect(0, 0, animCanvas.width, animCanvas.height);
       animImage = new Image();
       animImage.crossOrigin = 'anonymous';
       animImage.src = src;
@@ -556,9 +719,9 @@ function renderAssetInspector() {
   $('asset-play-btn').hidden = !useAnimCanvas;
   $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
   $('asset-master-open').hidden = !isActorSlot(slot);
-  $('asset-publish').disabled = !pending && !attached;
+  $('asset-publish').disabled = pendingReads.has(slotKey) || (!pending && !hasFile);
   $('asset-export-file').hidden = !pending;
-  updateAssetVisualTransform(entry);
+  updateAssetVisualTransform(effectiveEntry);
 }
 
 function drawAnimPreview(now) {
@@ -567,22 +730,20 @@ function drawAnimPreview(now) {
   const canvasEl = $('asset-anim-canvas');
   if (!canvasEl || canvasEl.hidden || !animImage || !animImage.complete || !animImage.naturalWidth) return;
   const slot = slotById(selectedAssetId);
-  const slotKey = activeSlotKey();
-  const baseEntry = assetManifest.assets[slot.id];
+  const slotKey = activeAssetKey();
+  const entry = ensureAssetEntry(slotKey);
   const masterFrames = (selectedAnimState &&
     isActorSlot(slot) &&
-    !(assetManifest.assets[slotKey]?.bytes > 0) &&
-    !pendingUploads.has(slotKey))
-    ? baseEntry?.spriteSheet?.stateFrames?.[selectedAnimState]
+    slotKey === slot.id)
+    ? entry.spriteSheet?.stateFrames?.[selectedAnimState]
     : null;
   const useMasterSlice = Array.isArray(masterFrames) && masterFrames.length > 0;
-  const entry = useMasterSlice ? baseEntry : ensureAssetEntry(slotKey);
   const sheet = entry.spriteSheet ?? {columns: 1, rows: 1, frameCount: 1, fps: 10, loop: true};
   const cols = Math.max(1, Number(sheet.columns) || 1);
   const rows = Math.max(1, Number(sheet.rows) || 1);
   const total = useMasterSlice
     ? masterFrames.length
-    : Math.max(1, Math.min(cols * rows, Number(sheet.frameCount) || 1));
+    : Math.max(1, Math.min(cols * rows, Number(sheet.frameCount ?? cols * rows) || 1));
   const stateCfg = useMasterSlice ? sheet.stateConfig?.[selectedAnimState] : null;
   const fps = Math.max(1, Math.min(60, Number(stateCfg?.fps ?? sheet.fps) || 10));
   const loop = stateCfg?.loop ?? (useMasterSlice ? (selectedAnimState === 'idle' || selectedAnimState === 'walk') : sheet.loop !== false);
@@ -601,16 +762,19 @@ function drawAnimPreview(now) {
   const row = Math.floor(f / cols);
   const fw = animImage.naturalWidth / cols;
   const fh = animImage.naturalHeight / rows;
+  const fit = Math.min(220 / fw, 160 / fh);
+  const dw = Math.max(1, Math.round(fw * fit));
+  const dh = Math.max(1, Math.round(fh * fit));
+  if (canvasEl.width !== dw) canvasEl.width = dw;
+  if (canvasEl.height !== dh) canvasEl.height = dh;
   const c2 = canvasEl.getContext('2d');
-  c2.clearRect(0, 0, canvasEl.width, canvasEl.height);
-  const fit = Math.min((canvasEl.width * 0.9) / fw, (canvasEl.height * 0.9) / fh);
-  const dw = fw * fit, dh = fh * fit;
-  c2.drawImage(animImage, col * fw, row * fh, fw, fh, (canvasEl.width - dw) / 2, (canvasEl.height - dh) / 2, dw, dh);
+  c2.clearRect(0, 0, dw, dh);
+  c2.drawImage(animImage, col * fw, row * fh, fw, fh, 0, 0, dw, dh);
 }
 
-async function stageAssetFile(file) {
-  const slot = slotById(selectedAssetId);
-  const slotKey = activeSlotKey();
+async function stageAssetFile(file, targetKey) {
+  const slot = slotById(targetKey ?? selectedAssetId);
+  const slotKey = targetKey ?? activeAssetKey();
   if (!file) return;
   if (file.size < 1) {
     return status(tr('File is empty.', 'الملف فارغ.'), true);
@@ -623,30 +787,57 @@ async function stageAssetFile(file) {
   if (!validExt.includes(ext)) {
     return status(tr(`Expected ${validExt.join('/')} file.`, `المطلوب ملف ${validExt.join('/')}`), true);
   }
-  const buf = await file.arrayBuffer();
-  const sha256 = bytesToHex(await crypto.subtle.digest('SHA-256', buf));
-  const base64 = arrayBufferToBase64(buf);
-  const dataUrl = `data:${file.type || (slot.type === 'audio' ? 'audio/wav' : 'image/png')};base64,${base64}`;
-  pendingUploads.set(slotKey, {file, dataUrl, base64, sha256, bytes: file.size, ext});
-  // Auto-detect horizontal sprite strips (e.g. 4x1) so users don't have to guess Cols/Frames.
-  if (slot.type !== 'audio' && (isActorSlot(slot) || slot.cat === 'vfx')) {
-    const probe = new Image();
-    await new Promise(res => { probe.onload = res; probe.onerror = res; probe.src = dataUrl; });
-    if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
-      const ratio = probe.naturalWidth / probe.naturalHeight;
+  if (ext === 'wav' && file.size > 2000000) {
+    return status(tr('Android accepts WAV files up to 2 MB.', 'يدعم أندرويد ملفات WAV حتى ٢ ميغابايت.'), true);
+  }
+  const ticket = Symbol();
+  pendingReads.set(slotKey, ticket);
+  $('asset-publish').disabled = true;
+  try {
+    const buf = await file.arrayBuffer();
+    const sha256 = bytesToHex(await crypto.subtle.digest('SHA-256', buf));
+    const base64 = arrayBufferToBase64(buf);
+    const mime = ext === 'wav' ? 'audio/wav' : 'image/' + (ext === 'jpg' ? 'jpeg' : ext);
+    const dataUrl = `data:${mime};base64,${base64}`;
+    let ratio = 0, probe;
+    if (ext === 'wav') {
+      const header = new TextDecoder().decode(new Uint8Array(buf).subarray(0, 12));
+      if (buf.byteLength < 44 || !header.startsWith('RIFF') || !header.endsWith('WAVE')) {
+        throw Error('WAV');
+      }
+    } else {
+      probe = new Image();
+      probe.src = dataUrl;
+      await probe.decode();
+      if (!probe.naturalWidth || !probe.naturalHeight) throw Error('image');
+      ratio = probe.naturalWidth / probe.naturalHeight;
+    }
+    if (pendingReads.get(slotKey) !== ticket) return;
+    if ((slot.cat === 'props' || slot.cat === 'maps') && typeof studioImgCache !== 'undefined') {
+      studioImgCache.set(slotKey, {url: dataUrl, img: probe});
+    }
+    if ((isActorSlot(slot) || slot.cat === 'vfx') && ratio >= 2.5) {
       const entry = ensureAssetEntry(slotKey);
-      if (!entry.spriteSheet || (entry.spriteSheet.columns === 1 && entry.spriteSheet.rows === 1)) {
-        if (ratio >= 2.5) {
-          const cols = Math.max(2, Math.min(12, Math.round(ratio)));
-          entry.spriteSheet = {columns: cols, rows: 1, frameCount: cols, fps: 10, loop: true};
-          assetManifest.assets[slotKey] = entry;
-          animFrame = 0;
-        }
+      if (!entry.spriteSheet) {
+        const cols = Math.max(2, Math.min(12, Math.round(ratio)));
+        entry.spriteSheet = {columns: cols, rows: 1, frameCount: cols, fps: 10, loop: true};
+        assetManifest.assets[slotKey] = entry;
       }
     }
+    pendingUploads.set(slotKey, {file, dataUrl, base64, sha256, bytes: file.size, ext});
+    animFrame = 0;
+    status(tr(`Staged ${slotKey} (${(file.size / 1024).toFixed(1)} KB). Ready to publish.`, `تم تجهيز ${slotKey}. جاهز للنشر.`));
+    return true;
+  } catch {
+    if (pendingReads.get(slotKey) === ticket) {
+      status(tr('Cannot read this file. Check the media format.', 'تعذّرت قراءة الملف. تحقق من نوع الوسائط.'), true);
+    }
+  } finally {
+    if (pendingReads.get(slotKey) === ticket) {
+      pendingReads.delete(slotKey);
+      refreshAfterMediaChange();
+    }
   }
-  status(tr(`Staged ${slotKey} (${(file.size / 1024).toFixed(1)} KB). Ready to publish.`, `تم تجهيز ${slotKey}. جاهز للنشر.`));
-  renderAssetsStudio();
 }
 
 function studioDocument(kind) {
@@ -656,11 +847,10 @@ function studioDocument(kind) {
   return assetManifest;
 }
 
+let studioNotice = {text: '', error: false};
+
 function studioMessage(text, error = false) {
-  const state = $('studio-state');
-  state.hidden = mode === 'scene' || mode === 'collision' || mode === 'gameplay';
-  state.textContent = text;
-  state.classList.toggle('error', error);
+  studioNotice = {text, error};
   status(text, error);
 }
 
@@ -671,12 +861,14 @@ const studioDefaults = {
 };
 
 function hasStudioEdits() {
-  if (pendingUploads.size) return true;
-  return Object.keys(STUDIO_PATHS).some(kind =>
-    JSON.stringify(studioDocument(kind)) !== JSON.stringify(
-      studioBases.get(kind)?.data ??
-      (kind === 'engine' && typeof DEFAULT_ENGINE_DATA !== 'undefined' ? DEFAULT_ENGINE_DATA : studioDefaults[kind])
-    ));
+  return Object.keys(STUDIO_PATHS).some(studioDocumentDirty);
+}
+
+function studioDocumentDirty(kind) {
+  if (kind === 'assets' && pendingUploads.size) return true;
+  const base = studioBases.get(kind)?.data ??
+    (kind === 'engine' && typeof DEFAULT_ENGINE_DATA !== 'undefined' ? DEFAULT_ENGINE_DATA : studioDefaults[kind]);
+  return JSON.stringify(studioDocument(kind)) !== JSON.stringify(base);
 }
 
 function gitSha(value) {
@@ -754,11 +946,11 @@ async function readStudioDocument(kind, sha) {
 }
 
 async function loadStudioDocuments() {
-  const panels = ['assets', 'catalogs'].flatMap(name =>
-    ['tree', 'panel', 'inspector'].map(area => $(name + '-' + area)));
-  for (const id of ['engine-tree', 'engine-inspector', 'prefabs-panel', 'waves-panel', 'quests-panel']) {
-    if ($(id)) panels.push($(id));
-  }
+  const panels = [
+    $('assets-tree'), $('assets-panel'), $('assets-inspector'),
+    $('catalogs-tree'), $('catalogs-panel'), $('engine-tree'),
+    $('prefabs-panel'), $('waves-panel'), $('quests-panel')
+  ];
   for (const panel of panels) panel.inert = true;
   try {
     const {files} = await readStudioTree('main');
@@ -781,6 +973,56 @@ async function loadStudioDocuments() {
       'تعذّر تحميل بعض الملفات. صدّر التعديلات قبل تحديث الصفحة. ') + err.message, true);
   } finally {
     for (const panel of panels) panel.inert = false;
+    refreshWorkspaceActions();
+  }
+}
+
+function validateAssetDraft(data) {
+  const fail = key => { throw Error(tr('Check asset settings for ', 'تحقق من إعدادات الأصل ') + key); };
+  if (Object.keys(data.assets).length > 256) fail('manifest.json');
+  for (const [key, entry] of Object.entries(data.assets)) {
+    if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,5}$/.test(key) ||
+        !entry.file || !Number.isInteger(entry.bytes) || entry.bytes < 1 ||
+        entry.bytes > (key.startsWith('sfx.') ? 2000000 : STUDIO_ASSET_BYTES)) fail(key);
+    for (const [field, low, high] of [['anchorX', 0, 1], ['anchorY', 0, 1], ['scale', 0.1, 4]]) {
+      const value = entry[field];
+      if (value != null && (!Number.isFinite(value) || value < low || value > high)) fail(key + '.' + field);
+    }
+    if (!entry.spriteSheet) continue;
+    const {columns = 1, rows = 1, frameCount = columns * rows, stateFrames = {}, stateConfig = {}} = entry.spriteSheet;
+    if (![columns, rows, frameCount].every(Number.isInteger) ||
+        columns < 1 || columns > 64 || rows < 1 || rows > 64 ||
+        frameCount < 1 || frameCount > columns * rows) fail(key + '.spriteSheet');
+    for (const [state, indices] of Object.entries(stateFrames)) {
+      if (!/^[a-z_]{2,24}$/.test(state) || !Array.isArray(indices) ||
+          indices.some(i => !Number.isInteger(i) || i < 0 || i >= columns * rows)) fail(key + '.' + state);
+    }
+    for (const {fps = 10, loop = true} of [entry.spriteSheet, ...Object.values(stateConfig)]) {
+      if (!Number.isFinite(fps) || fps < 1 || fps > 60 || typeof loop !== 'boolean') fail(key + '.fps');
+    }
+  }
+}
+
+function assignStagedMedia(entry, key, pending) {
+  entry.file = 'content/assets/files/' + key + '.' + pending.sha256 + '.' + pending.ext;
+  entry.sha256 = pending.sha256;
+  entry.bytes = pending.bytes;
+}
+
+function exportAssetManifest() {
+  const draft = structuredClone(assetManifest);
+  for (const [key, upload] of pendingUploads) {
+    draft.assets[key] ??= structuredClone(ensureAssetEntry(key));
+    assignStagedMedia(draft.assets[key], key, upload);
+  }
+  try {
+    validateAssetDraft(draft);
+    if (new TextEncoder().encode(JSON.stringify(draft, null, 2) + '\n').length > STUDIO_MAX_BYTES) {
+      throw Error(tr('Manifest exceeds 128 KiB.', 'تجاوز ملف الأصول ١٢٨ كيبيبايت.'));
+    }
+    downloadJson('manifest.json', draft);
+  } catch (error) {
+    status(error.message, true);
   }
 }
 
@@ -795,9 +1037,7 @@ function assetCandidate(base, slotKey, pending, draft) {
         !Number.isInteger(pending.bytes) || pending.bytes < 1 || pending.bytes > STUDIO_ASSET_BYTES) {
       throw Error(tr('Invalid staged file.', 'الملف المجهّز غير صالح.'));
     }
-    entry.file = 'content/assets/files/' + slotKey + '.' + pending.sha256 + '.' + pending.ext;
-    entry.sha256 = pending.sha256;
-    entry.bytes = pending.bytes;
+    assignStagedMedia(entry, slotKey, pending);
   }
   if (!entry.file || !entry.bytes) {
     throw Error(tr('Stage a file first.', 'اختر ملفًا أولًا.'));
@@ -805,6 +1045,7 @@ function assetCandidate(base, slotKey, pending, draft) {
   entry.updatedAt = new Date().toISOString();
   data.assets[slotKey] = entry;
   for (const strip of retiredStrips) delete data.assets[strip];
+  validateAssetDraft(data);
   return data;
 }
 
@@ -823,14 +1064,12 @@ function acceptStudioCommit(kind, attempt) {
     if (typeof studioImgCache !== 'undefined') studioImgCache.delete(slotKey);
     if (typeof draw === 'function') draw();
     if (mode === 'assets') renderAssetsStudio();
-  } else if (kind === 'catalog') {
-    $('catalog-rev').textContent = tr('Revision ', 'الإصدار ') + data.revision;
-  } else if (kind === 'engine') {
-    $('engine-rev').textContent = tr('Revision ', 'الإصدار ') + data.revision;
   }
   const more = hasStudioEdits()
     ? tr(' More edits remain in this tab.', ' توجد تعديلات أخرى في هذه الصفحة.') : '';
-  studioMessage(tr('Published revision ', 'تم نشر الإصدار ') + data.revision + '.' + more);
+  studioMessage(STUDIO_PATHS[kind].split('/').pop() + ' · ' +
+    tr('Published revision ', 'تم نشر الإصدار ') + data.revision + '.' + more);
+  refreshWorkspaceActions();
 }
 
 async function stageBlob(path, content, encoding) {
@@ -878,9 +1117,48 @@ async function offerStudioMerge(kind, base) {
   });
 }
 
+const lootRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+
+function validateCatalogDraft(data) {
+  const fail = path => { throw Error(tr('Check the value for ', 'تحقق من قيمة ') + path); };
+  const limits = {
+    gates: {unlockLevel: [0, 200, true], prevClears: [0, 1000, true], waves: [1, 20, true]},
+    enemies: {baseHp: [1, 1e7], baseDmg: [0, 1e6], speed: [0.1, 25]},
+    forge: {gold: [0, 1e8, true], shards: [0, 1e6, true]},
+    skills: {maxRank: [1, 50, true], perRankPct: [0, 200]},
+  };
+  for (const [section, fields] of Object.entries(limits)) {
+    for (const [id, row] of Object.entries(data[section] ?? {})) {
+      if (section === 'gates' && !Object.hasOwn(DEFAULT_CATALOG.gates, id)) continue;
+      if (section === 'forge' && !lootRarities.includes(id)) continue;
+      for (const [field, [min, max, integer]] of Object.entries(fields)) {
+        const value = row?.[field];
+        if (value == null) continue;
+        if (!Number.isFinite(value) || value < min || value > max ||
+            (integer && !Number.isInteger(value))) fail(section + '.' + id + '.' + field);
+      }
+    }
+  }
+  if (Object.hasOwn(data, 'dropOdds') && (!data.dropOdds ||
+      typeof data.dropOdds !== 'object' || Array.isArray(data.dropOdds))) fail('dropOdds');
+  for (const [rank, row] of Object.entries(data.dropOdds ?? {})) {
+    if (!Object.hasOwn(DEFAULT_CATALOG.gates, rank)) continue;
+    let sum = 0;
+    for (const rarity of lootRarities) {
+      const value = row?.[rarity];
+      if (!Number.isFinite(value) || value < 0 || value > 100) fail('dropOdds.' + rank + '.' + rarity);
+      sum += value;
+    }
+    if (Math.abs(sum - 100) > 0.05) {
+      throw Error(tr('Loot odds must total 100% for gate ', 'يجب أن تساوي نسب الغنائم 100٪ للبوابة ') +
+        rank + ' (' + sum.toFixed(2) + '%).');
+    }
+  }
+}
+
 async function commitStudioDocument(kind, base) {
   const path = STUDIO_PATHS[kind];
-  const slotKey = kind === 'assets' ? activeSlotKey() : null;
+  const slotKey = kind === 'assets' ? activeAssetKey() : null;
   const pending = pendingUploads.get(slotKey);
   let draft = structuredClone(studioDocument(kind));
   if (slotKey) {
@@ -915,6 +1193,7 @@ async function commitStudioDocument(kind, base) {
   }
   data.revision = base.sha ? base.data.revision + 1 : 1;
   if (kind === 'engine') validateEngineDraft(data);
+  if (kind === 'catalog') validateCatalogDraft(data);
   const json = JSON.stringify(data, null, 2) + '\n';
   if (data.revision > 2147483647 || new TextEncoder().encode(json).length > STUDIO_MAX_BYTES) {
     throw Error(tr('Content exceeds the revision or size limit.', 'تجاوز المحتوى حد الإصدار أو الحجم.'));
@@ -984,6 +1263,7 @@ function downloadJson(filename, obj) {
 }
 
 function renderCatalogsStudio() {
+  refreshWorkspaceActions();
   for (const btn of document.querySelectorAll('[data-cat-tab]')) {
     btn.setAttribute('aria-pressed', btn.dataset.catTab === catalogTab);
   }
@@ -999,14 +1279,13 @@ function renderCatalogsStudio() {
     trEl.innerHTML = `<td><strong>${htmlText(g.label)}</strong></td>
       <td><input type="number" min="0" max="200" data-g="${htmlText(key)}" data-f="unlockLevel" value="${htmlText(g.unlockLevel)}"></td>
       <td><input type="number" min="0" max="500" data-g="${htmlText(key)}" data-f="prevClears" value="${htmlText(g.prevClears)}"></td>
-      <td><input type="number" min="1" max="15" data-g="${htmlText(key)}" data-f="waves" value="${htmlText(g.waves)}"></td>
-      <td><input type="number" min="0" max="100" step="0.01" data-g="${htmlText(key)}" data-f="mythicPct" value="${htmlText(g.mythicPct)}" title="${tr('Metadata only — live Mythic odds are in Loot & Forge.', 'للعرض فقط — نسب الميثك الفعلية في تبويب الغنائم والحدادة.')}"></td>`;
+      <td><input type="number" min="1" max="15" data-g="${htmlText(key)}" data-f="waves" value="${htmlText(g.waves)}"></td>`;
     gatesBody.append(trEl);
   }
   const enemiesBody = $('catalog-enemies-body');
   enemiesBody.replaceChildren();
   for (const [key, e] of Object.entries(catalogData.enemies ?? {})) {
-    const slot = ASSET_SLOTS.find(s => s.id === 'enemy.' + key);
+    const slot = ASSET_SLOTS.find(s => s.id === 'enemy.' + key.toLowerCase());
     const trEl = document.createElement('tr');
     trEl.innerHTML = `<td><strong>${htmlText(slot ? slotName(slot) : key)}</strong><code>${htmlText(key)}</code></td>
       <td><select data-e="${htmlText(key)}" data-f="type" title="${tr('Metadata only — archetype is compiled in the runtime.', 'للعرض فقط — نوع القتال مدمج في النسخة الحالية.')}">
@@ -1021,14 +1300,14 @@ function renderCatalogsStudio() {
   const oddsBody = $('catalog-odds-body');
   const oddsMap = catalogData.dropOdds ?? DEFAULT_CATALOG.dropOdds;
   oddsBody.replaceChildren();
-  const rarities = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+  const rarities = lootRarities;
   for (const [key, row] of Object.entries(oddsMap)) {
     const sum = rarities.reduce((acc, r) => acc + Number(row[r] ?? 0), 0);
-    const ok = Math.abs(sum - 100) < 0.05;
+    const ok = Math.abs(sum - 100) <= 0.05;
     const trEl = document.createElement('tr');
     trEl.innerHTML = `<td><strong>${htmlText(key.toUpperCase())}</strong></td>` +
       rarities.map(r => `<td><input type="number" min="0" max="100" step="0.01" data-o="${htmlText(key)}" data-r="${r}" value="${htmlText(row[r] ?? 0)}"></td>`).join('') +
-      `<td style="color:${ok ? '#4ade80' : '#f87171'};font-weight:700">${sum.toFixed(2)}%</td>`;
+      `<td data-valid="${ok}">${sum.toFixed(2)}%</td>`;
     oddsBody.append(trEl);
   }
   const forgeBody = $('catalog-forge-body');
@@ -1065,10 +1344,27 @@ function renderCatalogsStudio() {
       <td><input type="text" dir="rtl" data-loc="${htmlText(key)}" data-lang="ar" value="${htmlText(pair.ar ?? '')}"></td>`;
     localeBody.append(trEl);
   }
-  $('catalog-rev').textContent = tr(`Revision ${catalogData.revision}`, `الإصدار ${catalogData.revision}`);
+}
+
+function selectAsset(id, category) {
+  selectedAssetId = id;
+  selectedAnimState = '';
+  animFrame = animLastTime = 0;
+  assetQuery = $('asset-search').value = '';
+  assetCategory = category;
+  for (const button of document.querySelectorAll('[data-asset-cat]')) {
+    button.setAttribute('aria-pressed', button.dataset.assetCat === category);
+  }
 }
 
 function wireStudioEvents() {
+  $('scene-asset').onclick = () => {
+    if (previewingMap() || group() !== 'objects') return;
+    selectAsset(sceneAssetKey(mapId, selected, objectStyle(selected, active().objects[selected])), 'props');
+    stopWalking();
+    mode = 'assets';
+    refresh();
+  };
   $('asset-search').oninput = e => {
     assetQuery = e.target.value;
     renderAssetsStudio();
@@ -1083,7 +1379,11 @@ function wireStudioEvents() {
     };
   }
   $('asset-upload-btn').onclick = () => $('asset-file').click();
-  $('asset-file').onchange = e => stageAssetFile(e.target.files?.[0]);
+  $('asset-file').onchange = e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    return stageAssetFile(file);
+  };
   const drop = $('asset-dropzone');
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('drag'); };
   drop.ondragleave = () => drop.classList.remove('drag');
@@ -1094,7 +1394,7 @@ function wireStudioEvents() {
   };
   for (const id of ['asset-anchor-x', 'asset-anchor-y', 'asset-scale']) {
     $(id).oninput = () => {
-      const key = activeSlotKey();
+      const key = activeAssetKey();
       const entry = ensureAssetEntry(key);
       entry.anchorX = Number($('asset-anchor-x').value);
       entry.anchorY = Number($('asset-anchor-y').value);
@@ -1110,11 +1410,12 @@ function wireStudioEvents() {
     e.preventDefault();
     e.stopPropagation();
     crossEl.setPointerCapture(e.pointerId);
-    const rect = $('asset-dropzone').getBoundingClientRect();
+    const rect = $('asset-frame').getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const move = ev => {
       const ax = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
       const ay = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-      const key = activeSlotKey();
+      const key = activeAssetKey();
       const entry = ensureAssetEntry(key);
       entry.anchorX = Number(ax.toFixed(2));
       entry.anchorY = Number(ay.toFixed(2));
@@ -1130,6 +1431,7 @@ function wireStudioEvents() {
     };
     crossEl.onpointermove = move;
     crossEl.onpointerup = up;
+    crossEl.onpointercancel = up;
   };
   // Interactive mouse drag for cyan corner Scale resize handle.
   const scaleHandle = $('asset-scale-handle');
@@ -1142,7 +1444,7 @@ function wireStudioEvents() {
     const move = ev => {
       const delta = ((ev.clientX - startX) + (ev.clientY - startY)) / 120;
       const next = Math.max(0.1, Math.min(4.0, Number((startScale + delta).toFixed(2))));
-      const key = activeSlotKey();
+      const key = activeAssetKey();
       const entry = ensureAssetEntry(key);
       entry.scale = next;
       $('asset-scale').value = next;
@@ -1156,6 +1458,7 @@ function wireStudioEvents() {
     };
     scaleHandle.onpointermove = move;
     scaleHandle.onpointerup = up;
+    scaleHandle.onpointercancel = up;
   };
   $('asset-anim-state').onchange = e => {
     selectedAnimState = e.target.value;
@@ -1164,17 +1467,41 @@ function wireStudioEvents() {
   };
   for (const id of ['asset-cols', 'asset-rows', 'asset-frames', 'asset-fps', 'asset-loop']) {
     $(id).oninput = () => {
-      const key = activeSlotKey();
+      const key = activeAssetKey();
       const entry = ensureAssetEntry(key);
-      entry.spriteSheet = {
-        ...entry.spriteSheet,
-        columns: Math.max(1, Number($('asset-cols').value) || 1),
-        rows: Math.max(1, Number($('asset-rows').value) || 1),
-        frameCount: Math.max(1, Number($('asset-frames').value) || 1),
-        fps: Math.max(1, Number($('asset-fps').value) || 10),
-        loop: $('asset-loop').checked,
-        ...(selectedAnimState ? {state: selectedAnimState} : {})
-      };
+      const masterState = !!selectedAnimState && isActorSlot(slotById(selectedAssetId)) &&
+        key === slotById(selectedAssetId).id;
+      if (masterState) {
+        const sheet = entry.spriteSheet ?? {};
+        if (id === 'asset-cols' || id === 'asset-rows') {
+          entry.spriteSheet = {
+            ...sheet,
+            columns: Math.max(1, Number($('asset-cols').value) || 1),
+            rows: Math.max(1, Number($('asset-rows').value) || 1)
+          };
+        } else if (id === 'asset-fps' || id === 'asset-loop') {
+          entry.spriteSheet = {
+            ...sheet,
+            stateConfig: {
+              ...(sheet.stateConfig ?? {}),
+              [selectedAnimState]: {
+                fps: Math.max(1, Math.min(60, Number($('asset-fps').value) || 10)),
+                loop: $('asset-loop').checked
+              }
+            }
+          };
+        }
+      } else {
+        entry.spriteSheet = {
+          ...entry.spriteSheet,
+          columns: Math.max(1, Number($('asset-cols').value) || 1),
+          rows: Math.max(1, Number($('asset-rows').value) || 1),
+          frameCount: Math.max(1, Number($('asset-frames').value) || 1),
+          fps: Math.max(1, Number($('asset-fps').value) || 10),
+          loop: $('asset-loop').checked,
+          ...(selectedAnimState ? {state: selectedAnimState} : {})
+        };
+      }
       assetManifest.assets[key] = entry;
       animFrame = 0;
       renderAssetInspector();
@@ -1200,11 +1527,11 @@ function wireStudioEvents() {
   };
   $('asset-publish').onclick = () => publishStudio('assets');
   $('asset-export-file').onclick = () => {
-    const key = activeSlotKey();
+    const key = activeAssetKey();
     const pending = pendingUploads.get(key);
     if (!pending) return;
     const link = document.createElement('a');
-    link.download = key + '.' + pending.ext;
+    link.download = key + '.' + pending.sha256 + '.' + pending.ext;
     link.href = pending.dataUrl;
     link.click();
   };
@@ -1231,9 +1558,7 @@ function wireStudioEvents() {
       anchorY: 0.85,
       scale: 1.0
     };
-    selectedAssetId = newId;
-    selectedAnimState = '';
-    assetCategory = 'characters';
+    selectAsset(newId, 'characters');
     renderAssetsStudio();
     status(tr(`Created outfit slot ${newId}. Upload its sheet & publish.`, `تم إنشاء خانة الزي ${newId}. ارفع صورته وانشره.`));
   };
@@ -1315,7 +1640,7 @@ function wireStudioEvents() {
       const blob = await new Promise(resolve => c.toBlob(resolve, 'image/webp', 0.92));
       if (!blob) throw new Error('WebP encode failed');
       const file = new File([blob], `${slot.id}.webp`, {type: 'image/webp'});
-      await stageAssetFile(file);
+      if (!await stageAssetFile(file, slot.id)) return;
       const p = pendingUploads.get(slot.id);
       if (p?.dataUrl) img.src = p.dataUrl;
       status(tr('Erased baked cell grid lines! Click Apply Mapping, then Attach & Publish.', 'تم مسح خطوط الشبكة المطبوعة! اضغط "حفظ التوزيع" ثم "ربط ونشر على GitHub".'));
@@ -1345,20 +1670,34 @@ function wireStudioEvents() {
     const entry = ensureAssetEntry(baseKey);
     const cleaned = {};
     const cleanedCfg = {};
+    if (!Number.isInteger(cols) || !Number.isInteger(rows)) {
+      $('atlas-hint').textContent = tr('Use whole numbers for the grid.', 'استخدم أعداداً صحيحة للشبكة.');
+      return;
+    }
     for (const [k, v] of Object.entries(atlasStateFrames)) {
       if (Array.isArray(v) && v.length > 0) {
+        if (v.some(i => !Number.isInteger(i) || i < 0 || i >= cols * rows)) {
+          $('atlas-hint').textContent = tr('Cells outside the grid for ', 'خلايا خارج الشبكة للحركة ') + k;
+          return;
+        }
+        if (pendingUploads.has(baseKey + '.' + k) || pendingReads.has(baseKey + '.' + k)) {
+          $('atlas-hint').textContent = tr('A separate strip is staged. Clear this mapping first: ',
+            'يوجد شريط مستقل مجهز. امسح تعيين هذه الحركة أولاً: ') + k;
+          return;
+        }
         cleaned[k] = v;
         if (atlasStateConfig[k]) cleanedCfg[k] = atlasStateConfig[k];
       }
     }
     entry.spriteSheet = {
+      ...entry.spriteSheet,
       columns: cols,
       rows,
       frameCount: cols * rows,
-      fps: Math.max(1, Number($('asset-fps').value) || 10),
-      loop: true,
+      fps: entry.spriteSheet?.fps ?? 10,
+      loop: entry.spriteSheet?.loop ?? true,
       stateFrames: cleaned,
-      ...(Object.keys(cleanedCfg).length > 0 ? {stateConfig: cleanedCfg} : {})
+      stateConfig: cleanedCfg
     };
     assetManifest.assets[baseKey] = entry;
     // Remove legacy per-action strips for any state now defined in the master sheet
@@ -1368,7 +1707,6 @@ function wireStudioEvents() {
       const childKey = `${baseKey}.${st}`;
       if (assetManifest.assets[childKey]) {
         delete assetManifest.assets[childKey];
-        pendingUploads.delete(childKey);
         removed.push(st);
       }
     }
@@ -1380,7 +1718,7 @@ function wireStudioEvents() {
     status(tr(`Saved ${Object.keys(cleaned).length} actions on master sheet ${baseKey}.`, `تم حفظ ${Object.keys(cleaned).length} حركات في اللوحة الواحدة.`) + extraMsg);
     renderAssetInspector();
   };
-  $('asset-export-manifest').onclick = () => downloadJson('manifest.json', assetManifest);
+  $('asset-export-manifest').onclick = exportAssetManifest;
   $('catalog-export').onclick = () => downloadJson('catalog.json', catalogData);
   $('catalog-publish').onclick = () => publishStudio('catalog');
   $('catalog-gates-body').oninput = e => {
@@ -1404,7 +1742,11 @@ function wireStudioEvents() {
     if (!t.dataset.o || !t.dataset.r) return;
     catalogData.dropOdds ??= structuredClone(DEFAULT_CATALOG.dropOdds);
     catalogData.dropOdds[t.dataset.o][t.dataset.r] = Number(t.value);
-    renderCatalogsStudio();
+    const sum = lootRarities
+      .reduce((n, key) => n + Number(catalogData.dropOdds[t.dataset.o][key] ?? 0), 0);
+    const cell = t.closest('tr').lastElementChild;
+    cell.dataset.valid = String(Math.abs(sum - 100) <= 0.05);
+    cell.textContent = sum.toFixed(2) + '%';
   };
   $('catalog-forge-body').oninput = e => {
     const t = e.target;
@@ -1473,10 +1815,12 @@ function drawAtlasPreview(now) {
   const cols = Math.max(1, Math.min(64, Number($('atlas-cols').value) || 4));
   const rows = Math.max(1, Math.min(64, Number($('atlas-rows').value) || 6));
   const cfg = atlasStateConfig[atlasActiveState] ?? {
-    fps: 10,
+    fps: assetManifest.assets[selectedAssetId]?.spriteSheet?.fps ?? 10,
     loop: atlasActiveState === 'idle' || atlasActiveState === 'walk'
   };
-  const pos = Math.floor((now / 1000) * Math.max(1, cfg.fps)) % frames.length;
+  atlasStartTime ??= now;
+  const elapsed = Math.floor((now - atlasStartTime) / 1000 * Math.max(1, cfg.fps));
+  const pos = cfg.loop ? elapsed % frames.length : Math.min(elapsed, frames.length - 1);
   const idx = frames[pos];
   const col = idx % cols;
   const row = Math.floor(idx / cols);
@@ -1492,16 +1836,13 @@ function openMasterSheetPicker() {
   const slot = slotById(selectedAssetId);
   const baseKey = slot.id;
   const entry = ensureAssetEntry(baseKey);
-  const pending = pendingUploads.get(baseKey);
-  const hasFile = entry.file && entry.bytes > 0;
-  const src = pending?.dataUrl ??
-    (hasFile ? ASSET_RAW_BASE + entry.file.replace(/^content\/assets\/files\//, '') : '');
+  const src = studioImageUrl(baseKey);
   if (!src) {
     return status(tr('Upload the base master sprite sheet image first.', 'ارفع صورة لوحة الحركات أولاً في الخانة الأساسية (Static).'), true);
   }
   $('atlas-img').src = src;
-  $('atlas-cols').value = entry.spriteSheet?.columns > 1 ? entry.spriteSheet.columns : 4;
-  $('atlas-rows').value = entry.spriteSheet?.rows > 1 ? entry.spriteSheet.rows : 6;
+  $('atlas-cols').value = entry.spriteSheet?.columns ?? 4;
+  $('atlas-rows').value = entry.spriteSheet?.rows ?? 6;
   atlasStateFrames = structuredClone(entry.spriteSheet?.stateFrames ?? {});
   atlasStateConfig = structuredClone(entry.spriteSheet?.stateConfig ?? {});
   atlasCustomStates = [];
@@ -1510,7 +1851,10 @@ function openMasterSheetPicker() {
   $('master-sheet-dialog').showModal();
 }
 
+let atlasStartTime;
+
 function renderMasterSheetGrid() {
+  atlasStartTime = undefined;
   const cols = Math.max(1, Math.min(64, Number($('atlas-cols').value) || 4));
   const rows = Math.max(1, Math.min(64, Number($('atlas-rows').value) || 6));
   const states = atlasStatesList();
@@ -1526,7 +1870,8 @@ function renderMasterSheetGrid() {
     btn.className = 'atlas-state-btn';
     btn.style.borderColor = st.color;
     btn.setAttribute('aria-pressed', st.id === atlasActiveState);
-    btn.textContent = `${arabic ? st.ar : st.en} (${count})`;
+    const note = previewOnly(slotById(selectedAssetId), st.id) ? tr(' · Preview only', ' · للمعاينة فقط') : '';
+    btn.textContent = `${arabic ? st.ar : st.en} (${count})${note}`;
     btn.onclick = () => {
       atlasActiveState = st.id;
       renderMasterSheetGrid();
@@ -1603,6 +1948,12 @@ function renderMasterSheetGrid() {
 // Hook cleanly after editor.js & builder.js initialize.
 window.addEventListener('DOMContentLoaded', () => {
   wireStudioEvents();
+  refreshWorkspaceActions();
+  for (const event of ['input', 'change', 'click']) {
+    window.addEventListener(event, () => {
+      if (isStudioMode()) refreshWorkspaceActions();
+    });
+  }
   requestAnimationFrame(drawAnimPreview);
   requestAnimationFrame(drawAtlasPreview);
   if (gitEnabled) loadStudioDocuments();

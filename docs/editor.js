@@ -222,6 +222,7 @@ function updateInputs() {
     const style = objectStyle(selected, active().objects[selected]);
     $('kind').value = style.kind;
     refreshSkin(style);
+    $('scene-asset').hidden = previewingMap();
     for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key];
   } else {
     $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
@@ -230,7 +231,9 @@ function updateInputs() {
   $('export').disabled = previewingMap() || Boolean(error);
   if (gitEnabled) updateGitControls();
   const ready = gitEnabled ? tr('Map valid', 'الخريطة صالحة') : tr('Ready to export', 'جاهز للتصدير');
-  if (previewingMap()) {
+  if (typeof isStudioMode === 'function' && isStudioMode()) {
+    status(studioNotice.text, studioNotice.error);
+  } else if (previewingMap()) {
     status(tr('Preview map · kept in this tab only', 'خريطة تجريبية · محفوظة في هذه الصفحة فقط'));
   } else {
     status(error || ready, Boolean(error));
@@ -256,7 +259,10 @@ $('reset').onclick = () => {
 $('add-object').onclick = () => {
   const before = snapshot();
   let ordinal = 1;
-  while (Object.hasOwn(active().objects, mapId + '_prop_' + ordinal)) ordinal++;
+  // An object's art may outlive the placement in the manifest or upload queue.
+  while (Object.hasOwn(active().objects, mapId + '_prop_' + ordinal) ||
+      hasAssetDraft('prop.' + mapId + '_prop_' + ordinal) ||
+      hasAssetDraft('prop.prop_' + ordinal)) ordinal++;
   selected = mapId + '_prop_' + ordinal;
   active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1, rotation: 0};
   commit(before);
@@ -293,7 +299,7 @@ for (const id of numericFields) {
   $(id).onchange = () => {
     const value = $(id).valueAsNumber;
     const dimension = id === 'width' || id === 'height';
-    if (!Number.isFinite(value) || (dimension && !$(id).checkValidity())) {
+    if (!Number.isFinite(value) || !$(id).checkValidity()) {
       refresh();
       status(tr('Check the entered value.', 'تحقق من القيمة.'), true);
       return;
@@ -841,7 +847,7 @@ function draw() {
     line(path.map(screen), '#cec4ac26', scale * 2.7);
     line(path.map(screen), '#f7e3bf6b');
   }
-  drawArtAndZones(screen, scale);
+  drawArtAndZones(screen, scale, painted);
   if (mode !== 'scene' || walker) return;
   for (const [id, p] of placements()) {
     const center = screen(p);
@@ -865,7 +871,7 @@ canvas.onpointerdown = event => {
   for (const [id, point] of placements()) {
     const [x, y] = screen(point);
     const distance = Math.hypot(pointer[0] - x, pointer[1] - y);
-    if (distance < nearest) {
+    if (distance < nearest || (target && distance === nearest && id === selected)) {
       nearest = distance;
       target = id;
     }
