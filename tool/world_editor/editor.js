@@ -272,6 +272,14 @@ $('add-object').onclick = () => {
   active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1, rotation: 0};
   commit(before);
 };
+$('add-spawn-btn').onclick = () => {
+  const before = snapshot();
+  let ordinal = 1;
+  while (Object.hasOwn(active().spawns, mapId + '_spawn_' + ordinal)) ordinal++;
+  selected = mapId + '_spawn_' + ordinal;
+  active().spawns[selected] = [0, 0];
+  commit(before);
+};
 $('restore-object').onchange = event => {
   const id = event.target.value;
   if (!id) return;
