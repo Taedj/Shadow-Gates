@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'solid_zone.dart';
 import 'world.dart';
 
 class TravelDoor {
@@ -43,6 +46,13 @@ class WorldMap {
     required this.landmarks,
     required this.groundAssetId,
     required this.paths,
+    this.solids = const [],
+    this.speed = 1,
+    this.discoveryRadius = landmarkDiscoveryRadius,
+    this.combat = false,
+    this.terrain = 'city',
+    this.weather = 'mana_motes',
+    this.weatherDensity = 0.6,
   });
 
   final String id;
@@ -54,6 +64,74 @@ class WorldMap {
   final List<MapLandmark> landmarks;
   final String groundAssetId;
   final List<List<WorldPosition>> paths;
+  final List<SolidZone> solids;
+  final double speed;
+  final double discoveryRadius;
+  final bool combat;
+  final String terrain;
+  final String weather;
+  final double weatherDensity;
+
+  double get centerX => (bounds.minX + bounds.maxX) / 2;
+  double get centerY => (bounds.minY + bounds.maxY) / 2;
+  double get radiusX => (bounds.maxX - bounds.minX) / 2;
+  double get radiusY => (bounds.maxY - bounds.minY) / 2;
+  double get walkRadiusX => (walkBounds.maxX - walkBounds.minX) / 2;
+  double get walkRadiusY => (walkBounds.maxY - walkBounds.minY) / 2;
+
+  bool containsTerritory(double x, double y) {
+    final nx = (x - centerX) / radiusX;
+    final ny = (y - centerY) / radiusY;
+    return nx * nx + ny * ny <= 1;
+  }
+
+  WorldPosition move(double x, double y, double nextX, double nextY) {
+    final target = clampWalkable(nextX, nextY);
+    if (solids.isEmpty) return target;
+    // An entirely blocked map has no valid arrival. Keep the hunter stationary.
+    if (solids.any((zone) => zone.covers(x, y))) return WorldPosition(x, y);
+    return moveAroundSolids(solids, x, y, target, clampWalkable);
+  }
+
+  // Authored arrivals may overlap solid art. Search outwards only on entry.
+  WorldPosition arrival(WorldPosition spawn) {
+    final start = clampWalkable(spawn.x, spawn.y);
+    bool clear(WorldPosition p) => !solids.any((zone) => zone.covers(p.x, p.y));
+    if (clear(start)) return start;
+    final limit = math.max(radiusX, radiusY) * 2;
+    for (
+      var distance = 0.5;
+      distance <= limit;
+      distance += math.max(0.5, distance / 16)
+    ) {
+      for (var i = 0; i < 48; i++) {
+        final angle = i * math.pi / 24;
+        final candidate = clampWalkable(
+          start.x + math.cos(angle) * distance,
+          start.y + math.sin(angle) * distance,
+        );
+        if (clear(candidate)) return candidate;
+      }
+    }
+    return start;
+  }
+
+  /// Clamps a world coordinate inside the territory's circular/elliptical
+  /// walkable boundary so gameplay matches the rendered & minimap shape.
+  WorldPosition clampWalkable(double x, double y) {
+    final cx = (walkBounds.minX + walkBounds.maxX) / 2;
+    final cy = (walkBounds.minY + walkBounds.maxY) / 2;
+    final rx = math.max(1e-3, walkRadiusX);
+    final ry = math.max(1e-3, walkRadiusY);
+    final nx = (x - cx) / rx;
+    final ny = (y - cy) / ry;
+    final distSq = nx * nx + ny * ny;
+    if (distSq <= 1.0) {
+      return WorldPosition(x, y);
+    }
+    final dist = math.sqrt(distSq);
+    return WorldPosition(cx + (nx / dist) * rx, cy + (ny / dist) * ry);
+  }
 }
 
 const cityMapId = 'city_main';
@@ -101,6 +179,8 @@ const worldMaps = {
   ),
   wildernessMapId: WorldMap(
     id: wildernessMapId,
+    combat: true,
+    terrain: 'grass',
     nameKey: 'region_wilderness_north',
     bounds: RegionBounds(minX: -80, minY: -60, maxX: 80, maxY: 60),
     walkBounds: RegionBounds(minX: -78, minY: -58, maxX: 78, maxY: 58),

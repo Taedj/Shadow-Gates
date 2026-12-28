@@ -40,4 +40,4 @@ flutter build apk --debug
 
 - **Progress Dashboard:** [`gdd/COMPASS.md`](gdd/COMPASS.md)
 - **Risk Register:** [`audit/TECHNICAL_RISKS.md`](audit/TECHNICAL_RISKS.md)
-- **Agent Rules:** [`AGENTS.md`](AGENTS.md)
+- **All contributors and coding assistants** · Read [COMPASS](gdd/COMPASS.md) and [AGENTS.md](AGENTS.md) first. Check [what the Builder already supports](gdd/GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) before adding code. Follow the [engine workflow](gdd/GAME_ENGINE_MASTER_PLAN.md#assistant-workflow) for new behavior.

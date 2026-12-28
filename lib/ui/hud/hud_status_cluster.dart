@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/i18n/app_locale.dart';
 import '../../core/models/enums.dart';
 import '../../engine/game_controller.dart';
+import '../../engine/world_art_assets.dart';
 import '../design_system.dart';
 import 'hud_assets.dart';
 import 'hud_layout.dart';
@@ -31,12 +32,18 @@ class HudPortrait extends StatelessWidget {
           HudLayoutSpec.portraitAssetFor(sim.hunterClass.name),
         )?.defaultAccent ??
         SgTokens.spectralCyan;
-    final portrait = SgHudAssets.resolve(
-      context,
-      HudLayoutSpec.portraitAssetFor(sim.hunterClass.name),
-      size: rect.width,
-      accent: accent,
-    );
+    final portraitKey = HudLayoutSpec.portraitAssetFor(sim.hunterClass.name);
+    final remotePortrait = WorldArtAssets.resolve(portraitKey) ??
+        WorldArtAssets.resolve('portrait.${sim.hunterClass.name}') ??
+        WorldArtAssets.resolve('portrait.monarch');
+    final portrait = remotePortrait != null
+        ? RawImage(image: remotePortrait, fit: BoxFit.cover)
+        : SgHudAssets.resolve(
+            context,
+            portraitKey,
+            size: rect.width,
+            accent: accent,
+          );
     return SizedBox.fromSize(
       key: const Key('hud_portrait'),
       size: rect.size,
@@ -95,10 +102,10 @@ class HudStatusPanel extends StatelessWidget {
         ? 0.0
         : sim.playerMp / sim.derived.maxMp;
     final rect = layout.statusPanelRect;
-    final leadingPad = metrics.portraitOverlap + metrics.gap * 0.55;
-    final gap = math.max(1.4, metrics.gap * 0.38);
-    final hpHeight = (metrics.statusPanelHeight * 0.15).clamp(3.0, 7.0);
-    final mpHeight = (metrics.statusPanelHeight * 0.11).clamp(2.4, 5.0);
+    final leadingPad = math.max(8.0, metrics.gap * 1.4);
+    final gap = math.max(1.2, metrics.gap * 0.34);
+    final hpHeight = (metrics.statusPanelHeight * 0.14).clamp(3.0, 6.0);
+    final mpHeight = (metrics.statusPanelHeight * 0.10).clamp(2.2, 4.5);
 
     return SizedBox.fromSize(
       key: const Key('hud_status_panel'),

@@ -1,7 +1,9 @@
 # Shadow Gates (بوابات الظل) — Codebase-Exact Game Design Document
 
 > **Source of Truth:** Extracted directly from the live verified codebase in `d:\work\Dev\Game\` (`lib/`, `server/`, `assets/`, `tool/`, `test/`).  
-> **GitHub APK updater** · All 298 tests passed. Flutter and server analysis found zero issues. Android debug APK `1.0.1+2` `Build-Verified` via R-18. Device checks `Pending`. See the [updater report](../audit/APK_UPDATER.md).
+> **GitHub delivery** · [Android debug 1.0.7+8](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.7) · [snapshot 804988a](https://github.com/Taedj/Shadow-Gates/tree/804988a3e575c2a05406f7161feb6524789d619d) contains world revision 13 (schema 4) and asset manifest revision 17. Android pickup `Pending`.
+>
+> **[Hosted Game Builder](https://taedj.github.io/Shadow-Gates/)** · [Quick guide and current limits](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) · [Setup](GITHUB_CONTENT_DELIVERY_PLAN.md#github-publishing-workflow) · [Cross-model workflow](GAME_ENGINE_MASTER_PLAN.md#assistant-workflow)
 >
 > **Active target** · Android (`sensorLandscape`, phone and tablet). Device checks are `Pending`.
 >
@@ -14,6 +16,8 @@
 | File | Contents |
 | :--- | :--- |
 | **[COMPASS.md](COMPASS.md)** | **Living Progress Tracker:** % progress by track, open `P0–P3` risk checklist, design decisions, and dated change log |
+| **[GAME_ENGINE_MASTER_PLAN.md](GAME_ENGINE_MASTER_PLAN.md)** | Builder coverage, code and content ownership, synchronization, no-code workflows, staged rollout and acceptance tests |
+| **[task.md](../task.md)** | Builder wiring review, current tests, delivery baseline, open Android integration work and model handoff. |
 | **[WORLD_MAP_CONTRACT.md](WORLD_MAP_CONTRACT.md)** | M2.6 prototype data and acceptance criteria for independent maps, travel doors and minimaps |
 | **[GITHUB_CONTENT_DELIVERY_PLAN.md](GITHUB_CONTENT_DELIVERY_PLAN.md)** | GitHub APK release instructions and proposed data delivery roadmap |
 | **[01_WORLD_STORY_AND_CODEX.md](01_WORLD_STORY_AND_CODEX.md)** | Initial regions and static objects, world lore, factions, one-time System story dialog cards, Hub story progression hints, Boss names, and full Codex catalog (World Lore & Bestiary) |

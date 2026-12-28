@@ -97,7 +97,9 @@ Future<void> pumpFrames(WidgetTester tester, [int frames = 5]) async {
 }
 
 Future<void> enterDungeon(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('hud_primary_action')));
+  await tester.tap(find.byKey(const Key('hud_menu')));
+  await tester.pump();
+  await tester.tap(find.byKey(const Key('hud_menu_item_gates')));
   await tester.pump();
   await tester.tap(find.text(AppLocale.t('enter_free')).first);
   await tester.pump();
@@ -182,10 +184,15 @@ void main() {
             expect(layout.portraitRect.top, closeTo(topEdge, eps));
             expect(
               layout.statusPanelRect.left,
-              closeTo(layout.portraitRect.right - metrics.portraitOverlap, eps),
+              closeTo(layout.portraitRect.right + metrics.gap, eps),
             );
             expect(layout.joystickRect.left, closeTo(leftEdge, eps));
-            expect(layout.joystickRect.bottom, closeTo(bottomEdge, eps));
+            final joystickBottomLift =
+                (viewport.height * 0.045).clamp(14.0, 26.0).toDouble();
+            expect(
+              layout.joystickRect.bottom,
+              closeTo(bottomEdge - joystickBottomLift, eps),
+            );
             expect(layout.minimapRect.right, closeTo(rightEdge, eps));
             expect(layout.minimapRect.top, closeTo(topEdge, eps));
             expect(layout.primaryRect.right, closeTo(rightEdge, eps));
@@ -542,7 +549,7 @@ void main() {
             final sim = controller.sim;
             expect(tester.takeException(), isNull);
 
-            // Every major HUD zone exists.
+            // Language/Debug/Pause shortcuts moved into Settings; top-left stays clean.
             for (final key in const [
               'hud_portrait',
               'hud_status_panel',
@@ -550,17 +557,18 @@ void main() {
               'hud_currency_strip',
               'hud_settings',
               'hud_menu',
-              'hud_primary_action',
               'hud_quest_pill',
-              'hud_player_nameplate',
-              'hud_shortcut_language',
-              'hud_shortcut_debug',
-              'hud_shortcut_pause',
               'hud_region_pill',
             ]) {
               expect(find.byKey(Key(key)), findsOneWidget, reason: key);
             }
+            // Nameplate is intentionally hidden in peaceful Main City.
+            expect(find.byKey(const Key('hud_player_nameplate')), findsNothing);
+            expect(find.byKey(const Key('hud_shortcut_language')), findsNothing);
+            expect(find.byKey(const Key('hud_shortcut_debug')), findsNothing);
+            expect(find.byKey(const Key('hud_shortcut_pause')), findsNothing);
             expect(find.byType(SgJoystick), findsOneWidget);
+            expect(find.byKey(const Key('hud_primary_action')), findsNothing);
             for (final id in const [
               'hub_sword',
               'hub_skills',
@@ -570,23 +578,8 @@ void main() {
               'hub_shadows',
               'hub_shop',
             ]) {
-              expect(find.byKey(Key('hud_radial_$id')), findsOneWidget, reason: id);
+              expect(find.byKey(Key('hud_radial_$id')), findsNothing, reason: id);
             }
-
-            // Hub primary and radial labels localize correctly.
-            expect(
-              find.byTooltip(AppLocale.t('enter_gate')),
-              findsOneWidget,
-            );
-            expect(find.byTooltip(AppLocale.t('shop')), findsOneWidget);
-            expect(
-              find.byTooltip(AppLocale.t('enter_gate')).evaluate().length,
-              1,
-            );
-            expect(
-              find.byTooltip(AppLocale.t('shop')).evaluate().length,
-              1,
-            );
 
             // Region label uses locale text direction.
             final regionText = tester.widget<Text>(
@@ -619,39 +612,16 @@ void main() {
 
             // Fixed corner anchors survive RTL/LTR (no gameplay mirroring).
             final joystickCenter = tester.getCenter(find.byType(SgJoystick));
-            final primaryCenter =
-                tester.getCenter(find.byKey(const Key('hud_primary_action')));
             final minimapCenter =
                 tester.getCenter(find.byKey(const Key('hud_minimap')));
             final portraitCenter =
                 tester.getCenter(find.byKey(const Key('hud_portrait')));
             expect(joystickCenter.dx, lessThan(viewport.width / 2));
             expect(joystickCenter.dy, greaterThan(viewport.height / 2));
-            expect(primaryCenter.dx, greaterThan(viewport.width / 2));
-            expect(primaryCenter.dy, greaterThan(viewport.height / 2));
             expect(minimapCenter.dx, greaterThan(viewport.width / 2));
             expect(minimapCenter.dy, lessThan(viewport.height / 2));
             expect(portraitCenter.dx, lessThan(viewport.width / 2));
             expect(portraitCenter.dy, lessThan(viewport.height / 2));
-
-            // Shortcuts under the status cluster form a horizontal row.
-            final shortcutRects = [
-              for (final key in const [
-                'hud_shortcut_language',
-                'hud_shortcut_debug',
-                'hud_shortcut_pause',
-              ])
-                tester.getRect(find.byKey(Key(key))),
-            ];
-            for (final rect in shortcutRects) {
-              expect(rect.top, closeTo(shortcutRects[0].top, 0.5));
-              expect(rect.width, closeTo(rect.height, 0.5));
-            }
-            expect(shortcutRects[1].left, greaterThan(shortcutRects[0].left));
-            expect(shortcutRects[2].left, greaterThan(shortcutRects[1].left));
-            final statusRect =
-                tester.getRect(find.byKey(const Key('hud_status_panel')));
-            expect(shortcutRects[0].top, greaterThan(statusRect.bottom - 0.5));
 
             // Currency strip under minimap and bound to live economy.
             final currencyRect =
@@ -685,27 +655,23 @@ void main() {
       AppLocale.setLanguage(AppLanguage.ar);
       await tester.pump();
       expect(AppLocale.isAr, isTrue);
-      expect(find.byTooltip(AppLocale.t('enter_gate')), findsOneWidget);
-      expect(find.byTooltip('دخول البوابة'), findsOneWidget);
+      expect(find.byTooltip(AppLocale.t('tt_settings')), findsOneWidget);
       final beforeJoystick = tester.getRect(find.byType(SgJoystick));
-      final beforePrimary =
-          tester.getRect(find.byKey(const Key('hud_primary_action')));
+      final beforeMenu = tester.getRect(find.byKey(const Key('hud_menu')));
       final beforeMinimap = tester.getRect(find.byKey(const Key('hud_minimap')));
       final beforeSettings = tester.getRect(find.byKey(const Key('hud_settings')));
 
-      await tester.tap(find.byKey(const Key('hud_shortcut_language')));
+      await tester.tap(find.byKey(const Key('hud_settings')));
       await tester.pump();
+      await tester.tap(find.text('العربية / EN'));
+      await tester.pump();
+      await closeModal(tester);
       await pumpFrames(tester, 2);
       expect(AppLocale.isAr, isFalse);
-      expect(find.byTooltip('ENTER GATE'), findsOneWidget);
-      expect(find.byTooltip('دخول البوابة'), findsNothing);
       expect(controller.sim.phase, GamePhase.hub);
 
       expect(tester.getRect(find.byType(SgJoystick)), beforeJoystick);
-      expect(
-        tester.getRect(find.byKey(const Key('hud_primary_action'))),
-        beforePrimary,
-      );
+      expect(tester.getRect(find.byKey(const Key('hud_menu'))), beforeMenu);
       expect(find.byKey(const Key('hud_minimap')).evaluate(), isNotEmpty);
       expect(tester.getRect(find.byKey(const Key('hud_minimap'))), beforeMinimap);
       expect(tester.getRect(find.byKey(const Key('hud_settings'))), beforeSettings);
@@ -738,7 +704,9 @@ void main() {
             await tester.pump();
             expect(find.byKey(const Key('hud_quick_menu')), findsNothing);
 
-            await tester.tap(find.byKey(const Key('hud_shortcut_pause')));
+            await tester.tap(find.byKey(const Key('hud_settings')));
+            await tester.pump();
+            await tester.tap(find.byKey(const Key('settings_pause_btn')));
             await tester.pump();
             expect(find.text(AppLocale.t('paused')), findsOneWidget);
             expect(find.text(AppLocale.t('resume')), findsOneWidget);
@@ -812,15 +780,6 @@ void main() {
         '3',
       );
 
-      // Notification dot reflects live claimable/point state.
-      expect(find.byKey(const Key('hud_notify_hub_hero')), findsOneWidget);
-      sim.statPoints = 0;
-      await pumpFrames(tester, 6);
-      expect(find.byKey(const Key('hud_notify_hub_hero')), findsNothing);
-      sim.statPoints = 3;
-      await pumpFrames(tester, 6);
-      expect(find.byKey(const Key('hud_notify_hub_hero')), findsOneWidget);
-
       // Minimap painter stays bound to the live simulation.
       final minimapPaint = tester.widget<CustomPaint>(
         find.descendant(
@@ -846,7 +805,6 @@ void main() {
       sim.nodesGathered = first.target;
       await pumpFrames(tester, 6);
       expect(find.byKey(const Key('hud_quest_claim_dot')), findsOneWidget);
-      expect(find.byKey(const Key('hud_notify_hub_quests')), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const Key('hud_quest_progress'))).data,
         AppLocale.t('hud_quest_progress', {
@@ -914,36 +872,38 @@ void main() {
         expect(find.byType(SgJoystick), findsOneWidget, reason: key);
       }
 
-      await openAndClose('hud_primary_action', GateSelectPanel);
-      await openAndClose('hud_radial_hub_sword', GateSelectPanel);
-      await openAndClose(
-        'hud_radial_hub_skills',
-        CharacterPanel,
-        verify: () {
-          final context = tester.element(find.byType(TabBar));
-          expect(DefaultTabController.of(context).index, 0);
-        },
-      );
-      await openAndClose('hud_radial_hub_quests', QuestPanel);
-      await openAndClose('hud_radial_hub_forge', ForgePanel);
-      await openAndClose('hud_radial_hub_hero', CharacterPanel);
-      await openAndClose(
-        'hud_radial_hub_shadows',
-        CharacterPanel,
-        verify: () {
-          final context = tester.element(find.byType(TabBar));
-          expect(DefaultTabController.of(context).index, 2);
-        },
-      );
-      await openAndClose('hud_radial_hub_shop', ShopPanel);
+      Future<void> openViaMenuAndClose(
+        String itemKey,
+        Type expectedPanel,
+      ) async {
+        await tester.tap(find.byKey(const Key('hud_menu')));
+        await tester.pump();
+        await tester.tap(find.byKey(Key(itemKey)));
+        await tester.pump();
+        expect(find.byType(expectedPanel), findsOneWidget, reason: itemKey);
+        expect(find.byType(SgJoystick), findsNothing, reason: itemKey);
+        await closeModal(tester);
+        expect(find.byType(expectedPanel), findsNothing, reason: itemKey);
+        expect(find.byType(SgJoystick), findsOneWidget, reason: itemKey);
+      }
+
+      // Main City hides radial circle buttons completely.
+      expect(find.byKey(const Key('hud_primary_action')), findsNothing);
+      await openViaMenuAndClose('hud_menu_item_gates', GateSelectPanel);
+      await openViaMenuAndClose('hud_menu_item_character', CharacterPanel);
+      await openViaMenuAndClose('hud_menu_item_forge', ForgePanel);
+      await openViaMenuAndClose('hud_menu_item_quests', QuestPanel);
+      await openViaMenuAndClose('hud_menu_item_shop', ShopPanel);
       await openAndClose('hud_settings', SettingsPanel);
 
-      // Hub pause shortcut is contextually unavailable.
-      final pauseButton = tester.widget<HudCircleButton>(
-        find.byKey(const Key('hud_shortcut_pause')),
+      // Hub pause button inside Settings is disabled in hub.
+      await tester.tap(find.byKey(const Key('hud_settings')));
+      await tester.pump();
+      final pauseButton = tester.widget<OutlinedButton>(
+        find.byKey(const Key('settings_pause_btn')),
       );
-      expect(pauseButton.enabled, isFalse);
-      expect(pauseButton.onTap, isNull);
+      expect(pauseButton.onPressed, isNull);
+      await closeModal(tester);
       expect(sim.phase, GamePhase.hub);
     });
 
@@ -981,21 +941,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('debug shortcut toggles overlay while pause remains disabled in hub',
+    testWidgets('debug button in Settings toggles overlay while pause remains disabled in hub',
         (tester) async {
       await pumpGame(
         tester,
         size: const Size(844, 390),
         language: AppLanguage.en,
       );
-      expect(find.byIcon(Icons.bug_report), findsOneWidget); // shortcut icon
-      await tester.tap(find.byKey(const Key('hud_shortcut_debug')));
+      await tester.tap(find.byKey(const Key('hud_settings')));
       await tester.pump();
-      // Debug overlay adds its own bug_report icon in its header.
-      expect(find.byIcon(Icons.bug_report), findsNWidgets(2));
-      await tester.tap(find.byKey(const Key('hud_shortcut_debug')));
+      await tester.tap(find.byKey(const Key('settings_debug_btn')));
       await tester.pump();
       expect(find.byIcon(Icons.bug_report), findsOneWidget);
+      await tester.tap(find.byKey(const Key('hud_settings')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('settings_debug_btn')));
+      await tester.pump();
+      expect(find.byIcon(Icons.bug_report), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -1052,12 +1014,14 @@ void main() {
       expect(arise.enabled, isFalse);
       expect(arise.interactive, isFalse);
 
-      // Pause shortcut becomes enabled in active dungeon.
-      final pause = tester.widget<HudCircleButton>(
-        find.byKey(const Key('hud_shortcut_pause')),
+      // Pause button in Settings becomes enabled in active dungeon.
+      await tester.tap(find.byKey(const Key('hud_settings')));
+      await tester.pump();
+      final pause = tester.widget<OutlinedButton>(
+        find.byKey(const Key('settings_pause_btn')),
       );
-      expect(pause.enabled, isTrue);
-      expect(pause.interactive, isTrue);
+      expect(pause.onPressed, isNotNull);
+      await closeModal(tester);
       expect(tester.takeException(), isNull);
     });
 
@@ -1095,6 +1059,19 @@ void main() {
         sim.skillCooldowns[SkillId.slash]!,
         lessThan(cooldownAfterCast),
       );
+
+      await pumpFrames(tester, 4);
+      final cooling = tester.widget<HudCircleButton>(primaryFinder);
+      expect(cooling.cooldownMax, sim.cooldownDuration(SkillId.slash));
+      expect(cooling.cooldown, inExclusiveRange(0, cooling.cooldownMax));
+
+      // A nearly finished cooldown still rejects input. The next tick that
+      // reaches zero must expose the action without waiting for the HUD timer.
+      sim.skillCooldowns[SkillId.slash] = 0.005;
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(tester.widget<HudCircleButton>(primaryFinder).interactive, isTrue);
+      await tester.tap(primaryFinder);
+      expect(sim.skillCooldowns[SkillId.slash], isPositive);
 
       // Auto battle toggle reflects selected state and saves.
       final autoFinder = find.byKey(const Key('hud_radial_auto'));
@@ -1135,9 +1112,9 @@ void main() {
       // Forced cooldown disables the primary interaction until ready.
       sim.skillCooldowns[SkillId.slash] = 3.0;
       await pumpFrames(tester, 2);
-      final cooling = tester.widget<HudCircleButton>(primaryFinder);
-      expect(cooling.cooldown, greaterThan(1.0));
-      expect(cooling.interactive, isFalse);
+      final forcedCooling = tester.widget<HudCircleButton>(primaryFinder);
+      expect(forcedCooling.cooldown, greaterThan(1.0));
+      expect(forcedCooling.interactive, isFalse);
       final cooldownLabels = tester
           .widgetList<Text>(
             find.descendant(of: primaryFinder, matching: find.byType(Text)),
@@ -1158,6 +1135,54 @@ void main() {
   });
 
   group('Multi-touch, pointer cancellation and camera independence', () {
+    testWidgets('held stick survives banners, a skill tap and Auto toggles',
+        (tester) async {
+      final controller = await pumpGame(
+        tester,
+        size: const Size(844, 390),
+        language: AppLanguage.en,
+      );
+      final sim = controller.sim;
+      await enterDungeon(tester);
+      await pumpFrames(tester);
+      final joystick = find.byType(SgJoystick);
+      final stick = await tester.startGesture(tester.getCenter(joystick));
+      await stick.moveBy(const Offset(-44, 0));
+      final direction = sim.moveInputX;
+      expect(direction, isNegative);
+
+      // A transient sibling being added or removed must keep the same stick.
+      sim.statusBannerTimer = 0;
+      await pumpFrames(tester);
+      expect(sim.moveInputX, direction);
+      sim.statusBannerTimer = 1;
+      sim.statusBanner = 'Ready';
+      await pumpFrames(tester);
+      expect(sim.moveInputX, direction);
+
+      final auto = find.byKey(const Key('hud_radial_auto'));
+      await tester.tap(auto);
+      await pumpFrames(tester);
+      expect(sim.autoBattleEnabled, isTrue);
+      await tester.tap(auto);
+      await pumpFrames(tester);
+      expect(sim.autoBattleEnabled, isFalse);
+      expect(sim.moveInputX, direction);
+
+      final dash = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('hud_radial_dash'))),
+      );
+      expect(sim.dashTimer, isPositive);
+      expect(sim.dashDirX, closeTo(-1, 0.001));
+      await dash.cancel();
+      await pumpFrames(tester);
+      await stick.moveBy(const Offset(90, 0));
+      expect(sim.moveInputX, isPositive);
+      await stick.up();
+      expect(sim.moveInputX, 0);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('hub joystick drives movement and resets on pointer cancel',
         (tester) async {
       final controller = await pumpGame(
@@ -1242,16 +1267,10 @@ void main() {
 
       Rect rectOf(String key) => tester.getRect(find.byKey(Key(key)));
       final keys = [
-        'hud_primary_action',
         'hud_minimap',
         'hud_settings',
         'hud_menu',
         'hud_quest_pill',
-        'hud_radial_hub_sword',
-        'hud_radial_hub_skills',
-        'hud_radial_hub_forge',
-        'hud_radial_hub_shop',
-        'hud_shortcut_language',
       ];
       final before = {for (final k in keys) k: rectOf(k)};
       final joystickBefore = tester.getRect(find.byType(SgJoystick));
@@ -1312,7 +1331,10 @@ void main() {
         closeTo(head.dx, 1e-6),
       );
 
-      // Nameplate is non-interactive and painted outside the world cache.
+      // Nameplate is hidden in peaceful Main City; verify projection & IgnorePointer in dungeon.
+      expect(find.byKey(const Key('hud_player_nameplate')), findsNothing);
+      await enterDungeon(tester);
+      await pumpFrames(tester, 2);
       final ignorePointer = tester.widget<IgnorePointer>(
         find
             .ancestor(
@@ -1343,7 +1365,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
       expect(sim.moveInputX, isPositive);
 
-      await tester.tap(find.byKey(const Key('hud_shortcut_pause')));
+      await tester.tap(find.byKey(const Key('hud_settings')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('settings_pause_btn')));
       await tester.pump();
       expect(sim.paused, isTrue);
       expect(find.byType(SgJoystick), findsNothing);

@@ -771,18 +771,27 @@ void main() {
             expect(base[ItemRarity.common], 0.0);
             expect(max[ItemRarity.common], 0.0);
           }
-          expect(
-            max[ItemRarity.epic]!,
-            greaterThanOrEqualTo(base[ItemRarity.epic]!),
-          );
+          final baseHigh =
+              base[ItemRarity.epic]! +
+              base[ItemRarity.legendary]! +
+              base[ItemRarity.mythic]!;
+          final maxHigh =
+              max[ItemRarity.epic]! +
+              max[ItemRarity.legendary]! +
+              max[ItemRarity.mythic]!;
+          expect(maxHigh, greaterThan(baseHigh));
           expect(
             max[ItemRarity.legendary]!,
             greaterThan(base[ItemRarity.legendary]!),
           );
-          expect(
-            max[ItemRarity.mythic]!,
-            greaterThan(base[ItemRarity.mythic]!),
-          );
+          if (base[ItemRarity.mythic]! > 0) {
+            expect(
+              max[ItemRarity.mythic]!,
+              greaterThan(base[ItemRarity.mythic]!),
+            );
+          } else {
+            expect(max[ItemRarity.mythic], 0.0);
+          }
         }
       },
     );

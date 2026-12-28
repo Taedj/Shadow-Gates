@@ -12,20 +12,25 @@ class _QuickMenuEntry {
   const _QuickMenuEntry({
     required this.id,
     required this.label,
-    required this.iconAssetId,
     required this.accent,
     required this.onTap,
+    this.iconAssetId,
+    this.icon,
+    this.notification = false,
   });
 
   final String id;
   final String label;
-  final String iconAssetId;
+  final String? iconAssetId;
+  final IconData? icon;
   final Color accent;
   final VoidCallback onTap;
+  final bool notification;
 }
 
-/// Lightweight compact quick menu opened from the three-dot button. Dismissed
-/// by tapping outside or choosing an entry; every entry routes to a real panel.
+/// Compact quick menu opened from the three-dot button. Displays per-row
+/// notification dots so players never miss stat points, quests, or daily gifts
+/// after hiding city radial circles.
 class HudQuickMenu extends StatelessWidget {
   const HudQuickMenu({
     super.key,
@@ -36,6 +41,10 @@ class HudQuickMenu extends StatelessWidget {
     required this.onOpenForge,
     required this.onOpenQuests,
     required this.onOpenShop,
+    this.onReturnCity,
+    this.characterNotice = false,
+    this.questsNotice = false,
+    this.shopNotice = false,
   });
 
   final HudLayout layout;
@@ -45,10 +54,14 @@ class HudQuickMenu extends StatelessWidget {
   final VoidCallback onOpenForge;
   final VoidCallback onOpenQuests;
   final VoidCallback onOpenShop;
+  final VoidCallback? onReturnCity;
+  final bool characterNotice;
+  final bool questsNotice;
+  final bool shopNotice;
 
   @override
   Widget build(BuildContext context) {
-    final rect = layout.menuPopupRect;
+    final baseRect = layout.menuPopupRect;
     final rows = <_QuickMenuEntry>[
       _QuickMenuEntry(
         id: 'gates',
@@ -62,6 +75,7 @@ class HudQuickMenu extends StatelessWidget {
         label: AppLocale.t('tt_char'),
         iconAssetId: HudLayoutSpec.assetIconHero,
         accent: SgTokens.arcaneViolet,
+        notification: characterNotice,
         onTap: onOpenCharacter,
       ),
       _QuickMenuEntry(
@@ -76,6 +90,7 @@ class HudQuickMenu extends StatelessWidget {
         label: AppLocale.t('quests'),
         iconAssetId: HudLayoutSpec.assetIconQuestBook,
         accent: SgTokens.success,
+        notification: questsNotice,
         onTap: onOpenQuests,
       ),
       _QuickMenuEntry(
@@ -83,15 +98,31 @@ class HudQuickMenu extends StatelessWidget {
         label: AppLocale.t('shop'),
         iconAssetId: HudLayoutSpec.assetIconShop,
         accent: SgTokens.emberGold,
+        notification: shopNotice,
         onTap: onOpenShop,
       ),
+      if (onReturnCity != null)
+        _QuickMenuEntry(
+          id: 'return_city',
+          label: AppLocale.t('return_city'),
+          icon: Icons.home_outlined,
+          accent: SgTokens.spectralCyan,
+          onTap: onReturnCity!,
+        ),
     ];
 
-    final rowHeight = math.max(
-      30.0,
-      (rect.height - 8.0) / rows.length,
+    final maxHeight = math.max(120.0, layout.size.height - baseRect.top - 10.0);
+    final rowHeight =
+        ((baseRect.height - 10.0) / 5).clamp(32.0, 44.0).toDouble();
+    final targetHeight =
+        math.min(maxHeight, rowHeight * rows.length + 10.0).toDouble();
+    final rect = Rect.fromLTWH(
+      baseRect.left,
+      baseRect.top,
+      baseRect.width,
+      targetHeight,
     );
-    final fontSize = math.max(8.6, layout.metrics.sp(10.0));
+    final fontSize = math.max(9.6, layout.metrics.sp(10.6));
 
     return Stack(
       children: [
@@ -107,62 +138,88 @@ class HudQuickMenu extends StatelessWidget {
           rect: rect,
           child: Container(
             key: const Key('hud_quick_menu'),
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
-              color: SgTokens.midnight,
-              borderRadius: BorderRadius.circular(12),
+              color: const Color(0xF00B1222),
+              borderRadius: BorderRadius.circular(13),
               border: Border.all(
-                color: SgTokens.emberGold.withValues(alpha: 0.5),
-                width: 1.1,
+                color: SgTokens.emberGold.withValues(alpha: 0.55),
+                width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+                  color: Colors.black.withValues(alpha: 0.55),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ],
             ),
             child: Column(
               children: [
-            for (final row in rows)
-              Expanded(
-                child: InkWell(
-                  key: Key('hud_menu_item_${row.id}'),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () {
-                    onClose();
-                    row.onTap();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      children: [
-                        SgHudAssets.resolve(
-                          context,
-                          row.iconAssetId,
-                          size: math.max(12.0, rowHeight * 0.52),
-                          accent: row.accent,
-                        ),
-                        SizedBox(width: math.max(4.0, rowHeight * 0.18)),
-                        Expanded(
-                          child: Text(
-                            row.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: SgTokens.parchment,
-                              fontSize: fontSize,
-                              fontWeight: FontWeight.w800,
-                              height: 1.05,
-                            ),
+                for (final row in rows)
+                  Expanded(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        key: Key('hud_menu_item_${row.id}'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          onClose();
+                          row.onTap();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Row(
+                            children: [
+                              if (row.icon != null)
+                                Icon(
+                                  row.icon,
+                                  size: math.max(15.0, rowHeight * 0.48),
+                                  color: row.accent,
+                                )
+                              else
+                                SgHudAssets.resolve(
+                                  context,
+                                  row.iconAssetId!,
+                                  size: math.max(15.0, rowHeight * 0.48),
+                                  accent: row.accent,
+                                ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  row.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: SgTokens.parchment,
+                                    fontSize: fontSize,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.05,
+                                  ),
+                                ),
+                              ),
+                              if (row.notification)
+                                Container(
+                                  key: Key('hud_menu_dot_${row.id}'),
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: SgTokens.bloodRed,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Color(0x99EF4444),
+                                        blurRadius: 4,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
               ],
             ),
           ),

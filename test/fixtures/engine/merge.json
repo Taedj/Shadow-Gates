@@ -1,0 +1,29 @@
+{
+  "base": {
+    "strings": {"map.name": {"en": "City", "ar": "المدينة"}},
+    "rules": {"speed": 1, "weather": "none"},
+    "objects": {"tree": [0, 1], "gate": [1, 2]},
+    "label": null
+  },
+  "local": {
+    "strings": {"map.name": {"en": "Town", "ar": "المدينة"}},
+    "rules": {"speed": 0.85, "weather": "none"},
+    "objects": {"gate": [1, 4]},
+    "label": null
+  },
+  "remote": {
+    "strings": {"map.name": {"en": "Citadel", "ar": "القلعة"}},
+    "rules": {"speed": 1, "weather": "snow"},
+    "objects": {"tree": [3, 1]}
+  },
+  "merged": {
+    "strings": {"map.name": {"en": "Town", "ar": "القلعة"}},
+    "rules": {"speed": 0.85, "weather": "snow"},
+    "objects": {"tree": [3, 1], "gate": [1, 4]}
+  },
+  "conflicts": [
+    {"path": ["strings", "map.name", "en"], "kind": "modify_modify"},
+    {"path": ["objects", "tree"], "kind": "delete_modify"},
+    {"path": ["objects", "gate"], "kind": "modify_delete"}
+  ]
+}

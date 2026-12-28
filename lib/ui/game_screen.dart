@@ -4,8 +4,12 @@ import 'package:flutter/services.dart';
 import '../core/i18n/app_locale.dart';
 import '../core/models/commands.dart';
 import '../core/models/enums.dart';
+import '../core/models/world_map.dart';
 import '../engine/dungeon_painter.dart';
+import '../engine/asset_sync.dart';
 import '../engine/game_controller.dart';
+import '../engine/world_art_assets.dart';
+import '../engine/world_map_sync.dart';
 import 'character_panel.dart';
 import 'debug_overlay.dart';
 import 'design_system.dart';
@@ -32,20 +36,25 @@ import 'system_theme.dart';
 enum _ActiveModal { none, gates, character, forge, quests, shop, settings, map }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key});
+  const GameScreen({super.key, this.worldSync, this.assetSync});
+  final WorldMapSync? worldSync;
+  final AssetSync? assetSync;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final GameController _controller;
   late final DungeonPainter _worldPainter;
   final FocusNode _focusNode = FocusNode();
   final Set<LogicalKeyboardKey> _pressedKeys = {};
   _ActiveModal _modal = _ActiveModal.none;
-  GamePhase? _joystickPhase;
+  (GamePhase, String, bool)? _inputContext;
+  int _inputEpoch = 0;
+  bool _joystickMoving = false;
+  bool _appActive = true;
   bool _showDebug = false;
   bool _mobileFrameMode = false;
   bool _menuOpen = false;
@@ -54,7 +63,11 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
-    _controller = GameController()..attachTicker(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _appActive = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    _controller = GameController(worldSync: widget.worldSync)..attachTicker(this);
+    _updateInputContext();
     _worldPainter = DungeonPainter(
       _controller.sim,
       readCamera: () => _controller.cameraSnapshot,
@@ -65,38 +78,68 @@ class _GameScreenState extends State<GameScreen>
     );
     _controller.addListener(_onStateChanged);
     AppLocale.current.addListener(_onStateChanged);
+    widget.assetSync?.addListener(_onAssetSyncChanged);
+    WorldArtAssets.ensureLoaded(
+      onLoaded: () {
+        if (mounted) _controller.frameTick.value++;
+      },
+    );
+  }
+
+  void _onAssetSyncChanged() {
+    if (mounted) _controller.frameTick.value++;
   }
 
   void _onStateChanged() {
     if (!mounted) return;
-    _stopInactiveJoystick();
+    _updateInputContext();
     setState(() {});
   }
 
   bool get _joystickEnabled {
     final sim = _controller.sim;
-    return !_controller.isSaveBlocked &&
+    return _appActive &&
+        !_controller.isSaveBlocked &&
         !sim.paused &&
+        sim.activeStoryTitle == null &&
         _modal == _ActiveModal.none &&
         !_menuOpen &&
         (sim.phase == GamePhase.hub || sim.phase == GamePhase.inDungeon);
   }
 
-  void _onJoystickChanged(GamePhase phase, SgJoystickOutput output) {
-    if (!_joystickEnabled || _controller.sim.phase != phase) return;
-    _joystickPhase = output.dx == 0 && output.dy == 0 ? null : phase;
+  void _onJoystickChanged(int epoch, SgJoystickOutput output) {
+    if (!mounted || epoch != _inputEpoch || !_joystickEnabled) return;
+    if (output.dx == 0 && output.dy == 0) {
+      if (!_joystickMoving) return;
+      _joystickMoving = false;
+      _syncMoveFromKeys();
+      return;
+    }
+    _joystickMoving = true;
     _controller.send(
       GameCommand(type: CommandType.move, dx: output.dx, dy: output.dy),
     );
   }
 
-  void _stopInactiveJoystick() {
-    if (_joystickPhase == null ||
-        (_joystickEnabled && _joystickPhase == _controller.sim.phase)) {
-      return;
-    }
-    _joystickPhase = null;
-    _controller.send(const GameCommand(type: CommandType.move));
+  void _updateInputContext() {
+    final sim = _controller.sim;
+    final enabled = _joystickEnabled;
+    final context = (sim.phase, sim.overworldRegionId, enabled);
+    if (_inputContext == context) return;
+    _inputContext = context;
+    _inputEpoch++;
+    _pressedKeys.clear();
+    _joystickMoving = false;
+    sim.resetControlInput(suspended: !enabled);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_appActive == active) return;
+    _appActive = active;
+    _updateInputContext();
+    setState(() {});
   }
 
   void _setModal(_ActiveModal modal) {
@@ -104,7 +147,7 @@ class _GameScreenState extends State<GameScreen>
       _modal = modal;
       _menuOpen = false;
     });
-    _stopInactiveJoystick();
+    _updateInputContext();
   }
 
   void _openCharacter(int tab) {
@@ -114,13 +157,13 @@ class _GameScreenState extends State<GameScreen>
 
   void _toggleMenu() {
     setState(() => _menuOpen = !_menuOpen);
-    _stopInactiveJoystick();
+    _updateInputContext();
   }
 
   void _closeMenu() {
     if (!_menuOpen) return;
     setState(() => _menuOpen = false);
-    _stopInactiveJoystick();
+    _updateInputContext();
   }
 
   void _toggleDebug() {
@@ -130,6 +173,8 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.assetSync?.removeListener(_onAssetSyncChanged);
     AppLocale.current.removeListener(_onStateChanged);
     _controller.removeListener(_onStateChanged);
     _worldPainter.dispose();
@@ -144,10 +189,11 @@ class _GameScreenState extends State<GameScreen>
       _menuOpen = false;
       _controller.sim.paused = !_controller.sim.paused;
     });
-    _stopInactiveJoystick();
+    _updateInputContext();
   }
 
   void _syncMoveFromKeys() {
+    if (_joystickMoving || !_joystickEnabled) return;
     var dx = 0.0;
     var dy = 0.0;
     if (_pressedKeys.contains(LogicalKeyboardKey.keyW) ||
@@ -172,7 +218,7 @@ class _GameScreenState extends State<GameScreen>
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
     if (event is KeyDownEvent) {
-      _pressedKeys.add(key);
+      if (_joystickEnabled) _pressedKeys.add(key);
       if (key == LogicalKeyboardKey.f9) {
         setState(() => _showDebug = !_showDebug);
         return KeyEventResult.handled;
@@ -185,6 +231,8 @@ class _GameScreenState extends State<GameScreen>
           _togglePause();
         }
         return KeyEventResult.handled;
+      } else if (!_joystickEnabled) {
+        return KeyEventResult.ignored;
       } else if (key == LogicalKeyboardKey.space ||
           key == LogicalKeyboardKey.keyJ) {
         _controller.send(
@@ -231,8 +279,7 @@ class _GameScreenState extends State<GameScreen>
         );
       }
       _syncMoveFromKeys();
-    } else if (event is KeyUpEvent) {
-      _pressedKeys.remove(key);
+    } else if (event is KeyUpEvent && _pressedKeys.remove(key)) {
       _syncMoveFromKeys();
     }
     return KeyEventResult.handled;
@@ -245,9 +292,9 @@ class _GameScreenState extends State<GameScreen>
     }
     final sim = _controller.sim;
     final phase = sim.phase;
+    final inputEpoch = _inputEpoch;
     final inHub = phase == GamePhase.hub;
     final modalNone = _modal == _ActiveModal.none;
-    final regionId = sim.overworldRegionId;
     final region = inHub && modalNone && !_menuOpen
         ? sim.overworldMap
         : null;
@@ -267,7 +314,9 @@ class _GameScreenState extends State<GameScreen>
           safePadding: safePadding,
         );
         final metrics = layout.metrics;
-        final hudControlsVisible = modalNone && !_menuOpen;
+        final storyActive =
+            sim.activeStoryTitle != null && sim.activeStoryBody != null;
+        final hudControlsVisible = _appActive && modalNone && !_menuOpen && !storyActive;
         final heroIsDungeon =
             phase == GamePhase.inDungeon && !sim.paused;
         final showRegionPill = hudControlsVisible &&
@@ -294,17 +343,18 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
 
-            // World-space floating nameplate outside the cached world layer.
-            Positioned.fill(
-              child: IgnorePointer(
-                child: HudWorldNameplate(
-                  controller: _controller,
-                  size: size,
+            // World-space floating nameplate (kept in combat areas & outside Main City).
+            if (!inHub || sim.overworldRegionId != cityMapId)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: HudWorldNameplate(
+                    controller: _controller,
+                    size: size,
+                  ),
                 ),
               ),
-            ),
 
-            // Top-left: portrait + status panel + horizontal shortcuts.
+            // Top-left: portrait + status panel (Language/Debug/Pause moved to Settings).
             Positioned.fromRect(
               rect: layout.portraitRect,
               child: HudPortrait(controller: _controller, layout: layout),
@@ -312,16 +362,6 @@ class _GameScreenState extends State<GameScreen>
             Positioned.fromRect(
               rect: layout.statusPanelRect,
               child: HudStatusPanel(controller: _controller, layout: layout),
-            ),
-            Positioned.fromRect(
-              rect: HudShortcuts.boundsOf(layout),
-              child: HudShortcuts(
-                controller: _controller,
-                layout: layout,
-                onToggleLanguage: AppLocale.toggle,
-                onToggleDebug: _toggleDebug,
-                onTogglePause: _togglePause,
-              ),
             ),
 
             // Top-center region pill.
@@ -364,6 +404,11 @@ class _GameScreenState extends State<GameScreen>
               child: HudMenuButton(
                 layout: layout,
                 menuOpen: _menuOpen,
+                notification: sim.statPoints > 0 ||
+                    sim.skillPoints > 0 ||
+                    sim.hasClaimableQuest ||
+                    sim.hasClaimableAchievement ||
+                    !sim.economy.dailyClaimed,
                 onToggleMenu: _toggleMenu,
               ),
             ),
@@ -571,25 +616,28 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
 
-            // Bottom-left redesigned joystick (fixed corner in both RTL and LTR).
+            // Key the Stack children so transient banners cannot displace live touches.
             if (_joystickEnabled)
               Positioned.fromRect(
+                key: const ValueKey('hud_joystick_slot'),
                 rect: layout.joystickRect,
                 child: SgJoystick(
-                  key: ValueKey((phase, inHub ? regionId : null)),
+                  key: ValueKey(inputEpoch),
                   radius: metrics.joystickRadius,
                   deadZone: metrics.joystickDeadZone,
                   accent: inHub
                       ? SgTokens.spectralCyan
                       : Color(sim.currentRank.colorHex),
-                  onChanged: (output) => _onJoystickChanged(phase, output),
+                  onChanged: (output) => _onJoystickChanged(inputEpoch, output),
                 ),
               ),
 
             // Bottom-right radial action cluster (fixed corner, not mirrored).
             if (showHubRadial || showDungeonRadial)
               Positioned.fill(
+                key: const ValueKey('hud_radial_slot'),
                 child: HudRadialCluster(
+                  key: ValueKey(inputEpoch),
                   controller: _controller,
                   layout: layout,
                   onOpenGates: () => _setModal(_ActiveModal.gates),
@@ -598,8 +646,6 @@ class _GameScreenState extends State<GameScreen>
                   onOpenShop: () => _setModal(_ActiveModal.shop),
                   onOpenQuests: () => _setModal(_ActiveModal.quests),
                   onTravel: (doorId) {
-                    _pressedKeys.clear();
-                    _joystickPhase = null;
                     _controller.send(
                       GameCommand(type: CommandType.travelDoor, doorId: doorId),
                     );
@@ -618,6 +664,19 @@ class _GameScreenState extends State<GameScreen>
                   onOpenForge: () => _setModal(_ActiveModal.forge),
                   onOpenQuests: () => _setModal(_ActiveModal.quests),
                   onOpenShop: () => _setModal(_ActiveModal.shop),
+                  characterNotice: sim.statPoints > 0 || sim.skillPoints > 0,
+                  questsNotice:
+                      sim.hasClaimableQuest || sim.hasClaimableAchievement,
+                  shopNotice: !sim.economy.dailyClaimed,
+                  onReturnCity:
+                      sim.phase == GamePhase.hub &&
+                              sim.overworldRegionId != cityMapId
+                          ? () {
+                              sim.resetOverworldPositionToCity();
+                              _updateInputContext();
+                              _controller.frameTick.value++;
+                            }
+                          : null,
                 ),
               ),
 
@@ -702,6 +761,7 @@ class _GameScreenState extends State<GameScreen>
                 body: sim.activeStoryBody!,
                 onDismiss: () {
                   sim.dismissStory();
+                  _updateInputContext();
                   setState(() {});
                 },
               ),
@@ -736,6 +796,14 @@ class _GameScreenState extends State<GameScreen>
                     _ActiveModal.settings => SettingsPanel(
                         controller: _controller,
                         onClose: () => _setModal(_ActiveModal.none),
+                        onToggleDebug: () {
+                          _setModal(_ActiveModal.none);
+                          _toggleDebug();
+                        },
+                        onTogglePause: () {
+                          _setModal(_ActiveModal.none);
+                          _togglePause();
+                        },
                       ),
                     _ActiveModal.map => Center(
                         child: HudMapPanel(
@@ -814,115 +882,216 @@ class _ResultOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final sim = controller.sim;
     final won = sim.phase == GamePhase.victory;
-    final accent = won ? SystemTheme.success : SystemTheme.danger;
+    final accent = won ? SgTokens.success : SgTokens.bloodRed;
 
-    return Center(
-      child: Container(
-        width: 400,
-        padding: const EdgeInsets.all(20),
-        decoration: SystemTheme.systemBox(accent: accent),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              won ? AppLocale.t('gate_cleared') : AppLocale.t('gate_failed'),
-              style: TextStyle(
-                color: accent,
-                fontSize: 24,
-                fontWeight: FontWeight.w900,
+    return Positioned.fill(
+      child: Material(
+        color: const Color(0xCC020617),
+        child: SafeArea(
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 500),
+              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    accent.withValues(alpha: 0.14),
+                    const Color(0xF50A1020),
+                    const Color(0xF5060912),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: accent.withValues(alpha: 0.8),
+                  width: 1.6,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.28),
+                    blurRadius: 28,
+                    spreadRadius: 2,
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 10),
-            if (won && sim.lastRunLoot.isNotEmpty) ...[
-              Text(
-                AppLocale.t('loot_acquired'),
-                style: const TextStyle(
-                  color: Colors.white60,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              for (final item in sim.lastRunLoot)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    AppLocale.itemDisplayName(
-                      slotName: item.slot.name,
-                      rarityName: item.rarity.name,
-                      fallback: item.name,
-                    ),
-                    style: TextStyle(
-                      color: Color(item.rarity.colorHex),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-            ],
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: () => controller.send(
-                    const GameCommand(type: CommandType.returnHub),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                  ),
-                  child: Text(AppLocale.t('hub')),
-                ),
-                if (sim.inTowerMode && won)
-                  ElevatedButton(
-                    onPressed: () => controller.send(
-                      const GameCommand(type: CommandType.enterTowerFloor),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: SystemTheme.violet,
-                      foregroundColor: Colors.white,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: accent.withValues(alpha: 0.6)),
                     ),
                     child: Text(
-                      AppLocale.t('next_floor', {
-                        'f': '${sim.currentTowerFloor}',
-                      }),
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  )
-                else if (!won)
-                  ElevatedButton(
-                    onPressed: () => controller.send(
                       sim.inTowerMode
-                          ? const GameCommand(type: CommandType.enterTowerFloor)
-                          : GameCommand(
-                              type: CommandType.enterGate,
-                              gateRank: sim.currentRank,
+                          ? '${AppLocale.t('tower_title')} • ${sim.currentTowerFloor}'
+                          : AppLocale.t('rank_${sim.currentRank.name}'),
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    won ? AppLocale.t('gate_cleared') : AppLocale.t('gate_failed'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      shadows: [
+                        Shadow(color: accent.withValues(alpha: 0.55), blurRadius: 14),
+                      ],
+                    ),
+                  ),
+                  if (won && sim.lastRunLoot.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      height: 1,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.transparent,
+                            accent.withValues(alpha: 0.55),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      AppLocale.t('loot_acquired'),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final item in sim.lastRunLoot)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
                             ),
+                            decoration: BoxDecoration(
+                              color: Color(item.rarity.colorHex)
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Color(item.rarity.colorHex)
+                                    .withValues(alpha: 0.78),
+                              ),
+                            ),
+                            child: Text(
+                              AppLocale.itemDisplayName(
+                                slotName: item.slot.name,
+                                rarityName: item.rarity.name,
+                                fallback: item.name,
+                              ),
+                              style: TextStyle(
+                                color: Color(item.rarity.colorHex),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: SystemTheme.danger,
-                      foregroundColor: Colors.white,
-                    ),
-                    child: Text(
-                      AppLocale.t('retry'),
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      SizedBox(
+                        height: 40,
+                        child: OutlinedButton(
+                          onPressed: () => controller.send(
+                            const GameCommand(type: CommandType.returnHub),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white30),
+                          ),
+                          child: Text(AppLocale.t('hub')),
+                        ),
+                      ),
+                      if (sim.inTowerMode && won)
+                        SizedBox(
+                          height: 40,
+                          child: ElevatedButton(
+                            onPressed: () => controller.send(
+                              const GameCommand(type: CommandType.enterTowerFloor),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: SgTokens.arcaneViolet,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: Text(
+                              AppLocale.t('next_floor', {
+                                'f': '${sim.currentTowerFloor}',
+                              }),
+                              style: const TextStyle(fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        )
+                      else if (!won)
+                        SizedBox(
+                          height: 40,
+                          child: ElevatedButton(
+                            onPressed: () => controller.send(
+                              sim.inTowerMode
+                                  ? const GameCommand(
+                                      type: CommandType.enterTowerFloor,
+                                    )
+                                  : GameCommand(
+                                      type: CommandType.enterGate,
+                                      gateRank: sim.currentRank,
+                                    ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: SgTokens.bloodRed,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: Text(
+                              AppLocale.t('retry'),
+                              style: const TextStyle(fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        ),
+                      SizedBox(
+                        height: 40,
+                        child: ElevatedButton(
+                          onPressed: onSelectGate,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: SgTokens.spectralCyan,
+                            foregroundColor: Colors.black,
+                          ),
+                          child: Text(
+                            AppLocale.t('next_gate'),
+                            style: const TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ElevatedButton(
-                  onPressed: onSelectGate,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SystemTheme.border,
-                    foregroundColor: Colors.black,
-                  ),
-                  child: Text(
-                    AppLocale.t('next_gate'),
-                    style: const TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );

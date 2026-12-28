@@ -25,6 +25,7 @@ class _RadialActionData {
     this.enabled = true,
     this.selected = false,
     this.cooldown = 0,
+    this.cooldownMax = 1,
     this.notification = false,
     this.child,
     this.semanticValue,
@@ -38,6 +39,7 @@ class _RadialActionData {
   final bool enabled;
   final bool selected;
   final double cooldown;
+  final double cooldownMax;
   final bool notification;
   final Widget? child;
   final String? semanticValue;
@@ -72,12 +74,50 @@ class HudRadialCluster extends StatelessWidget {
   Widget build(BuildContext context) {
     final sim = controller.sim;
     final metrics = layout.metrics;
-    final primaryData = sim.phase == GamePhase.hub
-        ? _hubPrimary()
-        : _dungeonPrimary();
-    final secondaryData = sim.phase == GamePhase.hub
-        ? _hubSecondaries()
-        : _dungeonSecondaries(context);
+    // Peaceful maps show only the contextual travel button.
+    if (sim.phase == GamePhase.hub && !sim.canUseCombatActions) {
+      if (sim.nearbyTravelDoor == null) return const SizedBox.shrink();
+      final primaryData = _hubPrimary();
+      return SizedBox.fromSize(
+        size: layout.size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fromRect(
+              rect: layout.primaryRect,
+              child: HudCircleButton(
+                key: const Key('hud_primary_action'),
+                actionId: primaryData.actionId,
+                label: primaryData.label,
+                tooltip: primaryData.label,
+                iconAssetId: primaryData.iconAssetId,
+                hitSize: metrics.primaryHitSize,
+                visualSize: metrics.primaryDiameter,
+                fontScale: metrics.unit,
+                accent: primaryData.accent,
+                enabled: primaryData.enabled,
+                selected: primaryData.selected,
+                cooldown: primaryData.cooldown,
+                cooldownMax: primaryData.cooldownMax,
+                notification: primaryData.notification,
+                isPrimary: true,
+                frameAssetId: HudLayoutSpec.assetPrimaryFrame,
+                semanticValue: primaryData.semanticValue,
+                showLabel: false,
+                onTap: primaryData.onTap,
+                child: primaryData.child,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Combat maps swap the primary action for Travel near a door.
+    final isAtOverworldDoor =
+        sim.phase == GamePhase.hub && sim.nearbyTravelDoor != null;
+    final primaryData = isAtOverworldDoor ? _hubPrimary() : _dungeonPrimary();
+    final secondaryData = _dungeonSecondaries(context);
 
     final children = <Widget>[];
     final primaryAccent = primaryData.accent;
@@ -97,12 +137,12 @@ class HudRadialCluster extends StatelessWidget {
           enabled: primaryData.enabled,
           selected: primaryData.selected,
           cooldown: primaryData.cooldown,
-          cooldownMax: primaryData.cooldown,
+          cooldownMax: primaryData.cooldownMax,
           notification: primaryData.notification,
           isPrimary: true,
           frameAssetId: HudLayoutSpec.assetPrimaryFrame,
           semanticValue: primaryData.semanticValue,
-          showLabel: sim.phase != GamePhase.hub,
+          showLabel: true,
           onTap: primaryData.onTap,
           child: primaryData.child,
         ),
@@ -129,11 +169,11 @@ class HudRadialCluster extends StatelessWidget {
             enabled: data.enabled,
             selected: data.selected,
             cooldown: data.cooldown,
-            cooldownMax: data.cooldown,
+            cooldownMax: data.cooldownMax,
             notification: data.notification,
             frameAssetId: HudLayoutSpec.assetSecondaryFrame,
             semanticValue: data.semanticValue,
-            showLabel: sim.phase != GamePhase.hub,
+            showLabel: true,
             onTap: data.onTap,
             child: data.child,
           ),
@@ -180,6 +220,7 @@ class HudRadialCluster extends StatelessWidget {
       iconAssetId: HudLayoutSpec.assetIconSlash,
       accent: SgTokens.spectralCyan,
       cooldown: cooldown,
+      cooldownMax: sim.cooldownDuration(SkillId.slash),
       semanticValue: cooldown > 0 ? cooldown.toStringAsFixed(1) : 'ready',
       onTap: () {
         if (sim.hapticsEnabled) HapticFeedback.lightImpact();
@@ -194,64 +235,6 @@ class HudRadialCluster extends StatelessWidget {
     );
   }
 
-  List<_RadialActionData> _hubSecondaries() {
-    final sim = controller.sim;
-    return [
-      _RadialActionData(
-        actionId: 'hub_sword',
-        label: AppLocale.t('sword'),
-        iconAssetId: HudLayoutSpec.assetIconSword,
-        accent: SgTokens.parchment,
-        onTap: onOpenGates,
-      ),
-      _RadialActionData(
-        actionId: 'hub_skills',
-        label: AppLocale.t('skills'),
-        iconAssetId: HudLayoutSpec.assetIconSkills,
-        accent: SgTokens.arcaneViolet,
-        onTap: () => onOpenCharacter(0),
-      ),
-      _RadialActionData(
-        actionId: 'hub_quests',
-        label: AppLocale.t('quests'),
-        iconAssetId: HudLayoutSpec.assetIconQuestBook,
-        accent: SgTokens.success,
-        notification: sim.hasClaimableQuest,
-        onTap: onOpenQuests,
-      ),
-      _RadialActionData(
-        actionId: 'hub_forge',
-        label: AppLocale.t('forge'),
-        iconAssetId: HudLayoutSpec.assetIconForge,
-        accent: const Color(0xFFFB923C),
-        onTap: onOpenForge,
-      ),
-      _RadialActionData(
-        actionId: 'hub_hero',
-        label: AppLocale.t('hero'),
-        iconAssetId: HudLayoutSpec.assetIconHero,
-        accent: SgTokens.arcaneViolet,
-        notification: sim.statPoints > 0,
-        onTap: () => onOpenCharacter(0),
-      ),
-      _RadialActionData(
-        actionId: 'hub_shadows',
-        label: AppLocale.t('shadows'),
-        iconAssetId: HudLayoutSpec.assetIconShadows,
-        accent: const Color(0xFFC084FC),
-        semanticValue: '${sim.shadows.length}',
-        onTap: () => onOpenCharacter(2),
-      ),
-      _RadialActionData(
-        actionId: 'hub_shop',
-        label: AppLocale.t('shop'),
-        iconAssetId: HudLayoutSpec.assetIconShop,
-        accent: SgTokens.emberGold,
-        onTap: onOpenShop,
-      ),
-    ];
-  }
-
   List<_RadialActionData> _dungeonSecondaries(BuildContext context) {
     final sim = controller.sim;
     final metrics = layout.metrics;
@@ -262,6 +245,7 @@ class HudRadialCluster extends StatelessWidget {
         iconAssetId: HudLayoutSpec.assetIconDash,
         accent: const Color(0xFF38BDF8),
         cooldown: sim.skillCooldowns[SkillId.dash] ?? 0.0,
+        cooldownMax: sim.cooldownDuration(SkillId.dash),
         onTap: () {
           if (sim.hapticsEnabled) HapticFeedback.lightImpact();
           controller.send(
@@ -275,6 +259,7 @@ class HudRadialCluster extends StatelessWidget {
         iconAssetId: HudLayoutSpec.assetIconStorm,
         accent: const Color(0xFFA855F7),
         cooldown: sim.skillCooldowns[SkillId.storm] ?? 0.0,
+        cooldownMax: sim.cooldownDuration(SkillId.storm),
         onTap: () {
           if (sim.hapticsEnabled) HapticFeedback.mediumImpact();
           controller.send(
@@ -288,6 +273,7 @@ class HudRadialCluster extends StatelessWidget {
         iconAssetId: HudLayoutSpec.assetIconDomain,
         accent: SgTokens.arcaneViolet,
         cooldown: sim.skillCooldowns[SkillId.monarchBurst] ?? 0.0,
+        cooldownMax: sim.cooldownDuration(SkillId.monarchBurst),
         onTap: () {
           if (sim.hapticsEnabled) HapticFeedback.heavyImpact();
           SfxService.alert();
@@ -304,10 +290,10 @@ class HudRadialCluster extends StatelessWidget {
         label: AppLocale.t('arise'),
         iconAssetId: HudLayoutSpec.assetIconArise,
         accent: const Color(0xFFC084FC),
-        enabled: sim.canAriseNearby,
+        enabled: sim.canUseAriseButton,
         notification: sim.canAriseNearby,
-        semanticValue: sim.canAriseNearby ? 'available' : 'unavailable',
-        onTap: sim.canAriseNearby
+        semanticValue: sim.canUseAriseButton ? 'available' : 'unavailable',
+        onTap: sim.canUseAriseButton
             ? () {
                 if (sim.hapticsEnabled) HapticFeedback.heavyImpact();
                 SfxService.alert();
@@ -322,14 +308,7 @@ class HudRadialCluster extends StatelessWidget {
         accent: SgTokens.success,
         selected: sim.autoBattleEnabled,
         semanticValue: sim.autoBattleEnabled ? 'on' : 'off',
-        onTap: () {
-          sim.autoBattleEnabled = !sim.autoBattleEnabled;
-          sim.saveVersion++;
-          if (!sim.autoBattleEnabled) {
-            controller.send(const GameCommand(type: CommandType.move));
-          }
-          controller.frameTick.value++;
-        },
+        onTap: controller.toggleAutoBattle,
       ),
       _RadialActionData(
         actionId: 'hp_potion',

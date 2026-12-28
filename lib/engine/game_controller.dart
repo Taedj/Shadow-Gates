@@ -10,6 +10,7 @@ import '../core/systems/dungeon_generator.dart';
 import '../core/systems/simulation.dart';
 import 'save_store.dart';
 import 'sfx_service.dart';
+import 'world_map_sync.dart';
 import 'ws_transport.dart';
 
 typedef CameraSnapshot = ({
@@ -23,8 +24,10 @@ typedef CameraSnapshot = ({
 
 /// Bridges Flutter's Ticker & input to the pure-Dart GameSimulation via GameTransport.
 class GameController extends ChangeNotifier {
-  GameController({GameSimulation? simulation})
-    : sim = simulation ?? GameSimulation() {
+  GameController({GameSimulation? simulation, this.worldSync})
+    : sim = simulation ?? GameSimulation(),
+      sessionWorld = worldSync?.latest {
+    GameSimulation.onSfx = SfxService.play;
     final local = LocalLoopbackTransport(sim);
     coop = CoopTransport(
       local: local,
@@ -65,6 +68,7 @@ class GameController extends ChangeNotifier {
         );
       }
     }
+    if (sessionWorld != null) sim.applyMapPatch(sessionWorld);
     SfxService.enabled = sim.sfxEnabled;
     _lastSavedVersion = sim.saveVersion;
     _lastRequestedSaveVersion = _lastSavedVersion;
@@ -72,6 +76,10 @@ class GameController extends ChangeNotifier {
   }
 
   final GameSimulation sim;
+  final WorldMapSync? worldSync;
+  final WorldMapPatch? sessionWorld;
+  int? _previewRevision;
+  int? get previewRevision => _previewRevision;
   final _camera = Camera2D(followStrength: 10, lookAhead: 0.08);
   DungeonLayout? _cameraArena;
   bool _cameraBoundsInitialized = false;
@@ -206,6 +214,7 @@ class GameController extends ChangeNotifier {
     _lastElapsed = elapsed;
 
     final hadShake = sim.shakeIntensity > 0;
+    final previousSkillState = sim.skillStateVersion;
     sim.tick(dt);
     _autoSaveIfNeeded();
     final changedScene = _syncCameraBounds();
@@ -224,14 +233,26 @@ class GameController extends ChangeNotifier {
 
     // Refresh Flutter HUD overlays smoothly ~15Hz
     _uiThrottleCounter++;
-    if (_uiThrottleCounter >= 4) {
+    if (_uiThrottleCounter >= 4 || previousSkillState != sim.skillStateVersion) {
       _uiThrottleCounter = 0;
       notifyListeners();
     }
   }
 
+  void toggleAutoBattle() {
+    sim.toggleAutoBattle();
+    _autoSaveIfNeeded();
+    notifyListeners();
+  }
+
   void send(GameCommand command) {
     transport.send(command);
+    if (command.type == CommandType.move) {
+      // Flush any pending auto-save without rebuilding the entire HUD widget
+      // tree (which would interrupt simultaneous skill-button presses).
+      _autoSaveIfNeeded();
+      return;
+    }
     _syncCameraBounds();
     _autoSaveIfNeeded();
     notifyListeners();
@@ -240,7 +261,8 @@ class GameController extends ChangeNotifier {
 
   void applyMapPatch(WorldMapPatch? patch) {
     if (sim.phase != GamePhase.hub) return;
-    sim.applyMapPatch(patch);
+    _previewRevision = patch?.revision;
+    sim.applyMapPatch(patch ?? sessionWorld);
     _cameraBoundsInitialized = false;
     _syncCameraBounds();
     frameTick.value++;

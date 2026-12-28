@@ -186,10 +186,7 @@ class HudCircleButton extends StatefulWidget {
   final String? semanticValue;
   final bool showLabel;
 
-  /// Cooldown counts as active while above this epsilon (seconds).
-  static const double cooldownEpsilon = 0.01;
-
-  bool get onCooldown => cooldown > cooldownEpsilon;
+  bool get onCooldown => cooldown > 0;
   bool get interactive => enabled && onTap != null && !onCooldown;
   bool get disabled => !interactive;
 
@@ -199,10 +196,35 @@ class HudCircleButton extends StatefulWidget {
 
 class _HudCircleButtonState extends State<HudCircleButton> {
   bool _pressed = false;
+  int? _activePointer;
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
-    setState(() => _pressed = value);
+    if (mounted) setState(() => _pressed = value);
+  }
+
+  @override
+  void didUpdateWidget(covariant HudCircleButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.actionId != widget.actionId || !widget.interactive) {
+      _pressed = false;
+      _activePointer = null;
+    }
+  }
+
+  void _handlePointerDown(PointerDownEvent e) {
+    if (!mounted || !widget.interactive || _activePointer != null) return;
+    _activePointer = e.pointer;
+    _setPressed(true);
+    // Fire immediately on touch-down so simultaneous joystick + skill taps
+    // respond instantaneously without waiting for lift or gesture arenas.
+    widget.onTap?.call();
+  }
+
+  void _handlePointerEnd(PointerEvent e) {
+    if (_activePointer != e.pointer) return;
+    _activePointer = null;
+    _setPressed(false);
   }
 
   @override
@@ -226,7 +248,7 @@ class _HudCircleButtonState extends State<HudCircleButton> {
           Opacity(opacity: 0.35, child: face),
           Center(
             child: Text(
-              widget.cooldown.toStringAsFixed(1),
+              ((widget.cooldown * 10).ceil() / 10).toStringAsFixed(1),
               maxLines: 1,
               textDirection: TextDirection.ltr,
               style: TextStyle(
@@ -365,17 +387,17 @@ class _HudCircleButtonState extends State<HudCircleButton> {
     final content = Semantics(
       button: true,
       enabled: interactive,
+      onTap: interactive ? widget.onTap : null,
       selected: widget.selected,
       label: widget.tooltip ?? widget.label,
       value: widget.semanticValue,
       child: HudCircularHitBox(
         radius: widget.hitSize / 2,
-        child: GestureDetector(
+        child: Listener(
           behavior: HitTestBehavior.opaque,
-          onTapDown: interactive ? (_) => _setPressed(true) : null,
-          onTapUp: interactive ? (_) => _setPressed(false) : null,
-          onTapCancel: interactive ? () => _setPressed(false) : null,
-          onTap: interactive ? widget.onTap : null,
+          onPointerDown: _handlePointerDown,
+          onPointerUp: _handlePointerEnd,
+          onPointerCancel: _handlePointerEnd,
           child: SizedBox.square(
             dimension: widget.hitSize,
             child: Center(

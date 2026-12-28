@@ -7,11 +7,14 @@ import '../core/i18n/app_locale.dart';
 import '../core/models/entity.dart';
 import '../core/models/enums.dart';
 import '../core/models/quest.dart';
+import '../core/models/solid_zone.dart';
+import '../core/models/world_object.dart';
 import '../core/systems/simulation.dart';
 import 'game_controller.dart';
 import 'iso_projection.dart';
 import 'overworld_renderer.dart';
 import 'procedural_rig.dart';
+import 'world_art_assets.dart';
 
 class DungeonPainter extends CustomPainter {
   DungeonPainter(this.sim, {
@@ -53,13 +56,24 @@ class DungeonPainter extends CustomPainter {
       canvas.clipRect(Offset.zero & size);
       final regionId = sim.overworldRegionId;
       _overworld.paintGround(canvas, size, proj, regionId, map: sim.overworldMap);
+      final paintedCity = sim.overworldMap.terrain == 'city' &&
+          (WorldArtAssets.resolve('world.$regionId.bg') != null ||
+              WorldArtAssets.cityMainBg != null);
       for (final prop in _overworld.visibleProps(
-        size, proj, regionId, objects: sim.overworldObjects,
+        size, proj, regionId, objects: sim.overworldObjects, map: sim.overworldMap,
       )) {
+        final isPortal = prop.variant == 'hub_portal';
+        // Painted city templates are hidden only when no prop image covers them;
+        // an attached prop image draws exactly like the Builder.
+        if (paintedCity && !prop.authored && !isPortal &&
+            !OverworldRenderer.propSlotCandidates(prop)
+                .any((slotId) => WorldArtAssets.resolve(slotId) != null)) {
+          continue;
+        }
         drawables.add(WorldDrawable(
           prop.y,
-          prop.variant == 'hub_portal'
-              ? () => _drawHubGatePortal(canvas, proj, prop.x, prop.y)
+          isPortal
+              ? () => _drawHubGatePortal(canvas, proj, prop)
               : () => _overworld.paintProp(canvas, proj, prop),
           id: prop.id,
         ));
@@ -80,7 +94,7 @@ class DungeonPainter extends CustomPainter {
       }
     }
 
-    for (final s in sim.shadows) {
+    for (final s in sim.deployedShadows) {
       drawables.add(WorldDrawable(
         s.y,
         () => ProceduralRig.drawShadowUnit(canvas, proj, s, sim.worldTime),
@@ -124,6 +138,15 @@ class DungeonPainter extends CustomPainter {
 
     final weaponRarity =
         sim.equipped[EquipmentSlot.weapon]?.rarity ?? ItemRarity.common;
+    final armorRarity = sim.equipped[EquipmentSlot.armor]?.rarity;
+    final variantSlots = <String>[
+      if (armorRarity != null)
+        'char.hunter.${sim.hunterClass.name}.armor_${armorRarity.name}',
+      'char.hunter.${sim.hunterClass.name}.weapon_${weaponRarity.name}',
+      if (armorRarity != null)
+        'char.hunter.novice.armor_${armorRarity.name}',
+      'char.hunter.novice.weapon_${weaponRarity.name}',
+    ];
     drawables.add(WorldDrawable(
       sim.playerY,
       () => ProceduralRig.drawHunter(
@@ -141,6 +164,9 @@ class DungeonPainter extends CustomPainter {
         hunterClass: sim.hunterClass,
         time: sim.worldTime,
         isMoving: sim.playerVx.abs() > 0.05 || sim.playerVy.abs() > 0.05,
+        actionState: sim.playerActionState,
+        actionElapsed: sim.playerActionElapsed,
+        variantSlots: variantSlots,
       ),
       priority: 3,
     ));
@@ -153,7 +179,8 @@ class DungeonPainter extends CustomPainter {
     }
     drawables.clear();
 
-    if (!inHub) {
+    if (sim.canUseCombatActions) {
+      if (inHub) _drawAfterImages(canvas, proj);
       _drawSlashArcs(canvas, proj);
       _drawProjectiles(canvas, proj);
       _drawParticles(canvas, proj);
@@ -164,9 +191,29 @@ class DungeonPainter extends CustomPainter {
     }
     _drawVignette(canvas, size, sim.currentRank);
     if (inHub) {
+      _overworld.paintAtmosphere(
+        canvas,
+        size,
+        sim.worldTime,
+        weather: sim.overworldMap.weather,
+        density: sim.overworldMap.weatherDensity,
+      );
       canvas.restore();
-    } else if (sim.phase == GamePhase.inDungeon) {
-      _drawMiniRadar(canvas, size);
+    } else {
+      final biomeWeather = switch (sim.currentRank) {
+        GateRank.b => 'snow',
+        GateRank.a => 'embers',
+        GateRank.c || GateRank.d => 'spores',
+        GateRank.red => 'crimson_ash',
+        _ => 'mana_motes',
+      };
+      _overworld.paintAtmosphere(
+        canvas,
+        size,
+        sim.worldTime,
+        weather: biomeWeather,
+        density: 0.55,
+      );
     }
   }
 
@@ -343,12 +390,54 @@ class DungeonPainter extends CustomPainter {
     );
   }
 
-  void _drawHubGatePortal(Canvas canvas, IsoProjection proj, double x, double y) {
-    final base = proj.project(x, y);
-    final w = proj.scale * 4.2;
-    final h = proj.scale * 4.6;
+  void _drawHubGatePortal(Canvas canvas, IsoProjection proj, WorldObject prop) {
+    final base = proj.project(prop.x, prop.y);
+    final rotRad = prop.rotation * (pi / 180.0);
+    final gateImg = WorldArtAssets.resolve('prop.hub_portal');
+    if (gateImg != null) {
+      final dest = OverworldRenderer.portalImageRect(
+        prop,
+        proj.scale,
+        gateImg.width / gateImg.height,
+      );
+      final w = dest.width;
+      // Soft animated aura beneath the painted gate sprite
+      final pulse = 1.0 + sin(sim.worldTime * 2.2) * 0.06;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: base,
+          width: w * 0.85 * pulse,
+          height: w * 0.30 * pulse,
+        ),
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              const Color(0x5538BDF8),
+              const Color(0x28A855F7),
+              const Color(0x00000000),
+            ],
+          ).createShader(Rect.fromCenter(center: base, width: w, height: w * 0.38)),
+      );
+      canvas.save();
+      canvas.translate(base.dx, base.dy);
+      if (rotRad != 0.0) canvas.rotate(rotRad);
+      canvas.drawImageRect(
+        gateImg,
+        Rect.fromLTWH(0, 0, gateImg.width.toDouble(), gateImg.height.toDouble()),
+        dest,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      canvas.restore();
+      return;
+    }
+
+    final w = proj.scale * prop.scale * prop.radius * (4.2 / 2.5);
+    final h = proj.scale * prop.scale * prop.height * (4.6 / 6);
+    canvas.save();
+    canvas.translate(base.dx, base.dy);
+    canvas.rotate(rotRad);
     final archRect = Rect.fromCenter(
-      center: Offset(base.dx, base.dy - h * 0.48),
+      center: Offset(0, -h * 0.48),
       width: w,
       height: h,
     );
@@ -395,6 +484,7 @@ class DungeonPainter extends CustomPainter {
       );
     }
 
+    canvas.restore();
     // Ground reflection ring
     canvas.drawOval(
       Rect.fromCenter(center: base, width: w * 1.25, height: proj.scale * 1.0),
@@ -589,6 +679,22 @@ class DungeonPainter extends CustomPainter {
       final center = proj.project(s.x, s.y, 0.8);
       final r = s.range * proj.scale;
       final alpha = (1.0 - s.progress).clamp(0.0, 1.0);
+      final slashImg = WorldArtAssets.resolve('vfx.slash_arc');
+      if (slashImg != null) {
+        canvas.save();
+        canvas.translate(center.dx, center.dy);
+        canvas.rotate(s.angle);
+        WorldArtAssets.drawAnchoredMatch(
+          canvas,
+          const ['vfx.slash_arc'],
+          Offset.zero,
+          baseHeight: r * 1.4,
+          time: s.progress * 0.4,
+          opacity: alpha,
+        );
+        canvas.restore();
+        continue;
+      }
       final rect = Rect.fromCenter(
         center: center,
         width: r * 1.9,
@@ -622,6 +728,16 @@ class DungeonPainter extends CustomPainter {
   void _drawProjectiles(Canvas canvas, IsoProjection proj) {
     for (final p in sim.projectiles) {
       final pos = proj.project(p.x, p.y, 0.7);
+      if (p.skill == SkillId.storm && WorldArtAssets.drawAnchoredMatch(
+        canvas,
+        const ['vfx.dagger_storm'],
+        pos,
+        baseHeight: 28,
+        time: p.initialTtl - p.ttl,
+        flipX: p.vx < 0,
+      )) {
+        continue;
+      }
       final color = Color(p.colorHex);
       canvas.drawCircle(pos, 7, Paint()..color = color.withValues(alpha: 0.35));
       canvas.drawCircle(pos, 4, Paint()..color = color);
@@ -687,78 +803,44 @@ class DungeonPainter extends CustomPainter {
       );
     }
 
-    ring(sim.playerX, sim.playerY, 0.36, pPaint);
-    if (sim.phase == GamePhase.hub) return;
+    ring(sim.playerX, sim.playerY, hunterRadius, pPaint);
+    if (sim.phase == GamePhase.hub) {
+      canvas.save();
+      canvas.translate(proj.center.dx, proj.center.dy);
+      canvas.scale(proj.scale, proj.scale * IsoProjection.ySquash);
+      canvas.translate(-proj.cameraX, -proj.cameraY);
+      final fill = Paint()
+        ..color = const Color(0x66FF6655)
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      for (final zone in sim.overworldMap.solids) {
+        final first = zone.points.first;
+        fill.style = PaintingStyle.fill;
+        if (zone.kind == SolidKind.circle) {
+          canvas.drawCircle(Offset(first.x, first.y), zone.radius, fill);
+          continue;
+        }
+        final path = Path()..moveTo(first.x, first.y);
+        for (final p in zone.points.skip(1)) {
+          path.lineTo(p.x, p.y);
+        }
+        if (zone.kind == SolidKind.polygon) {
+          path.close();
+        } else {
+          fill.style = PaintingStyle.stroke;
+          fill.strokeWidth = zone.radius * 2;
+        }
+        canvas.drawPath(path, fill);
+      }
+      canvas.restore();
+      return;
+    }
     for (final e in sim.enemies) {
       ring(e.x, e.y, e.radius, ePaint);
     }
     for (final p in sim.layout.pillars) {
       ring(p.x, p.y, p.radius, oPaint);
     }
-  }
-
-  void _drawMiniRadar(Canvas canvas, Size size) {
-    const rw = 88.0;
-    const rh = 64.0;
-    final left = 12.0;
-    final top = 66.0;
-    final rect = Rect.fromLTWH(left, top, rw, rh);
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
-
-    // Translucent dark radar background
-    canvas.drawRRect(rrect, Paint()..color = const Color(0x99050B18));
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..color = Color(sim.currentRank.colorHex).withValues(alpha: 0.72)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-
-    Offset mapPoint(double wx, double wy) {
-      final nx = (wx / sim.layout.halfWidth).clamp(-1.0, 1.0);
-      final ny = (wy / sim.layout.halfHeight).clamp(-1.0, 1.0);
-      return Offset(
-        left + rw * 0.5 + nx * (rw * 0.42),
-        top + rh * 0.5 + ny * (rh * 0.40),
-      );
-    }
-
-    // Resource nodes (cyan diamonds/dots)
-    final resPaint = Paint()..color = const Color(0xFF4ADE80);
-    for (final n in sim.resourceNodes) {
-      if (n.collected) continue;
-      canvas.drawCircle(mapPoint(n.x, n.y), 2.1, resPaint);
-    }
-
-    // Extractable ARISE corpses (pulsing violet)
-    final corpsePaint = Paint()..color = const Color(0xFFC084FC);
-    for (final c in sim.corpses) {
-      canvas.drawCircle(mapPoint(c.x, c.y), 2.8, corpsePaint);
-    }
-
-    // Enemies (red dots, larger pulse for boss)
-    final foePaint = Paint()..color = const Color(0xFFEF4444);
-    for (final e in sim.enemies) {
-      canvas.drawCircle(mapPoint(e.x, e.y), e.kind.isBoss ? 4.2 : 2.3, foePaint);
-    }
-
-    // Shadows (soft violet)
-    final shPaint = Paint()..color = const Color(0xFF8B5CF6);
-    for (final s in sim.shadows) {
-      canvas.drawCircle(mapPoint(s.x, s.y), 2.0, shPaint);
-    }
-
-    // Remote co-op peers (gold)
-    final peerPaint = Paint()..color = const Color(0xFFFACC15);
-    for (final p in sim.remoteHunters.values) {
-      canvas.drawCircle(mapPoint(p.x, p.y), 2.8, peerPaint);
-    }
-
-    // Player (bright cyan center dot)
-    final pp = mapPoint(sim.playerX, sim.playerY);
-    canvas.drawCircle(pp, 3.2, Paint()..color = const Color(0xFF38BDF8));
-    canvas.drawCircle(pp, 1.5, Paint()..color = const Color(0xFFFFFFFF));
   }
 
   void _drawVignette(Canvas canvas, Size size, GateRank rank) {

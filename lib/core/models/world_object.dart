@@ -24,6 +24,8 @@ class WorldObject {
           height: height,
           scale: scale,
           variant: variant,
+          rotation: rotation,
+          authored: authored || point.x != x || point.y != y,
         );
 
   const WorldObject({
@@ -36,6 +38,8 @@ class WorldObject {
     required this.height,
     required this.scale,
     required this.variant,
+    this.rotation = 0.0,
+    this.authored = false,
   });
 
   /// Globally unique within the initial world content.
@@ -62,8 +66,14 @@ class WorldObject {
   /// Uniform scale multiplier for rendering.
   final double scale;
 
+  /// Rotation angle in degrees (-360..360) around ground anchor.
+  final double rotation;
+
   /// Cosmetic family name (e.g. `'gnarled_oak'`, `'hub_portal'`).
   final String variant;
+
+  /// Draw an explicitly changed prop over the painted Main City background.
+  final bool authored;
 }
 
 /// Immutable per-region visual/collision payload.

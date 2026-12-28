@@ -3,6 +3,20 @@
 > Persistent project-level instructions. Read and follow these before planning or changing the project.
 > **Start every session by reading [`gdd/COMPASS.md`](gdd/COMPASS.md)** for the full rulebook, current progress, risks, and open decisions.
 
+## Engine-first rule for every contributor and coding assistant
+
+Applies to manual changes and all models and clients, including GPT/Codex, Gemini, Antigravity and DeepSeek. Follow the [assistant workflow](gdd/GAME_ENGINE_MASTER_PLAN.md#assistant-workflow).
+
+For engine implementation, resume from [task.md](task.md). Update the task status, evidence and handoff before switching models.
+
+1. Check the [current Builder controls](gdd/GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits), the capability registry when available, and the matching runtime consumer for the target build. If supported, give the shortest exact editor path and verification step. For an explicit edit request, make the change through the existing content workflow. Avoid duplicate code and routine APK builds.
+2. Prefer a reusable definition or extension of an existing behavior. For a new designer-facing feature, deliver the stable ID, typed data and defaults, compatible runtime handler, Builder controls for applicable create/edit/duplicate/delete operations, preview, short localized help, compatibility and migration rules, tests and docs together. Record a reason for internal-only changes.
+3. Keep Builder and code tools on the same authored definitions. Preserve other authors' drafts and unknown fields. Compare against the revision originally loaded, resolve conflicts explicitly and verify a round trip plus an observable game result. Record any missing integration and the minimum compatible build.
+4. Treat the hosted Builder and `tool/world_editor/` as authoring tools for the Android game. Keep public publishing, phone installation and changes to the user's live map within their explicit authorization.
+5. For wiring reviews, trace the control through export, validation, sync and the Android consumer. Record local source, delivery checkout and observed Android revision separately in [task.md](task.md#handoff-between-models). Label preview-only features in AR/EN. Keep experimental map IDs and links outside the published world until Android supports them.
+6. For affected paths, run `node --test test/studio_publish_test.cjs` for simulated Builder operations, `dart tool/generate_capabilities.dart --check` for Inspector drift and `dart tool/validate_content.dart <checkout>` for content. Exercise optional feeds with isolated fixtures when absent from the checkout. Verify gameplay with the corresponding Flutter tests.
+7. After changing a shared parser or validator, check the delivery diff first. Regenerate the allowlisted Dart package and workflow with `dart tool/sync_delivery_validator.dart`, then run it with `--check` and run `dart test/delivery_validation_check.dart`. Keep local parity and an observed GitHub Actions run separate in the handoff.
+
 ## Platform Focus (Updated 2026-12-24)
 - **Active target: Mobile only.** Focus all development, verification, builds, and documentation on the mobile version (Android first; iOS only if/when its host shell exists and is requested).
 - **Desktop and Web/Chrome are out of scope for now.** Do not spend time building, verifying, fixing, or proposing Windows/Linux/macOS desktop or Web/Chrome work unless the user explicitly changes this directive.

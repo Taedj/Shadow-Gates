@@ -1,6 +1,6 @@
 # EXISTING_ASSETS_CATALOG.md — Shadow Gates
 
-> Exhaustive inventory of **every binary, image, audio, font, and generator asset** currently present in the repository.
+> Historical baseline. See the [2026-12-28 asset review](BUILDER_ASSET_REVIEW.md) for the current Builder, Android rendering and SoundPool evidence.
 
 ---
 

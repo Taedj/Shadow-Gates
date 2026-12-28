@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../models/entity.dart';
 import '../models/enums.dart';
+import '../models/game_catalog.dart';
 
 class DungeonLayout {
   const DungeonLayout({
@@ -53,7 +54,13 @@ class DungeonGenerator {
       pillars.add(PillarProp(x: halfW * 0.22, y: 0, radius: 0.62, height: 1.9));
     }
 
-    final totalWaves = rank.isSpecial ? 4 : 3;
+    final defaultWaves = switch (rank) {
+      GateRank.e || GateRank.d => 4,
+      GateRank.c || GateRank.b => 5,
+      GateRank.a || GateRank.s => 6,
+      GateRank.red => 7,
+    };
+    final totalWaves = GameCatalog.active?.gates[rank]?.waves ?? defaultWaves;
     return DungeonLayout(
       rank: rank,
       halfWidth: halfW,

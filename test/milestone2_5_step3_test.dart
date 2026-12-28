@@ -118,39 +118,62 @@ void main() {
       sim.playerX = side * 29.9;
       move(sim, side, -1);
       sim.tick(0.05);
-      expect(sim.playerX, side * 30);
+      final map = sim.overworldMap;
+      final r1 =
+          pow((sim.playerX - map.centerX) / map.walkRadiusX, 2) +
+          pow((sim.playerY - map.centerY) / map.walkRadiusY, 2);
+      expect(r1, lessThanOrEqualTo(1.000001));
       final firstY = sim.playerY;
       sim.tick(0.05);
-      expect(sim.playerX, side * 30);
-      expect(sim.playerVx, 0);
+      final r2 =
+          pow((sim.playerX - map.centerX) / map.walkRadiusX, 2) +
+          pow((sim.playerY - map.centerY) / map.walkRadiusY, 2);
+      expect(r2, closeTo(1.0, 1e-5));
+      expect(sim.playerX * side, greaterThan(0));
       expect(sim.playerY, lessThan(firstY));
       expect(sim.overworldRegionId, 'city_main');
     });
 
     test('wilderness south edge cannot trigger travel on side $side', () {
       walkNorth(sim);
+      final map = sim.overworldMap;
       sim.playerX = side * 30;
-      sim.playerY = 57.95;
+      sim.playerY = 53.0;
       move(sim, 0, 1);
-      sim.tick(0.05);
-      expect(sim.playerY, 58);
-      sim.tick(0.05);
-      expect((sim.playerX, sim.playerY), (side * 30, 58));
-      expect(sim.playerVy, 0);
+      for (var i = 0; i < 40; i++) {
+        sim.tick(0.05);
+      }
+      final normR =
+          pow((sim.playerX - map.centerX) / map.walkRadiusX, 2) +
+          pow((sim.playerY - map.centerY) / map.walkRadiusY, 2);
+      expect(normR, lessThanOrEqualTo(1.000001));
+      expect(sim.playerY, greaterThan(53.0));
+      expect(sim.nearbyTravelDoor, isNull);
       expect(sim.overworldRegionId, 'wilderness_north');
     });
   }
 
-  test('wilderness movement clamps to the outer world boundary', () {
+  test('wilderness movement clamps to the outer circular boundary', () {
     walkNorth(sim);
+    final map = sim.overworldMap;
     move(sim, 1, -1);
     for (var i = 0; i < 900; i++) {
       sim.tick(0.05);
+      final normR =
+          pow((sim.playerX - map.centerX) / map.walkRadiusX, 2) +
+          pow((sim.playerY - map.centerY) / map.walkRadiusY, 2);
+      expect(normR, lessThanOrEqualTo(1.000001));
       final position = WorldPosition(sim.playerX, sim.playerY);
-      expect(sim.overworldMap.walkBounds.contains(position), isTrue);
+      expect(map.walkBounds.contains(position), isTrue);
     }
-    expect((sim.playerX, sim.playerY), (78, -58));
-    expect((sim.playerVx, sim.playerVy), (0, 0));
+    final finalR =
+        pow((sim.playerX - map.centerX) / map.walkRadiusX, 2) +
+        pow((sim.playerY - map.centerY) / map.walkRadiusY, 2);
+    expect(finalR, closeTo(1.0, 1e-5));
+    // Square corner (78, -58) must be pulled inside the ellipse.
+    expect(sim.playerX, lessThan(78));
+    expect(sim.playerY, greaterThan(-58));
+    expect(sim.overworldRegionId, 'wilderness_north');
   });
 
   test('Gate entry and retry preserve the original return location', () {
@@ -159,6 +182,7 @@ void main() {
     sim.applyCommand(
       const GameCommand(type: CommandType.enterGate, gateRank: GateRank.e),
     );
+    sim.dismissStory(); // System prologue message auto-pauses until OK
     expect(sim.phase, GamePhase.inDungeon);
     expect(sim.enemies, isNotEmpty);
     expect((sim.playerX, sim.playerY), (0, 0));

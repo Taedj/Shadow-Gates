@@ -31,11 +31,15 @@ class EnemyEntity {
     required this.maxHp,
     required this.damage,
     required this.speed,
+    this.level = 1,
+    this.tier = EnemyTier.normal,
   }) : hp = maxHp;
 
   final String id;
   final EnemyKind kind;
   final GateRank rank;
+  final int level;
+  final EnemyTier tier;
   double x;
   double y;
   double vx = 0;
@@ -55,10 +59,17 @@ class EnemyEntity {
   double flashTimer = 0;
   double squash = 1.0;
   double animPhase = 0;
+  bool isMoving = false;
+
+  /// Runtime aggro state so monsters retaliate against the specific shadow that hit them.
+  String? aggroShadowId;
+  double aggroTimer = 0;
 
   bool get isTelegraphing => telegraphTimer > 0;
   bool get alive => hp > 0;
-  double get radius => kind.isBoss ? 0.72 : (kind == EnemyKind.brute ? 0.5 : 0.36);
+  double get radius =>
+      (kind.isBoss ? 0.72 : (kind == EnemyKind.brute ? 0.5 : 0.36)) *
+      (kind.isBoss ? (tier == EnemyTier.sovereign ? 1.12 : 1.0) : tier.sizeScale);
 }
 
 class ExtractableCorpse {
@@ -70,6 +81,8 @@ class ExtractableCorpse {
     required this.y,
     required this.ttl,
     required this.chance,
+    this.attemptsLeft = 3,
+    this.maxAttempts = 3,
   });
 
   final String id;
@@ -79,6 +92,8 @@ class ExtractableCorpse {
   final double y;
   double ttl;
   final double chance;
+  int attemptsLeft;
+  final int maxAttempts;
 }
 
 class Projectile {
@@ -90,9 +105,10 @@ class Projectile {
     required this.damage,
     required this.fromPlayer,
     required this.colorHex,
+    this.skill,
     this.radius = 0.2,
     this.ttl = 2.0,
-  });
+  }) : initialTtl = ttl;
 
   double x;
   double y;
@@ -100,6 +116,8 @@ class Projectile {
   final double vy;
   final double damage;
   final bool fromPlayer;
+  final SkillId? skill;
+  final double initialTtl;
   final int colorHex;
   final double radius;
   double ttl;

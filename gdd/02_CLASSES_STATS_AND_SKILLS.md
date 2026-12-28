@@ -24,17 +24,17 @@ Let $S = S_{\text{base}} + S_{\text{gear}}$.
 
 | Stat | Exact Code Formula | Clamps / Caps |
 | :--- | :--- | :--- |
-| `maxHp` | `(110 + 18*L + 14*VIT) * (epicPlus>=4 ? 1.2 : 1.0) * (1 + ironVitalityRank*0.10)` | — |
+| `maxHp` | `(110 + 18*L + 14*VIT) * (epicPlus>=4 ? 1.2 : 1.0) * (1 + ironVitalityRank*vitPer) * (1 + masteryHpBonus)` | Default `vitPer = 0.03` |
 | `maxMp` | `60 + 8*L + 6*INT` | — |
 | `mpRegen / sec` | `5.5 + 0.22*baseINT` | — |
-| `attack` | `(12 + 2.4*STR + 2.0*L + weaponEffDmg) * (rarePlus>=2 ? 1.12 : 1.0) * (1 + bladeMasteryRank*0.08)` | — |
-| `skillPower` | `(24 + 3.6*INT + 1.1*STR + 0.8*weaponEffDmg) * classSkill * subFrost * (1 + arcaneSurgeRank*0.10)` | `classSkill = 1.3` (battlemage), `subFrost = 1.2` (frostWeaver) |
+| `attack` | `(12 + 2.4*STR + 2.0*L + weaponEffDmg) * (rarePlus>=2 ? 1.12 : 1.0) * (1 + bladeMasteryRank*bladePer) * (1 + masteryAttackBonus)` | Default `bladePer = 0.025` |
+| `skillPower` | `(24 + 3.6*INT + 1.1*STR + 0.8*weaponEffDmg) * classSkill * subFrost * (1 + arcaneSurgeRank*arcPer)` | Default `arcPer = 0.03`, `classSkill = 1.3` (battlemage), `subFrost = 1.2` (frostWeaver) |
 | `defense` | `4 + 0.9*VIT + armorEffDef` | — |
-| `moveSpeed` | `(4.4 + 0.065*AGI) * (1 + shadowSwiftnessRank*0.05)` | Base `4.4..7.6`, final `4.4..9.2` |
+| `moveSpeed` | `(4.4 + 0.065*AGI) * (1 + shadowSwiftnessRank*swiftPer)` | Default `swiftPer = 0.015`. Base `4.4..7.6`, final `4.4..9.2` before map speed |
 | `critChance` | `0.08 + 0.005*AGI + 0.004*PER + classCrit + (epicPlus>=4 ? 0.15 : 0.0)` | Base `0.05..0.72`, final `0.05..0.85` (`classCrit = 0.12` assassin) |
 | `critMultiplier` | `1.55 + 0.025*PER + (sub == nightblade ? 0.35 : 0.0)` | — |
-| `dropBonus` | `(0.015*PER) + (fortuneEyeRank*0.10)` | Base `0..0.75`, final `0..0.90` |
-| `maxShadows` | `2 + (INT ~/ 8) + classShadows + (equipped.length>=6 ? 2 : 0) + monarchWillRank` | Base `2..8`, final `2..12` (`classShadows = 2` monarch) |
+| `dropBonus` | `(0.015*PER) + (fortuneEyeRank*fortPer)` | Default `fortPer = 0.012`. Base `0..0.75`, final `0..0.90` |
+| `maxShadows` | `2 + (INT ~/ 8) + classShadows + (equipped.length>=6 ? 2 : 0) + (monarchWillRank ~/ 3)` | Base `2..8`, final `2..12` (`classShadows = 2` monarch) |
 
 ### Combat Power (`powerScore`)
 ```text
@@ -74,21 +74,29 @@ Switchable anytime inside **Character → Stats & Class**; saved in `subEvolutio
 
 ---
 
-## 5. Passive Skill Tree (`SkillNode`, Max Rank `3` Each)
-Costs **`1 skillPoint`** per rank; saved in `skillRanks`.
+## 5. Passive Skill Tree (`SkillNode`)
 
-| Enum | EN Name | AR Name | Effect per Rank (Max 3) |
+Each upgrade costs one skill point and persists in `skillRanks`. The [Character panel](../lib/ui/character_panel.dart) and [simulation](../lib/core/systems/simulation.dart) share `skillMaxRank(node)`, default 10 with a [catalog](../lib/core/models/game_catalog.dart) range of 1–50. `skillRank` reports earned progress. `effectiveSkillRank` applies the active cap to stats, coins and cooldowns. A lower cap suspends extra ranks without spending or refunding points. Raising it restores their effects. Derived stats refresh on the next tick when the catalog changes. [R-19](../audit/TECHNICAL_RISKS.md)
+
+For the five percentage-based nodes, the catalog field `perRankPct` divided by 100 replaces the corresponding default multiplier. Mastery adds `masteryRank * 0.002` to each of the HP and attack multipliers.
+
+| Enum | EN Name | AR Name | Default effect |
 | :--- | :--- | :--- | :--- |
-| `bladeMastery` | Blade Mastery | إتقان النصل | `+8%` Attack (`+24%` max) |
-| `shadowSwiftness` | Shadow Swiftness | رشاقة الظل | `+5%` Move Speed & `-5%` Dash Cooldown |
-| `ironVitality` | Iron Vitality | حيوية الحديد | `+10%` Max HP (`+30%` max) |
-| `arcaneSurge` | Arcane Surge | تدفّق السحر | `+10%` Skill Power (`+30%` max) |
-| `monarchWill` | Monarch Will | إرادة الملك | `+1` Max Shadow slot (`+3` max) |
-| `fortuneEye` | Fortune Eye | عين الحظ | `+10%` Drop Bonus & `+15%` Silver/Gold |
+| `bladeMastery` | Blade Mastery | إتقان النصل | +2.5% attack per rank |
+| `shadowSwiftness` | Shadow Swiftness | رشاقة الظل | +1.5% movement speed per rank. Normal dash cooldown decreases by 5% of base per active rank down to the 0.2 s dash duration. |
+| `ironVitality` | Iron Vitality | حيوية الحديد | +3% max HP per rank |
+| `arcaneSurge` | Arcane Surge | تدفّق السحر | +3% skill power per rank |
+| `monarchWill` | Monarch Will | إرادة الملك | One extra Shadow slot every three ranks, subject to the overall cap |
+| `fortuneEye` | Fortune Eye | عين الحظ | +0.012 drop bonus and +2.5% silver and gold from kills per rank |
 
 ---
 
 ## 6. Active Skills & Combat Mechanics (`SkillId`)
+
+Dagger Storm tags its own projectiles for `vfx.dagger_storm` playback from launch. Critical damage requests `sfx.crit`. Hunter and outfit action strips can fall back to attack and cast. Shadow sprites use movement, attack and hit states and retain their damage bars. [Asset review](../audit/BUILDER_ASSET_REVIEW.md)
+
+Android debug reads base cooldowns from `content/gameplay/engine.json` for `skill_slash`, `skill_dash`, `skill_storm` and `skill_domain` (Monarch Burst). The Builder path is **Prefabs & combat → Combat skills → Android cooldown**. Valid values are 0.15–60 seconds. Missing overrides use the defaults below. The simulation and radial HUD share `cooldownDuration`. Other Engine Studio skill fields and custom IDs are preview data. [Tests](../test/engine_sync_test.dart)
+
 | Skill | Key (Desktop) | Cooldown | MP Cost | Effect & Frame Data |
 | :--- | :--- | :--- | :--- | :--- |
 | `slash` (Ruler Slash) | `Space` / `J` | `0.45s` | `0` | Cone arc (`±1.05 rad`, range `2.55m`), `1.15× ATK`, knockback `4.5`, hit-stop `25ms`, shake `3.8` |
@@ -99,6 +107,8 @@ Costs **`1 skillPoint`** per rank; saved in `skillRanks`.
 | `HP` / `MP` Potion | `H` / `M` | `0.0s` | `0` | Restores `+45% Max HP` or `+60% Max MP` |
 
 ### Combat Rules
+- Manual movement overrides Auto-Battle steering while held and for 0.6 seconds after release. Emergency potion and extraction checks precede the steering guard. Turning Auto off preserves held movement.
+- HUD cooldown arcs use the same `cooldownDuration` as casts. Red Gate Mana Surge takes priority at 60% of base. Otherwise Venom Dancer Slash uses 80% and Dash applies the rank modifier.
 - **Defense Mitigation (Enemy → Player):** `max(1.0, raw * (100.0 / (100.0 + defense)))`
 - **Dash I-Frames:** Any damage while `dashTimer > 0` is completely ignored.
 - **Combo Crit Streak:** Every `10` consecutive hits adds `+5%` Crit Chance (capped at `+20%`, total capped at `95%`). Combo resets after `3.2s` without a hit.

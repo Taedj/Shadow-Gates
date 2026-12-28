@@ -7,6 +7,7 @@ import '../core/models/world_content.dart';
 import '../core/models/world_map.dart';
 import '../core/models/world_object.dart';
 import 'iso_projection.dart';
+import 'world_art_assets.dart';
 
 class OverworldRenderer {
   final _paint = Paint();
@@ -31,12 +32,58 @@ class OverworldRenderer {
     final ground = _groundRect(projection, region.bounds);
     final visible = ground.intersect(viewport);
     if (visible.isEmpty) return;
-    canvas.drawRect(
-      ground.shift(const Offset(0, 10)),
+
+    final city = region.terrain != 'grass';
+    final isCityTerrain = region.terrain == 'city';
+    final cityImg = isCityTerrain
+        ? (WorldArtAssets.resolve('world.${region.id}.bg') ??
+            WorldArtAssets.cityMainBg)
+        : null;
+    if (cityImg != null) {
+      // Painted 2.5D floating circular city island with alpha transparency.
+      // Slightly expand height so the rocky underside hangs cleanly beneath the walkable rim.
+      final dest = Rect.fromLTRB(
+        ground.left - ground.width * 0.04,
+        ground.top - ground.height * 0.14,
+        ground.right + ground.width * 0.04,
+        ground.bottom + ground.height * 0.24,
+      );
+      canvas.drawImageRect(
+        cityImg,
+        Rect.fromLTWH(0, 0, cityImg.width.toDouble(), cityImg.height.toDouble()),
+        dest,
+        _paint..filterQuality = FilterQuality.medium,
+      );
+      return;
+    }
+
+    // Any non-city terrain (grass or stone) can use a published background;
+    // the Builder draws these with the wider wilderness frame.
+    final wildImg = isCityTerrain
+        ? null
+        : WorldArtAssets.resolve('world.${region.id}.bg');
+    if (wildImg != null) {
+      final dest = Rect.fromLTRB(
+        ground.left - ground.width * 0.04,
+        ground.top - ground.height * 0.10,
+        ground.right + ground.width * 0.04,
+        ground.bottom + ground.height * 0.16,
+      );
+      canvas.drawImageRect(
+        wildImg,
+        Rect.fromLTWH(0, 0, wildImg.width.toDouble(), wildImg.height.toDouble()),
+        dest,
+        _paint..filterQuality = FilterQuality.medium,
+      );
+      return;
+    }
+
+    // Real circular/elliptical territory shape matching the circular minimap.
+    final ovalPath = Path()..addOval(ground);
+    canvas.drawOval(
+      ground.shift(const Offset(0, 12)),
       _paint..color = const Color(0xFF131721),
     );
-    final content = WorldCatalog.kInitialWorldContent[region.id];
-    final city = content?.groundPaletteId == 'slate_cobblestone';
     final (light, dark, lines, road) = city
         ? (
             const Color(0xFF3D4959),
@@ -50,7 +97,9 @@ class OverworldRenderer {
             const Color(0x30778964),
             const Color(0xFF555342),
           );
-    // Clip tile detail to the visible part of each region.
+    canvas.save();
+    canvas.clipPath(ovalPath);
+    // Clip tile detail to the circular territory and visible viewport.
     _paint.color = const Color(0xFFFFFFFF);
     _paint.shader = LinearGradient(
       begin: Alignment.topCenter,
@@ -103,35 +152,125 @@ class OverworldRenderer {
       canvas.drawPath(path, roadPaint);
     }
     if (city) {
-      final fountain = region.paths.first.last;
-      final plaza = Rect.fromCenter(
-        center: projection.project(fountain.x, fountain.y),
-        width: projection.scale * 9,
-        height: projection.scale * 9 * IsoProjection.ySquash,
-      );
-      if (plaza.overlaps(visible)) {
-        canvas.drawOval(plaza, _paint..color = const Color(0xFF535867));
+      final fountain = region.paths.isEmpty ? null : region.paths.first.last;
+      if (fountain != null) {
+        final plaza = Rect.fromCenter(
+          center: projection.project(fountain.x, fountain.y),
+          width: projection.scale * 9,
+          height: projection.scale * 9 * IsoProjection.ySquash,
+        );
+        if (plaza.overlaps(visible)) {
+          canvas.drawOval(plaza, _paint..color = const Color(0xFF535867));
+        }
       }
-      _paintCityEdges(canvas, ground, viewport, projection.scale);
+      // Subtle warm lantern glows along the main north avenue.
+      for (final ly in const [-18.0, -10.0, -2.0]) {
+        for (final lx in const [-4.2, 4.2]) {
+          final lp = projection.project(lx, ly);
+          if (!viewport.inflate(40).contains(lp)) continue;
+          final lr = projection.scale * 1.4;
+          _paint.shader = RadialGradient(
+            colors: [
+              const Color(0x44FACC15),
+              const Color(0x00FACC15),
+            ],
+          ).createShader(Rect.fromCircle(center: lp, radius: lr));
+          canvas.drawCircle(lp, lr, _paint);
+          _paint.shader = null;
+          canvas.drawCircle(lp, 2.5, _paint..color = const Color(0xFFFDE68A));
+        }
+      }
+    }
+    canvas.restore();
+
+    // Subtle circular territory border rim.
+    canvas.drawOval(
+      ground,
+      Paint()
+        ..color = (city ? const Color(0x8838BDF8) : const Color(0x884ADE80))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4,
+    );
+
+    // Glowing rune beacons at travel doors so region exits are immediately visible.
+    for (final door in region.travelDoors) {
+      final dp = projection.project(door.position.x, door.position.y);
+      if (!viewport.inflate(60).contains(dp)) continue;
+      final w = projection.scale * 3.8;
+      final h = w * IsoProjection.ySquash;
+      final rect = Rect.fromCenter(center: dp, width: w, height: h);
+      _paint.shader = RadialGradient(
+        colors: [
+          const Color(0x5538BDF8),
+          const Color(0x22A855F7),
+          const Color(0x00000000),
+        ],
+      ).createShader(rect.inflate(16));
+      canvas.drawOval(rect.inflate(16), _paint);
+      _paint.shader = null;
+      canvas.drawOval(
+        rect,
+        Paint()
+          ..color = const Color(0xCC38BDF8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: dp, width: w * 0.58, height: h * 0.58),
+        Paint()
+          ..color = const Color(0x99C084FC)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
     }
   }
 
-  void _paintCityEdges(Canvas canvas, Rect city, Rect viewport, double scale) {
-    for (final edge in [city.left, city.right]) {
-      final mist = Rect.fromLTRB(
-        edge - scale,
-        city.top,
-        edge + scale,
-        city.bottom,
-      );
-      if (!mist.overlaps(viewport)) continue;
-      _paint.color = const Color(0xFFFFFFFF);
-      _paint.shader = const LinearGradient(
-        colors: [Color(0x00798DA9), Color(0x66798DA9), Color(0x00798DA9)],
-      ).createShader(mist);
-      canvas.drawRect(mist, _paint);
+  /// Lightweight 4th-layer atmospheric weather + vignette pass.
+  /// Pure procedural Canvas particles (zero allocations per frame) tuned for Android.
+  void paintAtmosphere(
+    Canvas canvas,
+    Size size,
+    double time, {
+    required String weather,
+    double density = 0.6,
+  }) {
+    if (size.isEmpty) return;
+    final clamped = density.clamp(0.0, 1.0);
+    if (weather != 'none' && clamped > 0.01) {
+      final count = (18 + clamped * 28).round();
+      final (color, fallY, driftX, radius) = switch (weather) {
+        'snow' => (const Color(0xCCE0F2FE), 28.0, 12.0, 2.2),
+        'embers' => (const Color(0xCCFB923C), -36.0, 18.0, 2.0),
+        'spores' => (const Color(0xB34ADE80), -14.0, 16.0, 2.4),
+        'crimson_ash' => (const Color(0xCCEF4444), 24.0, -16.0, 2.1),
+        _ => (const Color(0x9938BDF8), -12.0, 9.0, 2.0), // mana_motes
+      };
       _paint.shader = null;
+      _paint.style = PaintingStyle.fill;
+      _paint.color = color;
+      final w = size.width;
+      final h = size.height;
+      for (var i = 0; i < count; i++) {
+        final seedX = ((i * 97 + 13) % 100) / 100.0;
+        final seedY = ((i * 53 + 29) % 100) / 100.0;
+        final spd = 0.7 + ((i * 19) % 10) * 0.08;
+        final px = ((seedX * w + time * driftX * spd + math.sin(time + i) * 14) % w + w) % w;
+        final py = ((seedY * h + time * fallY * spd) % h + h) % h;
+        final r = radius * (0.65 + ((i * 7) % 5) * 0.14);
+        canvas.drawCircle(Offset(px, py), r, _paint);
+      }
     }
+
+    // Subtle dark-fantasy edge vignette for visual depth.
+    final rect = Offset.zero & size;
+    _paint.shader = RadialGradient(
+      center: Alignment.center,
+      radius: 0.92,
+      colors: const [Color(0x00000000), Color(0x55050814)],
+      stops: const [0.58, 1.0],
+    ).createShader(rect);
+    canvas.drawRect(rect, _paint);
+    _paint.shader = null;
   }
 
   Rect _groundRect(IsoProjection projection, RegionBounds bounds) =>
@@ -140,20 +279,24 @@ class OverworldRenderer {
         projection.project(bounds.maxX, bounds.maxY),
       );
 
-  /// Uses the ground footprint and projected height to keep tall props that
-  /// extend into view even when their base is off-screen.
+  /// Check the cheap footprint first. A scaled or rotated image can reach
+  /// into the camera even when its entire ground footprint is off-screen.
   Iterable<WorldObject> visibleProps(
     Size size,
     IsoProjection projection,
     String? activeRegionId, {
     List<WorldObject>? objects,
+    WorldMap? map,
   }) sync* {
     final viewport = (Offset.zero & size).inflate(24);
     final props =
         objects ?? WorldCatalog.kInitialWorldContent[activeRegionId]?.objects;
     if (props == null) return;
     for (final prop in props) {
-      if (prop.kind == WorldObjectKind.road) continue;
+      if (prop.kind == WorldObjectKind.road ||
+          (map != null && !map.containsTerritory(prop.x, prop.y))) {
+        continue;
+      }
       final base = projection.project(prop.x, prop.y);
       final top = projection.project(prop.x, prop.y, prop.height * prop.scale);
       final radius = prop.radius * prop.scale * projection.scale;
@@ -164,8 +307,63 @@ class OverworldRenderer {
         base.dx + radius,
         base.dy + depth,
       );
-      if (bounds.overlaps(viewport)) yield prop;
+      if (bounds.overlaps(viewport)) {
+        yield prop;
+        continue;
+      }
+      final image = _localImageRect(prop, projection.scale);
+      if (image == null && prop.rotation == 0) continue;
+      final local = image ?? bounds.shift(-base);
+      final rotated = prop.rotation == 0
+          ? local
+          : MatrixUtils.transformRect(
+              Matrix4.rotationZ(prop.rotation * math.pi / 180),
+              local,
+            );
+      if (rotated.shift(base).overlaps(viewport)) yield prop;
     }
+  }
+
+  static Rect? _localImageRect(WorldObject prop, double scale) {
+    for (final slot in propSlotCandidates(prop)) {
+      final image = WorldArtAssets.resolve(slot);
+      if (image == null) continue;
+      if (prop.variant == 'hub_portal') {
+        return portalImageRect(prop, scale, image.width / image.height);
+      }
+      final source = WorldArtAssets.frameRect(image, WorldArtAssets.metaFor(slot), 0);
+      return WorldArtAssets.anchoredRect(
+        slot,
+        source,
+        Offset.zero,
+        baseHeight: scale * prop.height * prop.scale * 1.1,
+        fallbackAnchorY: 0.9,
+      );
+    }
+    return null;
+  }
+
+  static Rect portalImageRect(WorldObject prop, double scale, double aspect) {
+    final tf = WorldArtAssets.propTransformFor('prop.hub_portal', defaultAnchorY: 0.96);
+    final unit = scale * prop.scale * tf.scale;
+    final height = unit * prop.height * (5.8 / 6);
+    final width = unit * prop.radius * (5.8 / 2.5) * aspect;
+    return Rect.fromLTWH(-width * tf.anchorX, -height * tf.anchorY, width, height);
+  }
+
+  /// Slot lookup order shared by Android prop rendering and the Builder.
+  static List<String> propSlotCandidates(WorldObject prop) {
+    if (prop.variant == 'hub_portal') return const ['prop.hub_portal'];
+    final shortId = prop.id.startsWith('${prop.regionId}_')
+        ? prop.id.substring(prop.regionId.length + 1)
+        : prop.id;
+    return [
+      'prop.${prop.id}',
+      if (shortId != prop.id) 'prop.$shortId',
+      if (prop.variant.isNotEmpty) 'prop.${prop.variant}',
+      if (prop.variant == 'stone_fountain' || shortId == 'plaza_fountain') 'prop.fountain',
+      'prop.${prop.kind.name.toLowerCase()}',
+    ];
   }
 
   void paintProp(Canvas canvas, IsoProjection projection, WorldObject prop) {
@@ -180,6 +378,36 @@ class OverworldRenderer {
     );
     canvas.drawOval(shadow, _paint..color = const Color(0x66080912));
 
+    // Match the Builder's size formula: h = projection * height * scale,
+    // then draw the image at h * 1.1 with its manifest or prop anchor.
+    final propHeight = projection.scale * prop.height * prop.scale;
+    final rotRad = prop.rotation * (math.pi / 180.0);
+    if (rotRad != 0.0) {
+      canvas.save();
+      canvas.translate(base.dx, base.dy);
+      canvas.rotate(rotRad);
+      canvas.translate(-base.dx, -base.dy);
+    }
+    final drew = WorldArtAssets.drawAnchoredMatch(
+      canvas,
+      propSlotCandidates(prop),
+      base,
+      baseHeight: propHeight * 1.1,
+      fallbackAnchorY: 0.9,
+    );
+    if (!drew) _paintFallback(canvas, prop, base, top, radius, depth, shadow);
+    if (rotRad != 0.0) canvas.restore();
+  }
+
+  void _paintFallback(
+    Canvas canvas,
+    WorldObject prop,
+    Offset base,
+    Offset top,
+    double radius,
+    double depth,
+    Rect shadow,
+  ) {
     switch (prop.kind) {
       case WorldObjectKind.building:
         if (prop.variant == 'stone_fountain') {

@@ -4,6 +4,8 @@ import 'enums.dart';
 import 'stats.dart';
 
 class GearItem {
+  static const int maxEnhanceLevel = 30;
+
   const GearItem({
     required this.id,
     required this.name,
@@ -14,6 +16,7 @@ class GearItem {
     this.weaponDamage = 0,
     this.armorDefense = 0,
     this.enhanceLevel = 0,
+    this.qualityPct = 100,
     this.isCosmeticSpecial = false,
   });
 
@@ -26,10 +29,45 @@ class GearItem {
   final double weaponDamage;
   final double armorDefense;
   final int enhanceLevel;
+  final int qualityPct;
   final bool isCosmeticSpecial;
 
-  double get effectiveDamage => weaponDamage * (1 + enhanceLevel * 0.14);
-  double get effectiveDefense => armorDefense * (1 + enhanceLevel * 0.12);
+  /// Enhancement power curve: +4.5% per level plus +10% milestones at +10/+20/+30.
+  static double enhanceMultiplier(int lv) {
+    final clamped = lv.clamp(0, maxEnhanceLevel);
+    final milestones = clamped ~/ 10;
+    return 1.0 + clamped * 0.045 + milestones * 0.10;
+  }
+
+  static int enhanceGoldCost(int currentLevel) =>
+      (65 * pow(1.24, currentLevel)).round();
+
+  static int enhanceShardCost(int currentLevel) =>
+      (3 * pow(1.22, currentLevel)).round();
+
+  /// Base success probability for enhancing from [currentLevel] -> +1.
+  static double enhanceBaseChance(int currentLevel) {
+    final next = currentLevel + 1;
+    if (next <= 5) return 1.0;
+    if (next <= 10) return 0.85;
+    if (next <= 15) return 0.65;
+    if (next <= 20) return 0.45;
+    if (next <= 25) return 0.28;
+    return 0.15;
+  }
+
+  double get _qualityMult => qualityPct / 100.0;
+  double get effectiveDamage =>
+      weaponDamage * _qualityMult * enhanceMultiplier(enhanceLevel);
+  double get effectiveDefense =>
+      armorDefense * _qualityMult * enhanceMultiplier(enhanceLevel);
+
+  String get qualityTier {
+    if (qualityPct >= 115) return 'masterwork';
+    if (qualityPct >= 105) return 'superior';
+    if (qualityPct >= 95) return 'standard';
+    return 'worn';
+  }
 
   int get powerScore {
     final statTotal = bonusStats.str +
@@ -56,7 +94,8 @@ class GearItem {
         bonusStats: bonusStats,
         weaponDamage: weaponDamage,
         armorDefense: armorDefense,
-        enhanceLevel: enhanceLevel + 1,
+        enhanceLevel: min(maxEnhanceLevel, enhanceLevel + 1),
+        qualityPct: qualityPct,
         isCosmeticSpecial: isCosmeticSpecial,
       );
 
@@ -74,6 +113,7 @@ class GearItem {
         'weaponDamage': weaponDamage,
         'armorDefense': armorDefense,
         'enhanceLevel': enhanceLevel,
+        'qualityPct': qualityPct,
         'isCosmeticSpecial': isCosmeticSpecial,
       };
 
@@ -93,6 +133,7 @@ class GearItem {
         weaponDamage: (json['weaponDamage'] as num?)?.toDouble() ?? 0,
         armorDefense: (json['armorDefense'] as num?)?.toDouble() ?? 0,
         enhanceLevel: json['enhanceLevel'] as int? ?? 0,
+        qualityPct: (json['qualityPct'] as int? ?? 100).clamp(80, 120),
         isCosmeticSpecial: json['isCosmeticSpecial'] as bool? ?? false,
       );
 
@@ -167,6 +208,16 @@ class GearItem {
 
     int roll(double scale) => max(0, (rng.nextDouble() * scale * mult).round());
 
+    // Roll item Quality % (80–120%): Worn 45%, Standard 38%, Superior 14%, Masterwork 3%.
+    final qRoll = rng.nextDouble();
+    final qualityPct = qRoll < 0.45
+        ? 80 + rng.nextInt(15)
+        : (qRoll < 0.83
+              ? 95 + rng.nextInt(10)
+              : (qRoll < 0.97
+                    ? 105 + rng.nextInt(10)
+                    : 115 + rng.nextInt(6)));
+
     return GearItem(
       id: 'item_${serial}_${rng.nextInt(99999)}',
       name: '${rarity.label} $baseName',
@@ -182,6 +233,7 @@ class GearItem {
       ),
       weaponDamage: slot == EquipmentSlot.weapon ? 8 * mult : 0,
       armorDefense: slot == EquipmentSlot.armor ? 4.5 * mult : 0,
+      qualityPct: qualityPct,
       isCosmeticSpecial: rarity.index >= ItemRarity.legendary.index,
     );
   }

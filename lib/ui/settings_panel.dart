@@ -9,6 +9,8 @@ import '../core/models/enums.dart';
 import '../core/models/world_map_patch.dart';
 import '../engine/game_controller.dart';
 import '../engine/sfx_service.dart';
+import '../engine/world_map_sync.dart';
+import 'design_system.dart';
 import 'system_theme.dart';
 
 class SettingsPanel extends StatelessWidget {
@@ -16,153 +18,418 @@ class SettingsPanel extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onClose,
+    this.onToggleDebug,
+    this.onTogglePause,
   });
 
   final GameController controller;
   final VoidCallback onClose;
+  final VoidCallback? onToggleDebug;
+  final VoidCallback? onTogglePause;
 
   @override
   Widget build(BuildContext context) {
     final sim = controller.sim;
+    final inDungeon = sim.phase == GamePhase.inDungeon;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 420),
+        constraints: const BoxConstraints(maxWidth: 740, maxHeight: 356),
         child: Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.all(16),
-          decoration: SystemTheme.systemBox(accent: SystemTheme.border),
+          margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          decoration: SystemTheme.systemBox(accent: SgTokens.spectralCyan),
           child: Material(
             type: MaterialType.transparency,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.settings_outlined, color: SystemTheme.border),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          AppLocale.t('settings_title'),
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.settings_outlined,
+                        color: SgTokens.spectralCyan, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        AppLocale.t('settings_title'),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: onClose,
-                        icon: const Icon(Icons.close, color: Colors.white70),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                      padding: EdgeInsets.zero,
+                      onPressed: onClose,
+                      icon: const Icon(Icons.close, color: Colors.white70, size: 20),
+                    ),
+                  ],
+                ),
+                const Divider(color: Colors.white12, height: 10),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Left column: Gameplay & Language toggles
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _CompactSettingRow(
+                              icon: Icons.language,
+                              iconColor: SgTokens.spectralCyan,
+                              label: AppLocale.t('setting_language'),
+                              trailing: SizedBox(
+                                height: 30,
+                                child: OutlinedButton(
+                                  onPressed: AppLocale.toggle,
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    side: const BorderSide(color: SgTokens.spectralCyan),
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  child: Text(
+                                    AppLocale.isAr ? 'العربية / EN' : 'English / عربي',
+                                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _CompactSwitchRow(
+                              icon: Icons.track_changes,
+                              color: SgTokens.spectralCyan,
+                              label: AppLocale.t('setting_auto_aim'),
+                              value: sim.autoAimEnabled,
+                              onChanged: (v) {
+                                sim.autoAimEnabled = v;
+                                sim.saveVersion++;
+                                controller.frameTick.value++;
+                              },
+                            ),
+                            _CompactSwitchRow(
+                              icon: Icons.vibration,
+                              color: SgTokens.arcaneViolet,
+                              label: AppLocale.t('setting_haptics'),
+                              value: sim.hapticsEnabled,
+                              onChanged: (v) {
+                                sim.hapticsEnabled = v;
+                                sim.saveVersion++;
+                                controller.frameTick.value++;
+                              },
+                            ),
+                            _CompactSwitchRow(
+                              icon: Icons.volume_up_outlined,
+                              color: SgTokens.success,
+                              label: AppLocale.t('setting_sfx'),
+                              value: sim.sfxEnabled,
+                              onChanged: (v) {
+                                sim.sfxEnabled = v;
+                                SfxService.enabled = v;
+                                sim.saveVersion++;
+                                if (v) SfxService.tap();
+                                controller.frameTick.value++;
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const VerticalDivider(color: Colors.white12, width: 18),
+                      // Right column: Controls (Debug/Pause moved here), World tools & Reset
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _CompactSwitchRow(
+                              icon: Icons.grid_on,
+                              color: SgTokens.emberGold,
+                              label: AppLocale.t('setting_hitboxes'),
+                              value: sim.showDebugHitboxes,
+                              onChanged: (v) {
+                                sim.showDebugHitboxes = v;
+                                controller.frameTick.value++;
+                              },
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 36,
+                                    child: OutlinedButton.icon(
+                                      key: const Key('settings_debug_btn'),
+                                      onPressed: onToggleDebug,
+                                      icon: const Icon(Icons.bug_report,
+                                          size: 16, color: SgTokens.emberGold),
+                                      label: Text(
+                                        AppLocale.t('tt_debug'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: SgTokens.emberGold,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                                        side: BorderSide(
+                                          color: SgTokens.emberGold.withValues(alpha: 0.65),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 36,
+                                    child: OutlinedButton.icon(
+                                      key: const Key('settings_pause_btn'),
+                                      onPressed: inDungeon ? onTogglePause : null,
+                                      icon: Icon(
+                                        sim.paused ? Icons.play_arrow : Icons.pause,
+                                        size: 16,
+                                        color: inDungeon
+                                            ? SgTokens.parchment
+                                            : Colors.white24,
+                                      ),
+                                      label: Text(
+                                        sim.paused
+                                            ? AppLocale.t('resume')
+                                            : AppLocale.t('tt_pause'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: inDungeon
+                                              ? SgTokens.parchment
+                                              : Colors.white24,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                                        side: BorderSide(
+                                          color: inDungeon
+                                              ? Colors.white38
+                                              : Colors.white12,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (sim.phase == GamePhase.hub) ...[
+                              if (controller.worldSync case final sync?)
+                                _MapUpdates(
+                                  sync: sync,
+                                  controller: controller,
+                                ),
+                              if (kDebugMode)
+                                _MapImport(controller: controller),
+                            ],
+                            SizedBox(
+                              height: 34,
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  sim.resetProgress();
+                                  controller.frameTick.value++;
+                                  onClose();
+                                },
+                                icon: const Icon(Icons.restart_alt,
+                                    size: 16, color: SystemTheme.danger),
+                                label: Text(
+                                  AppLocale.t('setting_reset'),
+                                  style: const TextStyle(
+                                    color: SystemTheme.danger,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(
+                                    color: SystemTheme.danger.withValues(alpha: 0.7),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                  const Divider(color: Colors.white24, height: 14),
-                  if (kDebugMode && sim.phase == GamePhase.hub)
-                    _MapImport(controller: controller),
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.language, color: SystemTheme.border),
-                    title: Text(
-                      AppLocale.t('setting_language'),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                    trailing: OutlinedButton(
-                      onPressed: AppLocale.toggle,
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: SystemTheme.border),
-                        foregroundColor: Colors.white,
-                      ),
-                      child: Text(AppLocale.isAr ? 'العربية / EN' : 'English / عربي'),
-                    ),
-                  ),
-                  SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      AppLocale.t('setting_auto_aim'),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                    value: sim.autoAimEnabled,
-                    activeThumbColor: SystemTheme.border,
-                    onChanged: (v) {
-                      sim.autoAimEnabled = v;
-                      sim.saveVersion++;
-                      controller.frameTick.value++;
-                    },
-                  ),
-                  SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      AppLocale.t('setting_haptics'),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                    value: sim.hapticsEnabled,
-                    activeThumbColor: SystemTheme.violet,
-                    onChanged: (v) {
-                      sim.hapticsEnabled = v;
-                      sim.saveVersion++;
-                      controller.frameTick.value++;
-                    },
-                  ),
-                  SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      AppLocale.t('setting_sfx'),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                    value: sim.sfxEnabled,
-                    activeThumbColor: SystemTheme.success,
-                    onChanged: (v) {
-                      sim.sfxEnabled = v;
-                      SfxService.enabled = v;
-                      sim.saveVersion++;
-                      if (v) SfxService.tap();
-                      controller.frameTick.value++;
-                    },
-                  ),
-                  SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      AppLocale.t('setting_hitboxes'),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                    value: sim.showDebugHitboxes,
-                    activeThumbColor: SystemTheme.gold,
-                    onChanged: (v) {
-                      sim.showDebugHitboxes = v;
-                      controller.frameTick.value++;
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      sim.resetProgress();
-                      controller.frameTick.value++;
-                      onClose();
-                    },
-                    icon: const Icon(Icons.restart_alt, color: SystemTheme.danger),
-                    label: Text(
-                      AppLocale.t('setting_reset'),
-                      style: const TextStyle(color: SystemTheme.danger, fontWeight: FontWeight.w800),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: SystemTheme.danger.withValues(alpha: 0.7)),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CompactSettingRow extends StatelessWidget {
+  const _CompactSettingRow({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.trailing,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: iconColor, size: 17),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          trailing,
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactSwitchRow extends StatelessWidget {
+  const _CompactSwitchRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CompactSettingRow(
+      icon: icon,
+      iconColor: color,
+      label: label,
+      trailing: SizedBox(
+        height: 26,
+        child: Transform.scale(
+          scale: 0.8,
+          child: Switch(
+            value: value,
+            activeThumbColor: color,
+            onChanged: onChanged,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MapUpdates extends StatelessWidget {
+  const _MapUpdates({required this.sync, required this.controller});
+
+  final WorldMapSync sync;
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([sync, controller]),
+      builder: (context, _) {
+        final revision = controller.sim.mapRevision;
+        final latestPatch = sync.latest;
+        final latest = latestPatch?.revision;
+        final queued = latest != null && latest != revision;
+        final label = revision == null
+            ? AppLocale.t('world_bundled')
+            : AppLocale.t('world_published', {'revision': '$revision'});
+        final status = switch (sync.status) {
+          MapSyncStatus.idle => '',
+          MapSyncStatus.checking => AppLocale.t('world_checking'),
+          MapSyncStatus.current => queued ? '' : AppLocale.t('world_current'),
+          MapSyncStatus.failed => AppLocale.t('world_failed'),
+        };
+        final details = [
+          if (status.isNotEmpty) status,
+          if (queued) AppLocale.t('world_next', {'revision': '$latest'}),
+        ];
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F172A),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.cloud_outlined, color: SystemTheme.border, size: 16),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                    if (details.isNotEmpty)
+                      Text(details.join(' • '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white54, fontSize: 9.5)),
+                  ],
+                ),
+              ),
+              if (queued && latestPatch != null)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  padding: EdgeInsets.zero,
+                  tooltip: AppLocale.t('world_apply'),
+                  onPressed: () => controller.applyMapPatch(latestPatch),
+                  icon: const Icon(Icons.download_done, size: 16),
+                ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                padding: EdgeInsets.zero,
+                tooltip: AppLocale.t('world_refresh'),
+                onPressed: sync.status == MapSyncStatus.checking ? null : sync.refresh,
+                icon: const Icon(Icons.refresh, size: 16),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -197,27 +464,56 @@ class _MapImportState extends State<_MapImport> {
 
   @override
   Widget build(BuildContext context) {
-    final revision = widget.controller.sim.mapRevision;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.map_outlined, color: SystemTheme.border),
-      title: Text(AppLocale.t('editor_import')),
+    final revision = widget.controller.previewRevision;
+    return InkWell(
       onTap: _busy ? null : _pick,
-      subtitle: _failed
-          ? Text(AppLocale.t('editor_invalid'))
-          : revision == null
-              ? null
-              : Text(AppLocale.t('editor_applied', {'revision': '$revision'})),
-      trailing: revision == null
-          ? const Icon(Icons.file_open_outlined)
-          : IconButton(
-              tooltip: AppLocale.t('editor_revert'),
-              icon: const Icon(Icons.undo),
-              onPressed: _busy ? null : () {
-                widget.controller.applyMapPatch(null);
-                setState(() => _failed = false);
-              },
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0F172A),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.map_outlined, color: SystemTheme.border, size: 16),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(AppLocale.t('editor_import'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  if (_failed)
+                    Text(AppLocale.t('editor_invalid'),
+                        style: const TextStyle(color: SystemTheme.danger, fontSize: 9.5))
+                  else if (revision != null)
+                    Text(AppLocale.t('editor_applied', {'revision': '$revision'}),
+                        style: const TextStyle(color: SgTokens.success, fontSize: 9.5)),
+                ],
+              ),
             ),
+            if (revision == null)
+              const Icon(Icons.file_open_outlined, size: 16, color: Colors.white54)
+            else
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                padding: EdgeInsets.zero,
+                tooltip: AppLocale.t('editor_revert'),
+                icon: const Icon(Icons.undo, size: 16),
+                onPressed: _busy ? null : () {
+                  widget.controller.applyMapPatch(null);
+                  setState(() => _failed = false);
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

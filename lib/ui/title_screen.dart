@@ -98,19 +98,23 @@ class _TitleScreenState extends State<TitleScreen>
                     ],
                   ),
                   const Spacer(),
-                  Text(
-                    AppLocale.t('app_title'),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 44,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 3,
-                      shadows: [
-                        Shadow(color: SystemTheme.border, blurRadius: 24),
-                        Shadow(color: SystemTheme.violet, blurRadius: 40),
-                      ],
-                    ),
-                  ),
+                  Builder(builder: (context) {
+                    final h = MediaQuery.sizeOf(context).height;
+                    final titleSize = (h * 0.105).clamp(28.0, 44.0).toDouble();
+                    return Text(
+                      AppLocale.t('app_title'),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: titleSize,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 3,
+                        shadows: const [
+                          Shadow(color: SystemTheme.border, blurRadius: 24),
+                          Shadow(color: SystemTheme.violet, blurRadius: 40),
+                        ],
+                      ),
+                    );
+                  }),
                   const SizedBox(height: 8),
                   Text(
                     AppLocale.t('app_subtitle'),
@@ -140,12 +144,14 @@ class _TitleScreenState extends State<TitleScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    AppLocale.t('debug_tip'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
+                  if (kDebugMode) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      AppLocale.t('debug_tip'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white38, fontSize: 11),
+                    ),
+                  ],
                   const Spacer(),
                 ],
               ),

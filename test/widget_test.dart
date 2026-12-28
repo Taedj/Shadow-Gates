@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
 import 'package:shadow_gates/core/models/commands.dart';
@@ -20,14 +21,20 @@ void main() {
     await tester.tap(find.text('اضغط للاستيقاظ'));
     await tester.pump(const Duration(milliseconds: 80));
 
-    expect(find.byTooltip('دخول البوابة'), findsOneWidget);
-    expect(find.byTooltip('المتجر'), findsOneWidget);
+    expect(find.text('المدينة الرئيسية'), findsOneWidget);
+    expect(find.byTooltip('دخول البوابة'), findsNothing);
+    expect(find.byTooltip('المتجر'), findsNothing);
 
-    // Toggle to English and verify
-    await tester.tap(find.text('EN'));
+    // Toggle to English via Settings (Language moved into Settings)
+    await tester.tap(find.byKey(const Key('hud_settings')));
     await tester.pump(const Duration(milliseconds: 80));
-    expect(find.byTooltip('ENTER GATE'), findsOneWidget);
-    expect(find.byTooltip('SHOP'), findsOneWidget);
+    await tester.tap(find.text('العربية / EN'));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text('Main City'), findsOneWidget);
+    expect(find.byTooltip('ENTER GATE'), findsNothing);
+    expect(find.byTooltip('SHOP'), findsNothing);
     AppLocale.setLanguage(AppLanguage.ar);
   });
 
@@ -80,9 +87,9 @@ void main() {
     sim.dismissStory();
     expect(sim.activeStoryTitle, isNull);
 
-    // Guaranteed Epic craft using Shards + Gold
-    sim.economy.shadowShards = 50;
-    sim.economy.gold = 500;
+    // Guaranteed Epic craft using Shards + Gold (P-B rebalanced cost)
+    sim.economy.shadowShards = 85;
+    sim.economy.gold = 2800;
     sim.applyCommand(const GameCommand(
       type: CommandType.craftGuaranteedGear,
       targetRarity: ItemRarity.epic,
@@ -103,6 +110,13 @@ void main() {
   test('Phase C: Biome hazards spawn per Gate Rank', () {
     final sim = GameSimulation(seed: 21);
     sim.economy.gateKeys = 10;
+    sim.level = 90;
+    sim.hunterClass = HunterClass.monarch;
+    sim.subEvolution = SubEvolution.legionCommander;
+    sim.bestTowerFloor = 30;
+    for (final r in GateRank.values) {
+      sim.economy.gateClears[r.name] = 35;
+    }
 
     sim.applyCommand(const GameCommand(type: CommandType.enterGate, gateRank: GateRank.d));
     expect(sim.hazards, isNotEmpty);
@@ -118,6 +132,7 @@ void main() {
 
     // Enter E-Rank -> spawns glowing resource nodes
     sim.applyCommand(const GameCommand(type: CommandType.enterGate, gateRank: GateRank.e));
+    sim.dismissStory(); // System prologue message auto-pauses until OK
     expect(sim.resourceNodes.length, 4);
 
     // Move player directly onto first 2 nodes to gather them
@@ -160,8 +175,9 @@ void main() {
       y: 0,
     );
     sim.shadows.add(sh);
-    sim.economy.shadowShards = 100;
-    sim.economy.materials[ResourceKind.abyssHeart] = 2;
+    // P-C rebalanced Shadow evolution total: 35 + 120 + 350 = 505 shards, 5 Abyss Hearts
+    sim.economy.shadowShards = 505;
+    sim.economy.materials[ResourceKind.abyssHeart] = 5;
 
     // Soldier -> Knight -> Elite -> Commander
     sim.applyCommand(const GameCommand(type: CommandType.evolveShadow, shadowId: 'sh_test'));
@@ -250,9 +266,9 @@ void main() {
 
   test('GDD §4 & §10.2: Full-scale XP curve & Daily System Trial Streak', () {
     final sim = GameSimulation(seed: 202);
-    expect(sim.xpToNextLevel, 60);
+    expect(sim.xpToNextLevel, 180);
     sim.level = 10;
-    expect(sim.xpToNextLevel, greaterThan(900));
+    expect(sim.xpToNextLevel, greaterThan(7000));
 
     sim.dailyKills = 10;
     sim.dailyGathers = 3;
@@ -267,6 +283,7 @@ void main() {
 
   test('GDD §3.2 & §10.2: Class Sub-Evolutions & Weekly Red Gate Affix', () {
     final sim = GameSimulation(seed: 303);
+    sim.level = 40;
     final baseCritMult = sim.derived.critMultiplier;
     sim.applyCommand(const GameCommand(
       type: CommandType.changeSubEvolution,
@@ -354,6 +371,7 @@ void main() {
   test('Smart Auto-Battle moves toward enemies and triggers skills', () {
     final sim = GameSimulation(seed: 707);
     sim.applyCommand(const GameCommand(type: CommandType.enterGate, gateRank: GateRank.e));
+    sim.dismissStory(); // System prologue message auto-pauses until OK
     sim.autoBattleEnabled = true;
 
     final startX = sim.playerX;

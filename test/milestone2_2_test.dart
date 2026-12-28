@@ -21,6 +21,13 @@ void main() {
     expect(len, closeTo(1.0, 0.05));
   });
 
+  test('dragging beyond the ring preserves the original bearing', () {
+    final out = normalizeJoystick(const Offset(96, 48), 48, 8);
+    expect(out.dx / out.dy, closeTo(2, 1e-6));
+    expect(out.dx * out.dx + out.dy * out.dy, closeTo(1, 1e-6));
+    expect(normalizeJoystick(Offset.zero, 48, 0).dx, 0);
+  });
+
   test('joystick release via zero delta', () {
     final out = normalizeJoystick(Offset.zero, 48, 8);
     expect(out.dx, 0);

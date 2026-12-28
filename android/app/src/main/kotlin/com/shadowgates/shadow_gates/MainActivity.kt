@@ -2,6 +2,10 @@ package com.shadowgates.shadow_gates
 
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.media.AudioAttributes
+import android.media.SoundPool
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,9 +15,15 @@ class MainActivity : FlutterActivity() {
     private val mapRequest = 7643
     private var pending: MethodChannel.Result? = null
     private var apkUpdater: GitHubApkUpdater? = null
+    private var soundPool: SoundPool? = null
+    private val soundIds = mutableMapOf<String, Int>()
+    private val loadingClips = mutableMapOf<Int, Pair<String, MethodChannel.Result>>()
+    private val soundTimeouts = Handler(Looper.getMainLooper())
+    private val allowedClips = setOf("arise", "crit", "dash", "domain", "level_up", "slash")
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        setupSfxChannel(flutterEngine)
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         apkUpdater = GitHubApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shadow_gates/maps")
@@ -38,7 +48,79 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun setupSfxChannel(flutterEngine: FlutterEngine) {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val pool = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attrs).build()
+        soundPool = pool
+        pool.setOnLoadCompleteListener { loadedPool, id, status ->
+            val (clip, reply) = loadingClips.remove(id) ?: return@setOnLoadCompleteListener
+            if (status == 0) {
+                soundIds.put(clip, id)?.let { previous -> loadedPool.unload(previous) }
+                reply.success(null)
+            } else {
+                loadedPool.unload(id)
+                reply.error("decode", "Cannot decode $clip", null)
+            }
+        }
+        for (clip in allowedClips) {
+            runCatching {
+                assets.openFd("flutter_assets/assets/sfx/$clip.wav").use { afd ->
+                    soundIds[clip] = pool.load(afd, 1)
+                }
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shadow_gates/sfx")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> {
+                        val clip = call.argument<String>("clip")
+                        val id = if (clip != null) soundIds[clip] else null
+                        if (id != null) {
+                            pool.play(id, 0.85f, 0.85f, 1, 0, 1.0f)
+                        }
+                        result.success(null)
+                    }
+                    "loadOverride" -> {
+                        val clip = call.argument<String>("clip")
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (clip == null || clip !in allowedClips || bytes == null || bytes.size !in 1..2_000_000) {
+                            result.error("invalid_clip", "Invalid audio slot or size", null)
+                        } else if (loadingClips.values.any { it.first == clip }) {
+                            result.error("busy", "Audio clip is loading", null)
+                        } else {
+                            try {
+                                val file = java.io.File(cacheDir, "sfx_$clip.wav")
+                                file.writeBytes(bytes)
+                                val id = pool.load(file.absolutePath, 1)
+                                check(id != 0) { "SoundPool rejected $clip" }
+                                loadingClips[id] = clip to result
+                                soundTimeouts.postDelayed({
+                                    val request = loadingClips.remove(id)
+                                    if (request != null) {
+                                        pool.unload(id)
+                                        request.second.error("timeout", "Audio load timed out", null)
+                                    }
+                                }, 10000L)
+                            } catch (error: Exception) {
+                                result.error("audio", error.message, null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        soundTimeouts.removeCallbacksAndMessages(null)
+        loadingClips.values.forEach { it.second.error("closed", "Audio stopped", null) }
+        loadingClips.clear()
+        soundPool?.release()
+        soundPool = null
+        soundIds.clear()
         apkUpdater?.close()
         apkUpdater = null
         super.cleanUpFlutterEngine(flutterEngine)

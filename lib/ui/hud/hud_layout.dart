@@ -127,7 +127,7 @@ class HudLayout {
     final top = safePadding.top + metrics.margin;
     final bottom = h - safePadding.bottom - metrics.margin;
 
-    // Top-left: overlapping portrait + compact status panel.
+    // Top-left: side-by-side portrait + compact status panel (no overlap).
     final portraitRect = Rect.fromLTWH(
       left,
       top,
@@ -135,10 +135,9 @@ class HudLayout {
       metrics.portraitDiameter,
     );
     final statusPanelRect = Rect.fromLTWH(
-      portraitRect.left +
-          metrics.portraitDiameter -
-          metrics.portraitOverlap,
-      portraitRect.top + metrics.portraitDiameter * 0.20,
+      portraitRect.right + metrics.gap,
+      portraitRect.top +
+          (metrics.portraitDiameter - metrics.statusPanelHeight) / 2,
       metrics.statusPanelWidth,
       metrics.statusPanelHeight,
     );
@@ -201,10 +200,11 @@ class HudLayout {
       metrics.currencyHeight,
     );
 
-    // Bottom-left joystick.
+    // Bottom-left joystick, lifted slightly off the extreme bottom edge.
+    final joystickBottomLift = (h * 0.045).clamp(14.0, 26.0).toDouble();
     final joystickRect = Rect.fromLTWH(
       left,
-      bottom - metrics.joystickDiameter,
+      bottom - metrics.joystickDiameter - joystickBottomLift,
       metrics.joystickDiameter,
       metrics.joystickDiameter,
     );
@@ -324,14 +324,14 @@ class HudLayout {
         (metrics.regionHeight * 0.86).clamp(20.0, 28.0).toDouble();
     final hubStoryRect = Rect.fromLTWH(
       storyCenterX - storyWidth / 2,
-      questPillRect.top - metrics.gap - storyHeight,
+      questPillTouchRect.top - metrics.gap - storyHeight,
       storyWidth,
       storyHeight,
     );
 
-    final popupWidth = (w * 0.16).clamp(118.0, 170.0).toDouble();
-    final popupItemHeight = (h * 0.085).clamp(30.0, 40.0).toDouble();
-    final popupHeight = popupItemHeight * 5 + 8.0;
+    final popupWidth = (w * 0.21).clamp(146.0, 200.0).toDouble();
+    final popupItemHeight = (h * 0.10).clamp(36.0, 44.0).toDouble();
+    final popupHeight = popupItemHeight * 5 + 10.0;
     final popupTop = math.max(
       settingsRect.bottom,
       menuRect.bottom,
@@ -400,22 +400,8 @@ class HudLayout {
   double get questPillWidth => questPillRect.width;
 
   /// Every interactive hit area (circular controls and the quest pill).
+  /// Note: Language / Debug / Pause shortcuts live inside Settings now.
   List<HudHitArea> get hitAreas => [
-        HudHitArea.circle(
-          'shortcut_lang',
-          shortcutRects[0].center,
-          metrics.shortcutHitRadius,
-        ),
-        HudHitArea.circle(
-          'shortcut_debug',
-          shortcutRects[1].center,
-          metrics.shortcutHitRadius,
-        ),
-        HudHitArea.circle(
-          'shortcut_pause',
-          shortcutRects[2].center,
-          metrics.shortcutHitRadius,
-        ),
         HudHitArea.circle(
           'settings',
           settingsRect.center,

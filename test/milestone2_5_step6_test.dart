@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
+import 'package:shadow_gates/core/models/commands.dart';
 import 'package:shadow_gates/core/models/enums.dart';
 import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/dungeon_painter.dart';
@@ -95,8 +96,15 @@ void main() {
             findsOneWidget,
           );
           expect(city, findsNothing);
+          // The source touch is still down. Its movement and later release
+          // must leave a new joystick gesture in the destination alone.
           await touch.moveBy(const Offset(0, -12));
+          expect(sim.moveInputY, 0);
+          final newTouch = await tester.startGesture(tester.getCenter(joystick));
+          await newTouch.moveBy(const Offset(40, 0));
           await touch.up();
+          expect(sim.moveInputX, isPositive);
+          await newTouch.up();
           final position = sim.playerY;
           await pumpWorld(tester);
           expect(sim.playerY, position);
@@ -144,11 +152,41 @@ void main() {
     },
   );
 
+  testWidgets('backgrounding clears a held touch and its pending dash', (
+    tester,
+  ) async {
+    final sim = await openGame(tester, const Size(844, 390), AppLanguage.en);
+    final held = await tester.startGesture(tester.getCenter(joystick));
+    await held.moveBy(const Offset(38, 0));
+    expect(sim.moveInputX, isPositive);
+    sim.dashTimer = 0.2;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(
+      AppLifecycleState.resumed,
+    ));
+    expect(sim.moveInputX, 0);
+    expect(sim.dashTimer, 0);
+    await tester.pump();
+    expect(joystick, findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await held.moveBy(const Offset(12, 0));
+    expect(sim.moveInputX, 0);
+    final next = await tester.startGesture(tester.getCenter(joystick));
+    await next.moveBy(const Offset(-36, 0));
+    await held.up();
+    expect(sim.moveInputX, isNegative);
+    await next.up();
+    expect(sim.moveInputX, 0);
+  });
+
   testWidgets(
     'Gate entry keeps dungeon touch controls and pause clears input',
     (tester) async {
       final sim = await openGame(tester, const Size(844, 390), AppLanguage.en);
-      await tester.tap(find.byTooltip(AppLocale.t('enter_gate')));
+      await tester.tap(find.byKey(const Key('hud_menu')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('hud_menu_item_gates')));
       await tester.pump();
       await tester.tap(find.text(AppLocale.t('enter_free')).first);
       await tester.pump();
@@ -164,7 +202,10 @@ void main() {
       final touch = await tester.startGesture(tester.getCenter(joystick));
       await touch.moveBy(const Offset(40, 0));
       expect(sim.moveInputX, isPositive);
-      await tester.tap(find.byTooltip(AppLocale.t('tt_pause')));
+      // Pause via Settings (closes Settings and shows Pause overlay)
+      await tester.tap(find.byKey(const Key('hud_settings')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('settings_pause_btn')));
       await tester.pump();
       expect(joystick, findsNothing);
       expect(sim.moveInputX, 0);
@@ -173,6 +214,60 @@ void main() {
       await tester.pump();
       expect(joystick, findsOneWidget);
       expect(sim.moveInputX, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Combat HUD buttons execute skills and potions in wilderness_north only',
+    (tester) async {
+      final sim = await openGame(tester, const Size(844, 390), AppLanguage.en);
+
+      // Main City blocks combat actions.
+      expect(sim.overworldRegionId, 'city_main');
+      expect(sim.canUseCombatActions, isFalse);
+      final mpCity = sim.playerMp;
+      sim.applyCommand(
+        const GameCommand(type: CommandType.skill, skill: SkillId.slash),
+      );
+      expect(sim.playerMp, mpCity);
+      expect(sim.skillCooldowns[SkillId.slash] ?? 0, 0);
+
+      // Travel to Northern Wilderness.
+      sim.playerY = -28;
+      await pumpWorld(tester);
+      await tester.tap(find.byKey(const Key('hud_primary_action')));
+      await pumpWorld(tester);
+      expect(sim.overworldRegionId, 'wilderness_north');
+      expect(sim.canUseCombatActions, isTrue);
+
+      // Move slightly south away from the door so primary button is Slash.
+      sim.playerY = 46;
+      await pumpWorld(tester);
+
+      // Slash executes (0 MP cost) and starts cooldown + slash arc.
+      await tester.tap(find.byKey(const Key('hud_primary_action')));
+      await tester.pump();
+      expect(sim.skillCooldowns[SkillId.slash] ?? 0, greaterThan(0));
+      expect(sim.slashArcs, isNotEmpty);
+
+      // Dash executes, spends MP, and moves the player.
+      final mpBefore = sim.playerMp;
+      final yBeforeDash = sim.playerY;
+      sim.facingX = 0;
+      sim.facingY = -1;
+      await tester.tap(find.byKey(const Key('hud_radial_dash')));
+      await pumpWorld(tester);
+      expect(sim.skillCooldowns[SkillId.dash] ?? 0, greaterThan(0));
+      expect(sim.playerMp, lessThan(mpBefore));
+      expect(sim.playerY, lessThan(yBeforeDash));
+
+      // HP potion button consumes a potion.
+      final hpPotsBefore = sim.economy.hpPotions;
+      await tester.tap(find.byKey(const Key('hud_radial_hp_potion')));
+      await pumpWorld(tester);
+      expect(sim.economy.hpPotions, hpPotsBefore - 1);
+
       expect(tester.takeException(), isNull);
     },
   );

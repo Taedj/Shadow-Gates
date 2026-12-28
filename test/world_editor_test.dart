@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,7 +9,10 @@ import 'package:shadow_gates/core/models/commands.dart';
 import 'package:shadow_gates/core/models/world_map_patch.dart';
 import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/game_controller.dart';
+import 'package:shadow_gates/engine/iso_projection.dart';
+import 'package:shadow_gates/engine/overworld_renderer.dart';
 import 'package:shadow_gates/engine/save_store.dart';
+import 'package:shadow_gates/engine/world_map_sync.dart';
 import 'package:shadow_gates/ui/settings_panel.dart';
 
 // Exported by the browser editor after dragging the city door, moving the
@@ -52,6 +56,304 @@ const exported = '''
 ''';
 
 void main() {
+  final revision2 = exported.replaceFirst('"revision": 1', '"revision": 2');
+
+  WorldMapPatch builderPatch(
+    List<Map<String, dynamic>> solids, {
+    Map<String, dynamic>? rules,
+    Map<String, dynamic>? prop,
+  }) {
+    final data = jsonDecode(exported) as Map<String, dynamic>;
+    data['schemaVersion'] = 3;
+    final city = data['maps']['city_main'];
+    city['solids'] = solids;
+    if (rules != null) city['rules'] = rules;
+    if (prop != null) city['objects']['city_main_prop_1'] = prop;
+    return WorldMapPatch.parsePublished(jsonEncode(data));
+  }
+
+  test('walking and fast dashes stop at thin walls and slide along them', () {
+    final patch = builderPatch(
+      [
+        {
+          'type': 'wall',
+          'points': [
+            [2, -12],
+            [2, 12],
+          ],
+          'radius': 0.01,
+        },
+      ],
+      rules: {
+        'combat': true,
+        'terrain': 'stone',
+        'speed': 5,
+        'doorRadius': 3,
+        'discoveryRadius': 10,
+      },
+    );
+    final sim = GameSimulation()..applyMapPatch(patch);
+    final map = sim.overworldMap;
+    expect(sim.canUseCombatActions, isTrue);
+    expect(map.terrain, 'stone');
+    expect(map.travelDoors.single.radius, 3);
+    expect(map.discoveryRadius, 10);
+    final diagonal = map.move(-9, 0, 10, 6);
+    expect(diagonal.x, closeTo(1.63, 0.001));
+    expect(diagonal.y, closeTo(6, 0.001));
+    expect(map.move(8, 1, -8, 1).x, closeTo(2.37, 0.001));
+    sim.dashTimer = 0.3;
+    sim.tick(0.05);
+    expect(sim.playerX, closeTo(1.63, 0.001));
+    sim.dashTimer = 0;
+    sim.moveInputX = 1;
+    sim.tick(0.05);
+    expect(sim.playerX, closeTo(1.63, 0.001));
+    sim.moveInputX = -1;
+    sim.tick(0.05);
+    expect(sim.playerX, lessThan(1));
+    sim.applyMapPatch(null);
+    expect(sim.overworldMap.solids, isEmpty);
+    expect(sim.canUseCombatActions, isFalse);
+  });
+
+  test('solid bodies follow scaled artwork and deactivate off map', () {
+    final body = {
+      'type': 'circle',
+      'objectId': 'city_main_prop_1',
+      'points': [
+        [1, 0],
+      ],
+      'radius': 1,
+    };
+    final prop = <String, dynamic>{
+      'position': [5, 0],
+      'scale': 2,
+      'kind': 'gateArch',
+      'skin': 'hub_portal',
+    };
+    final patch = builderPatch([body], prop: prop);
+    final city = patch.maps['city_main']!;
+    expect(patch.objects['city_main']!.last.variant, 'hub_portal');
+    expect(city.solids.single.points.first.x, 7);
+    expect(city.move(0, 0, 25, 0).x, closeTo(4.64, 0.001));
+    expect(city.move(0, 4, 25, 4).x, 25);
+    expect(patch.maps['wilderness_north']!.solids, isEmpty);
+    prop['position'] = [100, 100];
+    expect(builderPatch([body], prop: prop).maps['city_main']!.solids, isEmpty);
+    expect(() => builderPatch([body]), throwsFormatException);
+  });
+
+  test('filled freehand shapes protect arrivals, edges and concave gaps', () {
+    final patch = builderPatch([
+      {
+        'type': 'polygon',
+        'radius': 0,
+        'points': [
+          [-2, -2],
+          [4, -2],
+          [4, 1],
+          [1, 1],
+          [1, 4],
+          [-2, 4],
+        ],
+      },
+      {
+        'type': 'circle',
+        'radius': 20,
+        'points': [
+          [0, 0],
+        ],
+        'enabled': false,
+      },
+    ]);
+    final sim = GameSimulation()..applyMapPatch(patch);
+    final map = sim.overworldMap;
+    final zone = map.solids.single;
+    expect(zone.covers(0, 0), isTrue);
+    expect(zone.covers(2, 2), isFalse);
+    expect(zone.covers(sim.playerX, sim.playerY), isFalse);
+    expect(map.move(-10, 0, 10, 0).x, closeTo(-2.36, 0.001));
+    expect(map.move(3, 4, 3, -10).y, closeTo(1.36, 0.001));
+    expect(
+      () => builderPatch([
+        {
+          'type': 'wall',
+          'radius': 0.2,
+          'points': [
+            [2, 2],
+          ],
+        },
+      ]),
+      throwsFormatException,
+    );
+    expect(() => builderPatch([], rules: {'speed': -1}), throwsFormatException);
+  });
+
+  test('legacy maps hide markers outside the oval and show moved props', () {
+    final source = exported
+        .replaceFirst('[0, -3.8]', '[-30, -30]')
+        .replaceFirst('[-6, 2]', '[-30, 0]');
+    final sim = GameSimulation()
+      ..applyMapPatch(WorldMapPatch.parsePublished(source));
+    expect(sim.visibleMapLandmarks.map((marker) => marker.id), ['guild_hall']);
+    final hall = sim.overworldObjects.singleWhere(
+      (object) => object.id == 'city_main_guild_hall',
+    );
+    expect(hall.authored, isTrue);
+    expect(hall.x, -30);
+  });
+
+  test(
+    'v2 keeps off-map coordinates and changes props without changing saves',
+    () {
+      final data = jsonDecode(revision2) as Map<String, dynamic>;
+      data['schemaVersion'] = 2;
+      final maps = data['maps'] as Map<String, dynamic>;
+      final city = maps['city_main'] as Map<String, dynamic>;
+      final objects = city['objects'] as Map<String, dynamic>;
+      objects['city_main_gate_portal'] = [0, -36];
+      objects.remove('city_main_guild_hall');
+      objects['city_main_north_gate'] = [32, -28];
+      objects['city_main_prop_1'] = {
+        'position': [4, 4],
+        'kind': 'tree',
+        'radius': 2,
+        'height': 8,
+        'scale': 1.2,
+      };
+      city['spawns']['plaza'] = [200, 0];
+      maps['wilderness_north']['size'] = [64, 64];
+      final patch = WorldMapPatch.parsePublished(jsonEncode(data));
+      final sim = GameSimulation();
+      final save = sim.exportSaveJson();
+      sim.applyMapPatch(patch);
+      expect(sim.playerX, 30);
+      expect(sim.overworldMap.spawnPoints['plaza']?.x, 200);
+      expect(sim.overworldMap.travelDoors, isEmpty);
+      expect(sim.overworldMap.landmarks, isEmpty);
+      expect(
+        sim.overworldObjects.any((o) => o.id == 'city_main_guild_hall'),
+        isFalse,
+      );
+      expect(
+        sim.overworldObjects.singleWhere((o) => o.variant == 'hub_portal').y,
+        -36,
+      );
+      const viewport = Size(844, 390);
+      const projection = IsoProjection(
+        center: Offset(422, 195),
+        scale: 2,
+        cameraX: 0,
+        cameraY: 0,
+      );
+      final visible = OverworldRenderer().visibleProps(
+        viewport,
+        projection,
+        sim.overworldRegionId,
+        objects: sim.overworldObjects,
+        map: sim.overworldMap,
+      );
+      expect(visible.any((o) => o.variant == 'hub_portal'), isFalse);
+      expect(visible.singleWhere((o) => o.id == 'city_main_prop_1').scale, 1.2);
+      // Resizing can leave unedited props outside the new boundary too.
+      const north = 'wilderness_north';
+      final resized = OverworldRenderer().visibleProps(
+        viewport,
+        projection,
+        north,
+        objects: patch.objects[north],
+        map: patch.maps[north],
+      );
+      expect(resized.map((o) => o.id), [
+        'wilderness_north_old_tree',
+        'wilderness_north_standing_stone',
+      ]);
+      expect(sim.exportSaveJson(), save);
+    },
+  );
+
+  test(
+    'world updates are serialized, persisted and pinned to a session',
+    () async {
+      final response = Completer<String>();
+      var fetches = 0;
+      var cache = [exported];
+      final sync = WorldMapSync(
+        cached: cache,
+        persist: (revisions) async => cache = revisions,
+        fetch: () {
+          fetches++;
+          return response.future;
+        },
+      );
+      final request = sync.refresh();
+      final controller = GameController(worldSync: sync);
+      addTearDown(controller.dispose);
+      final save = controller.sim.exportSaveJson();
+      await sync.refresh();
+      expect(fetches, 1);
+      response.complete(revision2);
+      await request;
+      expect(cache, [revision2, exported]);
+      expect(controller.sim.mapRevision, 1);
+      expect(sync.latest?.revision, 2);
+      controller.applyMapPatch(WorldMapPatch.parse(revision2));
+      expect(controller.previewRevision, 2);
+      controller.applyMapPatch(null);
+      expect(controller.sim.mapRevision, 1);
+      expect(controller.sim.exportSaveJson(), save);
+
+      final offline = WorldMapSync(
+        cached: cache,
+        persist: (_) async => fail('Offline startup wrote to the cache'),
+        fetch: () async => throw TimeoutException('offline'),
+      );
+      await offline.refresh();
+      final next = GameController(worldSync: offline);
+      addTearDown(next.dispose);
+      expect(next.sim.mapRevision, 2);
+      expect(offline.status, MapSyncStatus.failed);
+    },
+  );
+
+  test(
+    'incomplete, stale or unwritable updates preserve the last good map',
+    () async {
+      final partial = jsonDecode(revision2) as Map<String, dynamic>;
+      partial['maps'].remove('city_main');
+      final bad = jsonEncode(partial);
+      var writes = 0;
+      var source = bad;
+      final sync = WorldMapSync(
+        cached: ['{', exported],
+        persist: (_) async {
+          writes++;
+          throw const FormatException('write failed');
+        },
+        fetch: () async => source,
+      );
+      expect(sync.latest?.revision, 1);
+      await sync.refresh();
+      expect(sync.status, MapSyncStatus.failed);
+      expect(writes, 0);
+      source = revision2;
+      await sync.refresh();
+      expect(writes, 1);
+      expect(sync.status, MapSyncStatus.failed);
+      expect(sync.latest?.revision, 1);
+      for (final response in [revision2, exported]) {
+        final fresh = WorldMapSync(
+          cached: [revision2, exported],
+          persist: (_) async => fail('Replaced a newer or identical revision'),
+          fetch: () async => response,
+        );
+        await fresh.refresh();
+        expect(fresh.latest?.revision, 2);
+      }
+    },
+  );
+
   test(
     'editor package drives props, paths, interaction and the return trip',
     () {
@@ -90,7 +392,7 @@ void main() {
     final sim = GameSimulation()..applyMapPatch(WorldMapPatch.parse(exported));
     final active = sim.overworldMap;
     for (final invalid in [
-      exported.replaceFirst('"schemaVersion": 1', '"schemaVersion": 2'),
+      exported.replaceFirst('"schemaVersion": 1', '"schemaVersion": 5'),
       exported.replaceFirst('north_gate_arrival', 'unknown'),
       exported.replaceFirst('[6, -28]', '[0, -30]'),
       exported.replaceFirst('[8, 53]', '[0, 56]'),
@@ -116,7 +418,12 @@ void main() {
         final originalLanguage = AppLocale.current.value;
         AppLocale.setLanguage(language);
         SaveStore.resetForTesting();
-        final controller = GameController();
+        final sync = WorldMapSync(
+          cached: const [],
+          persist: (_) async {},
+          fetch: () async => revision2,
+        );
+        final controller = GameController(worldSync: sync);
         const picker = MethodChannel('shadow_gates/maps');
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(picker, (call) async {
@@ -141,12 +448,25 @@ void main() {
             ),
           ),
         );
+        await tester.tap(find.byTooltip(AppLocale.t('world_refresh')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(AppLocale.t('world_next', {'revision': '2'})),
+          findsOneWidget,
+        );
+        expect(controller.sim.mapRevision, isNull);
+        await tester.tap(find.byTooltip(AppLocale.t('world_apply')));
+        await tester.pumpAndSettle();
+        expect(controller.sim.mapRevision, 2);
+        expect(controller.previewRevision, 2);
+        expect(find.byTooltip(AppLocale.t('world_apply')), findsNothing);
         await tester.tap(find.text(AppLocale.t('editor_import')));
         await tester.pumpAndSettle();
         expect(controller.sim.mapRevision, 1);
         await tester.tap(find.byTooltip(AppLocale.t('editor_revert')));
         await tester.pumpAndSettle();
         expect(controller.sim.mapRevision, isNull);
+        expect(sync.latest?.revision, 2);
         expect(tester.takeException(), isNull);
       });
     }

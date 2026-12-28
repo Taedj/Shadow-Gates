@@ -423,7 +423,7 @@ void main() {
           find.byKey(const Key('corrupt_save_recovery_screen')),
           findsOneWidget,
         );
-        expect(find.byTooltip(AppLocale.t('enter_gate')), findsNothing);
+        expect(find.byKey(const Key('hud_menu')), findsNothing);
         expect(writes, isEmpty);
         expect(SaveStore.load(), _corruptSave);
 
@@ -437,7 +437,7 @@ void main() {
           find.byKey(const Key('corrupt_save_recovery_screen')),
           findsNothing,
         );
-        expect(find.byTooltip(AppLocale.t('enter_gate')), findsWidgets);
+        expect(find.byKey(const Key('hud_menu')), findsOneWidget);
         expect(SaveStore.load(), valid);
         expect(writes, isEmpty);
         expect(find.byKey(const Key('save_status_failed')), findsNothing);
@@ -557,7 +557,7 @@ void main() {
           findsNothing,
         );
         expect(find.byKey(const Key('recovery_confirm_dialog')), findsNothing);
-        expect(find.byTooltip(AppLocale.t('enter_gate')), findsWidgets);
+        expect(find.byKey(const Key('hud_menu')), findsOneWidget);
         expect(writes.first, SaveStore.recoveryBackupKey);
         final activeIndex = writes.indexOf(SaveStore.saveKey);
         expect(activeIndex, greaterThan(0));

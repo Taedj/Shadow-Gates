@@ -183,8 +183,9 @@ class HudMinimapPainter extends CustomPainter {
     final bounds = map.bounds;
     final spanX = math.max(1e-3, bounds.maxX - bounds.minX);
     final spanY = math.max(1e-3, bounds.maxY - bounds.minY);
-    // Fit all four corners inside the disc and preserve map aspect ratio.
-    final scale = rect.width * 0.85 / math.sqrt(spanX * spanX + spanY * spanY);
+    // Fit the circular/elliptical territory neatly inside the circular minimap disc.
+    final maxSpan = math.max(spanX, spanY);
+    final scale = (rect.width * 0.88) / maxSpan;
     final groundRect = Rect.fromCenter(
       center: rect.center,
       width: spanX * scale,
@@ -196,20 +197,16 @@ class HudMinimapPainter extends CustomPainter {
       return origin + Offset(x - bounds.minX, y - bounds.minY) * scale;
     }
 
-    // Ground tint from the centralized map asset id.
+    // Ground tint from the centralized map asset id, clipped to real oval shape.
     final groundTint = map.groundAssetId.contains('moss')
         ? const Color(0xFF1F3B2D)
         : SgTokens.slate;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(groundRect, const Radius.circular(7)),
-      Paint()..color = groundTint.withValues(alpha: 0.50),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(groundRect, const Radius.circular(7)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = accent.withValues(alpha: 0.28),
+    final ovalPath = Path()..addOval(groundRect);
+    canvas.save();
+    canvas.clipPath(ovalPath);
+    canvas.drawOval(
+      groundRect,
+      Paint()..color = groundTint.withValues(alpha: 0.56),
     );
     // Faint grid for scale.
     final gridPaint = Paint()
@@ -229,6 +226,14 @@ class HudMinimapPainter extends CustomPainter {
         gridPaint,
       );
     }
+    canvas.restore();
+    canvas.drawOval(
+      groundRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = accent.withValues(alpha: 0.42),
+    );
 
     final trailPaint = Paint()
       ..color = const Color(0x998FABA4)
@@ -357,7 +362,7 @@ class HudMinimapPainter extends CustomPainter {
 
     // Shadows.
     final shadowPaint = Paint()..color = SgTokens.arcaneViolet;
-    for (final shadow in sim.shadows) {
+    for (final shadow in sim.deployedShadows) {
       canvas.drawCircle(
         project(shadow.x, shadow.y),
         math.max(1.8, rect.width * 0.026),

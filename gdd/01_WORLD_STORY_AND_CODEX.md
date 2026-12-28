@@ -15,7 +15,9 @@ The [map and travel contract](WORLD_MAP_CONTRACT.md) defines the active map, spa
 
 The hunter starts at the city plaza. Within two units of the north door, the primary action travels to `(0, 53)` in the wilderness. The south door returns to `(0, -25)` in the city. The camera snaps within the destination bounds. The renderer draws the active map and sorts visible props by ground Y, priority and ID. Approaching a wilderness landmark within five units reveals it for the session.
 
-The table describes bundled defaults. A [World Editor](../tool/world_editor/index.html) revision overrides dimensions and existing placements during a debug session. Doors, discovery markers and connected trail endpoints follow their associated objects.
+The table describes bundled defaults. Android debug builds from build 3 use the latest validated [published world](https://github.com/Taedj/Shadow-Gates/blob/main/content/maps/world.json) available when play starts. Build 4 supports added, customized and deleted props in both maps. Moving a prop outside the map oval hides it and its linked marker, door or trail. Build 5 adds map or object collision, movement speed, door and discovery radii, combat controls and ground artwork per map. Walking and dashing respect solid boundaries. Arrivals search for clearance if the spawn is blocked. A [Game Builder](../tool/world_editor/index.html) preview overrides the session world.
+
+The local Builder keeps **New map** and **Door linker** drafts in the current tab. Android travel uses the original links between the two bundled maps. Story and quest drafts in Engine Studio still need gameplay handlers.
 
 **World sources** · `lib/core/models/world_map.dart`, `lib/core/models/world_map_patch.dart`, `lib/core/models/world_object.dart`, `lib/core/models/world_content.dart`, `lib/core/systems/simulation.dart`
 

@@ -5,8 +5,10 @@ import '../core/models/commands.dart';
 import '../core/models/economy.dart';
 import '../core/models/enums.dart';
 import '../engine/game_controller.dart';
+import 'design_system.dart';
 import 'system_theme.dart';
 
+/// No-scroll 2-column landscape MMO Shop, Relic Altar, Hunter Pass & Auras panel.
 class ShopPanel extends StatelessWidget {
   const ShopPanel({
     super.key,
@@ -24,217 +26,200 @@ class ShopPanel extends StatelessWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 740, maxHeight: 580),
+        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 372),
         child: Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.all(18),
-          decoration: SystemTheme.systemBox(accent: SystemTheme.gold),
+          margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          decoration: SystemTheme.systemBox(accent: SgTokens.emberGold),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.diamond_outlined, color: SystemTheme.gold),
-                  const SizedBox(width: 8),
+                  const Icon(Icons.diamond_outlined, color: SgTokens.emberGold, size: 17),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       AppLocale.t('shop_title'),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
                   ),
                   Text(
                     '${eco.manaCrystals}${AppLocale.t('crystals_short')} • ${eco.gateKeys}${AppLocale.t('keys_short')}',
-                    style: const TextStyle(color: SystemTheme.gold, fontWeight: FontWeight.bold, fontSize: 12),
+                    style: const TextStyle(
+                      color: SgTokens.emberGold,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 10.5,
+                    ),
                   ),
+                  const SizedBox(width: 4),
                   IconButton(
                     visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    padding: EdgeInsets.zero,
                     onPressed: onClose,
-                    icon: const Icon(Icons.close, color: Colors.white70),
+                    icon: const Icon(Icons.close, color: Colors.white70, size: 19),
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF052E16).withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: SystemTheme.success.withValues(alpha: 0.6)),
-                ),
-                child: Text(
-                  AppLocale.t('fair_guarantee'),
-                  style: const TextStyle(color: Color(0xFFBBF7D0), fontSize: 11.5),
-                ),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Expanded(
-                child: ListView(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Daily System Quest + Season Pass progress
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _CardBox(
+                    // Left column: Daily Gift + Key Pack + Relic Altar
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _CompactShopCard(
                             title: AppLocale.t('daily_gift'),
                             subtitle: eco.dailyClaimed
                                 ? AppLocale.t('claimed_today')
                                 : AppLocale.t('daily_reward_desc'),
-                            buttonLabel: eco.dailyClaimed ? AppLocale.t('claimed') : AppLocale.t('claim_free'),
-                            accent: SystemTheme.success,
+                            buttonLabel: eco.dailyClaimed
+                                ? AppLocale.t('claimed')
+                                : AppLocale.t('claim_free'),
+                            accent: SgTokens.success,
                             onTap: eco.dailyClaimed
                                 ? null
                                 : () => controller.send(const GameCommand(type: CommandType.claimDailyBonus)),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _CardBox(
+                          _CompactShopCard(
                             title: '${AppLocale.t('hunter_pass')} ${AppLocale.t('lv')}${eco.seasonLevel}',
-                            subtitle: '${AppLocale.t('gates_cleared')}: ${eco.totalGatesCleared}  •  XP ${(eco.seasonProgress * 100).round()}%',
+                            subtitle: '${AppLocale.t('gates_cleared')}: ${eco.totalGatesCleared} • XP ${(eco.seasonProgress * 100).round()}%',
                             buttonLabel: AppLocale.t('buy_keys'),
-                            accent: SystemTheme.border,
+                            accent: SgTokens.spectralCyan,
                             onTap: () => controller.send(const GameCommand(type: CommandType.buyKeyPack)),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      AppLocale.t('pass_track_title'),
-                      style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 86,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: EconomyState.passRewards.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (_, idx) {
-                          final lv = idx + 1;
-                          final r = EconomyState.passRewards[lv]!;
-                          final claimed = eco.claimedPassLevels.contains(lv);
-                          final ready = !claimed && eco.seasonLevel >= lv;
-                          final c = claimed
-                              ? Colors.white24
-                              : (ready ? SystemTheme.success : SystemTheme.border);
-                          return Container(
-                            width: 128,
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0F172A),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: c.withValues(alpha: 0.75)),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '${AppLocale.t('lv')}$lv • +${r.crystals}${AppLocale.t('crystals_short')} +${r.shards}${AppLocale.t('shards')} +${r.keys}${AppLocale.t('keys_short')}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: c, fontSize: 9.5, fontWeight: FontWeight.w800),
-                                ),
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 28,
-                                  child: ElevatedButton(
-                                    onPressed: ready
-                                        ? () {
-                                            sim.claimPassReward(lv);
-                                            controller.frameTick.value++;
-                                          }
-                                        : null,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: claimed ? Colors.white12 : SystemTheme.success,
-                                      foregroundColor: Colors.black,
-                                      padding: EdgeInsets.zero,
-                                    ),
-                                    child: Text(
-                                      claimed ? AppLocale.t('claimed') : AppLocale.t('claim'),
-                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                          _CompactShopCard(
+                            title: '${AppLocale.t('relic_altar')} (${eco.pityCounter}/${EconomyState.epicPityThreshold})',
+                            subtitle: AppLocale.t('relic_desc'),
+                            buttonLabel: AppLocale.t('summon'),
+                            accent: SgTokens.arcaneViolet,
+                            progress: (eco.pityCounter / EconomyState.epicPityThreshold).clamp(0.0, 1.0),
+                            onTap: () => controller.send(const GameCommand(type: CommandType.summonRelic)),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    // Pity Summon
-                    _CardBox(
-                      title: '${AppLocale.t('relic_altar')} (${eco.pityCounter}/${EconomyState.epicPityThreshold})',
-                      subtitle: AppLocale.t('relic_desc'),
-                      buttonLabel: AppLocale.t('summon'),
-                      accent: SystemTheme.violet,
-                      onTap: () => controller.send(const GameCommand(type: CommandType.summonRelic)),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      AppLocale.t('prestige_auras'),
-                      style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (final aura in AuraSkin.values) ...[
-                          Builder(builder: (_) {
-                            final owned = eco.unlockedAuras.contains(aura);
-                            final equipped = eco.equippedAura == aura;
-                            final c = Color(aura.colorHex);
-                            return Container(
-                              width: 162,
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0F172A),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: equipped ? c : c.withValues(alpha: 0.45),
-                                  width: equipped ? 2.2 : 1.0,
-                                ),
+                    const SizedBox(width: 8),
+                    // Right column: Hunter Pass Track + 2×2 Prestige Auras
+                    Expanded(
+                      flex: 6,
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0A1020),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              AppLocale.t('pass_track_title'),
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            ),
+                            const SizedBox(height: 5),
+                            Row(
+                              children: [
+                                for (var idx = 0; idx < EconomyState.passRewards.length; idx++) ...[
+                                  Builder(builder: (_) {
+                                    final lv = idx + 1;
+                                    final r = EconomyState.passRewards[lv]!;
+                                    final claimed = eco.claimedPassLevels.contains(lv);
+                                    final ready = !claimed && eco.seasonLevel >= lv;
+                                    final c = claimed
+                                        ? Colors.white24
+                                        : (ready ? SgTokens.success : SgTokens.spectralCyan);
+                                    return Expanded(
+                                      child: Container(
+                                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF0F172A),
+                                          borderRadius: BorderRadius.circular(7),
+                                          border: Border.all(color: c.withValues(alpha: 0.7)),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              '${AppLocale.t('lv')}$lv',
+                                              style: TextStyle(color: c, fontSize: 9, fontWeight: FontWeight.w900),
+                                            ),
+                                            Text(
+                                              '+${r.crystals}${AppLocale.t('crystals_short')}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Colors.white60, fontSize: 7.5),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            SizedBox(
+                                              width: double.infinity,
+                                              height: 20,
+                                              child: ElevatedButton(
+                                                onPressed: ready
+                                                    ? () {
+                                                        sim.claimPassReward(lv);
+                                                        controller.frameTick.value++;
+                                                      }
+                                                    : null,
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: claimed ? Colors.white12 : SgTokens.success,
+                                                  foregroundColor: Colors.black,
+                                                  padding: EdgeInsets.zero,
+                                                ),
+                                                child: Text(
+                                                  claimed ? '✓' : AppLocale.t('claim'),
+                                                  style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w900),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ],
+                            ),
+                            const Divider(color: Colors.white12, height: 14),
+                            Text(
+                              AppLocale.t('prestige_auras'),
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Expanded(
+                              child: GridView.count(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 6,
+                                crossAxisSpacing: 6,
+                                childAspectRatio: 2.35,
+                                physics: const NeverScrollableScrollPhysics(),
                                 children: [
-                                  Text(
-                                    AppLocale.t('aura_${aura.name}'),
-                                    style: TextStyle(color: c, fontWeight: FontWeight.bold, fontSize: 12.5),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: equipped ? SystemTheme.success : c,
-                                        foregroundColor: Colors.black,
-                                        padding: const EdgeInsets.symmetric(vertical: 6),
-                                      ),
-                                      onPressed: () => controller.send(GameCommand(
-                                        type: owned ? CommandType.equipAuraSkin : CommandType.buyAuraSkin,
-                                        auraSkin: aura,
-                                      )),
-                                      child: Text(
-                                        equipped
-                                            ? AppLocale.t('equipped_btn')
-                                            : (owned ? AppLocale.t('equip') : '${aura.crystalCost} ${AppLocale.t('crystals_short')}'),
-                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-                                      ),
-                                    ),
-                                  ),
+                                  for (final aura in AuraSkin.values)
+                                    _AuraCard(controller: controller, aura: aura),
                                 ],
                               ),
-                            );
-                          }),
-                        ],
-                      ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -247,13 +232,14 @@ class ShopPanel extends StatelessWidget {
   }
 }
 
-class _CardBox extends StatelessWidget {
-  const _CardBox({
+class _CompactShopCard extends StatelessWidget {
+  const _CompactShopCard({
     required this.title,
     required this.subtitle,
     required this.buttonLabel,
     required this.accent,
     required this.onTap,
+    this.progress,
   });
 
   final String title;
@@ -261,31 +247,141 @@ class _CardBox extends StatelessWidget {
   final String buttonLabel;
   final Color accent;
   final VoidCallback? onTap;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A1020),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accent.withValues(alpha: 0.65)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 11),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white60, fontSize: 9.2, height: 1.15),
+                ),
+                if (progress != null) ...[
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 3.5,
+                      backgroundColor: Colors.white12,
+                      color: accent,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 30,
+            child: ElevatedButton(
+              onPressed: onTap,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              child: Text(
+                buttonLabel,
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AuraCard extends StatelessWidget {
+  const _AuraCard({required this.controller, required this.aura});
+  final GameController controller;
+  final AuraSkin aura;
+
+  @override
+  Widget build(BuildContext context) {
+    final eco = controller.sim.economy;
+    final owned = eco.unlockedAuras.contains(aura);
+    final equipped = eco.equippedAura == aura;
+    final c = Color(aura.colorHex);
+    return Container(
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: accent.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: equipped ? c : c.withValues(alpha: 0.45),
+          width: equipped ? 1.8 : 1.0,
+        ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 12.5)),
-          const SizedBox(height: 4),
-          Text(subtitle, style: const TextStyle(color: Colors.white60, fontSize: 11)),
-          const SizedBox(height: 8),
-          ElevatedButton(
-            onPressed: onTap,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          Row(
+            children: [
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [c, c.withValues(alpha: 0.2), Colors.transparent],
+                  ),
+                  border: Border.all(color: c, width: 1.2),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  AppLocale.t('aura_${aura.name}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c, fontWeight: FontWeight.w900, fontSize: 10),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(
+            height: 22,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: equipped ? SgTokens.success : c,
+                foregroundColor: Colors.black,
+                padding: EdgeInsets.zero,
+              ),
+              onPressed: () => controller.send(GameCommand(
+                type: owned ? CommandType.equipAuraSkin : CommandType.buyAuraSkin,
+                auraSkin: aura,
+              )),
+              child: Text(
+                equipped
+                    ? AppLocale.t('equipped_btn')
+                    : (owned ? AppLocale.t('equip') : '${aura.crystalCost} ${AppLocale.t('crystals_short')}'),
+                style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900),
+              ),
             ),
-            child: Text(buttonLabel, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
           ),
         ],
       ),

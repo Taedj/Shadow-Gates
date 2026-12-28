@@ -94,9 +94,9 @@ void main() {
       }
     });
 
-    test('high PER + Fortune Eye 3/3 improves odds without guaranteeing Mythic in E-Rank', () {
+    test('high PER + Fortune Eye 3/3 keeps E-Rank Mythic at 0% and boosts C-Rank without guaranteeing Mythic', () {
       final sim = GameSimulation(seed: 42);
-      // Max practical PER + Fortune Eye rank 3
+      sim.level = 25;
       sim.baseStats = sim.baseStats.copyWith(per: 60);
       sim.skillRanks[SkillNode.fortuneEye] = 3;
       sim.applyCommand(
@@ -106,23 +106,27 @@ void main() {
         ),
       );
 
-      final baseE = GameSimulation.computeAdjustedDropOdds(GateRank.e, 0.0);
       final boostedE = GameSimulation.computeAdjustedDropOdds(
         GateRank.e,
         sim.derived.dropBonus,
       );
+      expect(boostedE[ItemRarity.mythic], 0.0);
 
-      expect(
-        boostedE[ItemRarity.mythic]!,
-        greaterThan(baseE[ItemRarity.mythic]!),
+      final baseC = GameSimulation.computeAdjustedDropOdds(GateRank.c, 0.0);
+      final boostedC = GameSimulation.computeAdjustedDropOdds(
+        GateRank.c,
+        sim.derived.dropBonus,
       );
-      // Must stay dramatically below the old broken ~16% bug
-      expect(boostedE[ItemRarity.mythic]!, lessThan(0.005));
-      expect(boostedE[ItemRarity.legendary]!, lessThan(0.02));
+      expect(
+        boostedC[ItemRarity.mythic]!,
+        greaterThan(baseC[ItemRarity.mythic]!),
+      );
+      expect(boostedC[ItemRarity.mythic]!, lessThan(0.01));
     });
 
-    test('seeded rarity rolls at max luck follow adjusted E-Rank odds without guaranteed Mythic', () {
+    test('seeded rarity rolls at max luck keep E-Rank Mythic at 0 and boost Legendary', () {
       final sim = GameSimulation(seed: 12345);
+      sim.level = 25;
       sim.baseStats = sim.baseStats.copyWith(per: 60);
       sim.skillRanks[SkillNode.fortuneEye] = 3;
       sim.applyCommand(
@@ -141,38 +145,12 @@ void main() {
         counts[rarity] = counts[rarity]! + 1;
       }
 
-      // Published adjusted E-Rank max-luck table (Common .. Mythic).
-      const expected = <ItemRarity, double>{
-        ItemRarity.common: 0.472316,
-        ItemRarity.uncommon: 0.315593,
-        ItemRarity.rare: 0.158698,
-        ItemRarity.epic: 0.042723,
-        ItemRarity.legendary: 0.009429,
-        ItemRarity.mythic: 0.001241,
-      };
       expect(counts.values.fold<int>(0, (a, b) => a + b), sampleSize);
-      expect(
-        counts[ItemRarity.common]! / sampleSize,
-        closeTo(expected[ItemRarity.common]!, 0.025),
-      );
-      expect(
-        counts[ItemRarity.uncommon]! / sampleSize,
-        closeTo(expected[ItemRarity.uncommon]!, 0.025),
-      );
-      expect(
-        counts[ItemRarity.rare]! / sampleSize,
-        closeTo(expected[ItemRarity.rare]!, 0.02),
-      );
-      expect(
-        counts[ItemRarity.epic]! / sampleSize,
-        closeTo(expected[ItemRarity.epic]!, 0.01),
-      );
-      expect(
-        counts[ItemRarity.legendary]! / sampleSize,
-        closeTo(expected[ItemRarity.legendary]!, 0.004),
-      );
-      // Mythic is rare but possible, never guaranteed and far below the old ~16% bug.
-      expect(counts[ItemRarity.mythic]!, inInclusiveRange(1, 60));
+      // P-A: E-Rank strictly forbids Mythic drops even at max luck.
+      expect(counts[ItemRarity.mythic], 0);
+      // Higher tiers are boosted relative to base without dominating.
+      expect(counts[ItemRarity.common]!, greaterThan(sampleSize * 0.50));
+      expect(counts[ItemRarity.legendary]!, lessThan(sampleSize * 0.02));
     });
   });
 

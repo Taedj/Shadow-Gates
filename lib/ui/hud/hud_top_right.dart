@@ -97,11 +97,13 @@ class HudMenuButton extends StatelessWidget {
     required this.layout,
     required this.menuOpen,
     required this.onToggleMenu,
+    this.notification = false,
   });
 
   final HudLayout layout;
   final bool menuOpen;
   final VoidCallback onToggleMenu;
+  final bool notification;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +120,7 @@ class HudMenuButton extends StatelessWidget {
       accent: SgTokens.emberGold,
       showLabel: false,
       selected: menuOpen,
+      notification: notification,
       onTap: onToggleMenu,
     );
   }
@@ -171,6 +174,7 @@ class HudCurrencyStrip extends StatelessWidget {
                     color: SgTokens.parchment,
                     fontSize: fontSize,
                     fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                     height: 1.0,
                   ),
                 ),

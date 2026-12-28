@@ -38,16 +38,16 @@
 ## 4. Screen & Modal Inventory
 | Screen / File | Purpose & Key UI Elements |
 | :--- | :--- |
-| `TitleScreen` | Rotating 2.5D Gate portal, rising embers, `v0.1.0 Alpha` badge, server badge, `EN/عربي` toggle, `TAP TO AWAKEN` |
+| `TitleScreen` | Rotating 2.5D Gate portal, rising embers, `v1.0.4 Alpha` badge, server badge, `EN/عربي` toggle, `TAP TO AWAKEN` |
 | Android debug update control | The phone update icon opens GitHub index settings. A configured title screen checks for newer builds in the background. The localized prompt offers Update or Later, shows download progress and allows cancellation. Android handles install permission and confirmation. |
-| `GameScreen` (Hub) | Fullscreen 2.5D Hunter + glowing Gate portal + orbiting Shadows behind a responsive HUD: top-left circular portrait overlapping compact status panel (Lv, Rank, CP, HP/MP/XP bars) with 3 horizontal shortcuts (language `EN`/`ع`, Debug, Pause-unavailable), top-center region pill, top-right circular minimap + settings gear + three-dot quick menu with currency strip below, bottom-center quest pill, bottom-left `SgJoystick`, bottom-right radial cluster (primary `ENTER GATE` + 7 secondary hub actions), world-space player nameplate (`LV.X Rank` + HP) |
+| `GameScreen` (Hub) | Fullscreen 2.5D world with portrait and status, region pill, minimap, Settings, quick menu, currency strip, quest pill, joystick and player nameplate. Map rules select contextual travel or combat controls. |
 | `GameScreen` (Dungeon) | Fullscreen arena with the same HUD frame; region pill becomes encounter floor/wave summary; radial cluster becomes `Slash` primary + Dash/Storm/Domain/Arise/Auto/HP Potion/MP Potion secondaries with live cooldown, disabled/selected/contextual states; Pause shortcut enabled; Pause overlay, Result overlay (`RETRY` / `FLOOR N` / `NEXT GATE` / `HUB`), boss bar, combo, toast, save-status and story overlays preserved |
 | `GateSelectPanel` | Featured **Infinite Abyss Tower** card + scrollable `E`→`RED` Gates with published drop odds & weekly Red Gate affix |
-| `CharacterPanel` | 3 Tabs: **Stats & Class** (5 stats, Respec, 4 Classes, 6 Sub-Evolutions, 6-node Skill Tree), **Gear & Enhance** (Active Set Bonuses, 6 slots, Inventory CP diff, `EQUIP BEST`), **Shadow Army** (4-tier Evolution button) |
+| `CharacterPanel` | **Stats & Class** groups class choices and six skill tiles in a scrollable section with 48 dp upgrade buttons. Each tile displays the active rank and catalog cap, plus any saved ranks above it. **Gear & Enhance** and **Shadow Army** provide equipment and evolution actions. [Skill rules](02_CLASSES_STATS_AND_SKILLS.md) |
 | `ForgePanel` | Live 6-materials chip strip, Guaranteed Craft (Epic/Leg/Mythic), Bulk Salvage (`<= Common/Uncommon/Rare`), Material Refining, Potion Brewing, Equipped Slot Enhancement |
 | `QuestPanel` | 3 Tabs: **Quests** (Daily Trial/Streak + Silver→Gold + `Q0.1–Q3.1`), **Achievements** (7 milestones), **Codex** (World Lore & Bestiary) |
 | `ShopPanel` | Fair-Play guarantee banner, Daily Gift, Hunter Pass card + horizontal **Free Rewards Track (Lv.1–5)**, Relic Altar (pity counter), 4 Prestige Auras |
-| `SettingsPanel` | Language switch, Smart Auto-Aim, Haptic Vibration, Sound Effects, Show Hitboxes, Reset Progress. Android debug hub sessions also offer world JSON import and a restore icon. |
+| `SettingsPanel` | Language switch, Smart Auto-Aim, Haptic Vibration, Sound Effects, Show Hitboxes (player footprint and active map solids in the overworld), Reset Progress. Android debug hub sessions show the active world source and revision, a refresh icon, next-launch updates, JSON import and a preview restore icon. |
 | `StoryDialogCard` | Slim translucent top-edge one-time narrative card |
 | `DebugOverlay` (`F9`) | Entity counts, **Mobile 19.5:9 Frame Preview**, Hitboxes, `+Resources`, `Level Up`, `Spawn Boss`, `Clear Wave`, `Drop ARISE`, `Epic Loot`, **Co-op connect/room/shared Boss HP** |
 
@@ -59,19 +59,21 @@
 
 ### Mobile HUD Design System (2026-12-26)
 
-The HUD is built from centralized responsive geometry in `lib/ui/hud/hud_layout_spec.dart`, `hud_layout_metrics.dart` and `hud_layout.dart` using a 1536×698 reference, `MediaQuery` safe-area padding, and mostly height-driven circle scaling (minimap ~0.301H > joystick ~0.238H > primary ~0.166H > secondary ~0.092H). Every interactive target has a disjoint circular/rectangular hit area of at least 48dp, separate from its visual size; positions are never mirrored by RTL/LTR. The dark fantasy palette lives in `lib/ui/design_system.dart` (`SgTokens`), and all visual identifiers resolve through the centralized `SgHudAssets` registry (`lib/ui/hud/hud_assets.dart`) with override hooks for future generated art.
+The portrait widget reads the current class portrait with a monarch fallback. The fourteen Builder HUD frame, equipment and currency slots are preview-only. [Asset coverage](../audit/BUILDER_ASSET_REVIEW.md)
 
-- **Zones:** top-left portrait + status panel + 3 shortcuts; top-center region/encounter pill; top-right circular minimap + settings + three-dot `HudQuickMenu` (routes to Gates, Character, Forge, Quests, Shop) + currency strip (silver/gold/crystals/keys); bottom-center quest pill bound to the first unclaimed quest, then daily trial, then all-done; bottom-left `SgJoystick`; bottom-right radial cluster (1 primary + 7 secondaries on inner/outer rings); `IgnorePointer` world-space player nameplate projected with `IsoProjection` outside the cached world layer.
+The HUD uses responsive geometry in `lib/ui/hud/hud_layout_spec.dart`, `hud_layout_metrics.dart` and `hud_layout.dart`. Safe-area padding and height-driven scaling preserve thumb positions in RTL and LTR. The layout targets disjoint hit areas of at least 48 dp independently of visual size. The palette lives in `lib/ui/design_system.dart` and HUD identifiers in `lib/ui/hud/hud_assets.dart`.
+
+- **Zones** · Status sits at top left, region or encounter at top center and minimap, Settings, quick menu and currency at top right. The quest pill sits between the left joystick and right actions. The projected nameplate ignores touches.
 - **State bindings:** HP/MP/XP bars, level/rank/CP, currencies, minimap, quest state, skill cooldowns, `ARISE` availability (`sim.canAriseNearby`), `AUTO` selected state (`sim.autoBattleEnabled`), potion counts, and Pause availability all read live `GameSimulation` state.
-- **Hub radial routes** · The primary icon opens the dungeon selector or becomes a travel door within two units of an exit. The seven secondary icons open Gates, Skills, Quests, Forge, Hero, Shadows and Shop. AR/EN tooltips and accessibility labels identify the actions.
+- **Overworld actions** · Peaceful maps show a travel action only within an active door's radius. Combat maps replace the primary attack with travel near a door. The quick menu provides access to panels.
 - **Overworld minimap** · Tap to enlarge the current map and see the names of visible landmarks. Cyan rings mark doors, gold diamonds mark landmarks, and the player arrow follows facing direction. Opening the panel clears joystick movement.
 - **Dungeon radial actions:** primary Slash (mana + cooldown); secondaries Dash, Storm, Domain, Arise (disabled without extractable corpses), Auto, HP Potion, MP Potion (disabled at zero stock).
 - **Performance posture:** world canvas wrapped in `RepaintBoundary`, HUD rebuilds throttled by controller ticks, per-zone painters isolated. On-device performance profiling remains `Pending` (no performance claim made).
-- **Verification:** 56 new tests in `test/hud_design_system_test.dart` cover geometry across 7 viewports × 3 safe-area paddings, circular hit testing, control states, asset overrides, AR/EN `GameScreen` rendering at all 7 viewports, real-state bindings, hub/dungeon actions, multi-touch/pointer cancel, pause, and camera independence; full suite 281/281 passes. Device visual/touch checks are `Pending`. See [HUD_DESIGN_SYSTEM_REPORT.md](../audit/HUD_DESIGN_SYSTEM_REPORT.md).
+- **Verification** · The latest controls pass is `Unit-Tested` with 78 focused tests and 348 full-suite passes. Android device checks are `Pending`. [Original HUD report](../audit/HUD_DESIGN_SYSTEM_REPORT.md) · [R-09](../audit/TECHNICAL_RISKS.md)
 
 ## 5. Dual Controls
 
-The bottom-left `SgJoystick` moves the hunter in the hub or dungeon while play is active and menus are closed. It keeps exclusive pointer ownership (extra pointers ignored, release/cancel emits neutral once). Opening a menu or pausing hides the HUD controls and neutralizes held touch input. Top-left shortcuts and bottom-right radial controls respond to separate simultaneous pointers. The hub HUD shows the localized region name within the top-center pill inside the safe area.
+The left joystick owns one pointer. Radial clamping preserves direction. A second finger can trigger a HUD action immediately while the first continues moving. Stable parent slots preserve both controls when banners appear. Releasing or cancelling the owner ends movement. Map, phase, modal, pause and Android lifecycle transitions clear stale input. Auto-Battle yields steering while held and for 0.6 seconds after release. Cooldown rings use effective skill durations, and readiness transitions refresh the HUD immediately.
 
 | Action | Mobile Touch (Primary) | Desktop / Chrome (Debug) |
 | :--- | :--- | :--- |

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'design_system.dart';
@@ -11,14 +12,12 @@ class SgJoystickOutput {
 }
 
 SgJoystickOutput normalizeJoystick(Offset delta, double radius, double deadZone) {
-  final clamped = Offset(
-    delta.dx.clamp(-radius, radius),
-    delta.dy.clamp(-radius, radius),
-  );
-  final len = clamped.distance;
-  if (len < deadZone) return const SgJoystickOutput(dx: 0, dy: 0);
+  final len = delta.distance;
+  if (!len.isFinite || len <= math.max(0, deadZone) || radius <= deadZone) {
+    return const SgJoystickOutput(dx: 0, dy: 0);
+  }
   final scale = ((len - deadZone) / (radius - deadZone)).clamp(0.0, 1.0);
-  return SgJoystickOutput(dx: clamped.dx / len * scale, dy: clamped.dy / len * scale);
+  return SgJoystickOutput(dx: delta.dx / len * scale, dy: delta.dy / len * scale);
 }
 
 class SgJoystick extends StatefulWidget {
@@ -43,12 +42,29 @@ class _SgJoystickState extends State<SgJoystick> {
   Offset _delta = Offset.zero;
   int? _pointer;
 
+  void _attachGlobalRoute(int pointer) {
+    GestureBinding.instance.pointerRouter.addRoute(pointer, _handleGlobalPointer);
+  }
+
+  void _detachGlobalRoute(int pointer) {
+    GestureBinding.instance.pointerRouter.removeRoute(pointer, _handleGlobalPointer);
+  }
+
+  void _handleGlobalPointer(PointerEvent e) {
+    if (!mounted) return;
+    if (e.pointer != _pointer) return;
+    if (e is PointerUpEvent || e is PointerCancelEvent) {
+      _reset();
+    }
+  }
+
   void _handlePointer(PointerEvent e, Size size) {
     // A held pointer can still deliver events after its hit target is removed.
     if (!mounted) return;
     if (_pointer != null && e.pointer != _pointer) return;
     if (e is PointerDownEvent) {
       _pointer = e.pointer;
+      _attachGlobalRoute(e.pointer);
       _update(e.localPosition, size);
     } else if (e is PointerMoveEvent) {
       if (_pointer == e.pointer) _update(e.localPosition, size);
@@ -66,9 +82,24 @@ class _SgJoystickState extends State<SgJoystick> {
   }
 
   void _reset() {
+    final active = _pointer;
     _pointer = null;
+    if (active != null) {
+      _detachGlobalRoute(active);
+    }
     widget.onChanged(const SgJoystickOutput(dx: 0, dy: 0));
-    setState(() => _delta = Offset.zero);
+    if (mounted) setState(() => _delta = Offset.zero);
+  }
+
+  @override
+  void dispose() {
+    final active = _pointer;
+    _pointer = null;
+    if (active != null) {
+      _detachGlobalRoute(active);
+      widget.onChanged(const SgJoystickOutput(dx: 0, dy: 0));
+    }
+    super.dispose();
   }
 
   @override
@@ -77,22 +108,21 @@ class _SgJoystickState extends State<SgJoystick> {
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
         return Listener(
+          behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _handlePointer(e, size),
           onPointerMove: (e) => _handlePointer(e, size),
           onPointerUp: (e) => _handlePointer(e, size),
           onPointerCancel: (e) => _handlePointer(e, size),
-          child: ClipOval(
-            child: SizedBox(
-              width: size.width,
-              height: size.height,
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _JoystickPainter(
-                    delta: _delta,
-                    radius: widget.radius,
-                    active: _pointer != null,
-                    accent: widget.accent,
-                  ),
+          child: SizedBox(
+            width: size.width,
+            height: size.height,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _JoystickPainter(
+                  delta: _delta,
+                  radius: widget.radius,
+                  active: _pointer != null,
+                  accent: widget.accent,
                 ),
               ),
             ),
@@ -181,10 +211,8 @@ class _JoystickPainter extends CustomPainter {
       );
     }
 
-    final clamped = Offset(
-      delta.dx.clamp(-radius, radius).toDouble(),
-      delta.dy.clamp(-radius, radius).toDouble(),
-    );
+    final distance = delta.distance;
+    final clamped = distance > radius ? delta * (radius / distance) : delta;
     final knobCenter = center + clamped;
     final knobRadius = outer * 0.34;
     final knobRect = Rect.fromCircle(center: knobCenter, radius: knobRadius);

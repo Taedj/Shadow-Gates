@@ -108,7 +108,11 @@ class ApkUpdateService {
   }
 
   static const _channel = MethodChannel('shadow_gates/apk_updates');
-  static const defaultUrl = String.fromEnvironment('APK_UPDATE_INDEX_URL');
+  static const defaultUrl = String.fromEnvironment(
+    'APK_UPDATE_INDEX_URL',
+    defaultValue:
+        'https://github.com/Taedj/Shadow-Gates/releases/latest/download/update.json',
+  );
   void Function(int)? onProgress;
 
   Future<String> loadUrl() async =>

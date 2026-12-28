@@ -6,7 +6,9 @@ import '../models/achievement.dart';
 import '../models/commands.dart';
 import '../models/economy.dart';
 import '../models/entity.dart';
+import '../models/engine_config.dart';
 import '../models/enums.dart';
+import '../models/game_catalog.dart';
 import '../models/item.dart';
 import '../models/quest.dart';
 import '../models/shadow_unit.dart';
@@ -38,6 +40,42 @@ class GameSimulation {
 
   /// The active overworld map is retained during Gate and Tower runs.
   WorldMap get _overworldMap => _mapFor(_overworldMapId)!;
+  /// Returns the player directly to Main City's starting spawn point.
+  void resetOverworldPositionToCity() {
+    _resetOverworld();
+    returnToHub();
+  }
+
+  /// Instance combat is always enabled. Each overworld map owns its rule.
+  bool get canUseCombatActions =>
+      phase == GamePhase.inDungeon ||
+      (phase == GamePhase.hub && _overworldMap.combat);
+
+  // Manual steering owns movement until release, then Auto-Battle waits briefly.
+  bool _manualMoveHeld = false;
+  double _manualMoveOverrideTimer = 0;
+  bool _movementSuspended = false;
+
+  void _stopMovement() {
+    _manualMoveHeld = false;
+    _manualMoveOverrideTimer = 0;
+    moveInputX = moveInputY = playerVx = playerVy = 0;
+    dashTimer = 0;
+  }
+
+  void resetControlInput({required bool suspended}) {
+    _movementSuspended = suspended;
+    _stopMovement();
+  }
+
+  void toggleAutoBattle() {
+    autoBattleEnabled = !autoBattleEnabled;
+    if (!autoBattleEnabled && !_manualMoveHeld) {
+      moveInputX = moveInputY = 0;
+    }
+    saveVersion++;
+  }
+
   WorldMap get overworldMap => _overworldMap;
   String get overworldRegionId => _overworldMapId;
   List<WorldObject> get overworldObjects => _mapPatch?.objects[_overworldMapId] ??
@@ -52,9 +90,10 @@ class GameSimulation {
     _discoveredLandmarks.clear();
     final startId = worldMaps[_overworldMapId]!.spawnPoints.keys.first;
     final spawn = _overworldMap.spawnPoints[startId]!;
-    playerX = spawn.x;
-    playerY = spawn.y;
-    moveInputX = moveInputY = playerVx = playerVy = 0;
+    final arrival = _overworldMap.arrival(spawn);
+    playerX = arrival.x;
+    playerY = arrival.y;
+    _stopMovement();
   }
 
   Iterable<MapLandmark> get visibleMapLandmarks => _overworldMap.landmarks.where(
@@ -81,23 +120,23 @@ class GameSimulation {
     if (door == null || door.id != doorId) return;
     final destination = _mapFor(door.targetMapId);
     final spawn = destination?.spawnPoints[door.targetSpawnId];
-    if (destination == null || spawn == null ||
-        !destination.walkBounds.contains(spawn)) {
+    if (destination == null || spawn == null) {
       return;
     }
     _overworldMapId = destination.id;
-    playerX = spawn.x;
-    playerY = spawn.y;
-    moveInputX = moveInputY = playerVx = playerVy = 0;
+    final arrival = destination.arrival(spawn);
+    playerX = arrival.x;
+    playerY = arrival.y;
+    _stopMovement();
   }
 
   void _resetOverworld() {
     _overworldMapId = cityMapId;
     final spawn = _overworldMap.spawnPoints[startingSpawnId]!;
-    playerX = spawn.x;
-    playerY = spawn.y;
-    playerVx = 0;
-    playerVy = 0;
+    final arrival = _overworldMap.arrival(spawn);
+    playerX = arrival.x;
+    playerY = arrival.y;
+    _stopMovement();
     _overworldReturnPosition = null;
     _discoveredLandmarks.clear();
   }
@@ -118,6 +157,7 @@ class GameSimulation {
   double moveInputY = 0;
   double facingX = 1;
   double facingY = 0;
+  static const double _dashDuration = 0.2;
   double dashTimer = 0;
   double dashDirX = 1;
   double dashDirY = 0;
@@ -133,13 +173,55 @@ class GameSimulation {
 
   // Progression & build (Starts at Lv.0 per the Master Game Bible!)
   int level = 0;
+  static const int maxSkillRank = 10;
+
+  static int skillMaxRank(SkillNode node) =>
+      GameCatalog.active?.skills[node.name]?.maxRank ?? maxSkillRank;
+
+  static const List<int> bestiaryMilestones = [50, 250, 1000, 3500, 10000];
+
+  /// Runtime-only animation state emitted on skill casts/dash/arise for master sprite sheets.
+  String? playerActionState;
+  double playerActionTimer = 0;
+  double playerActionElapsed = 0;
+
+  void _triggerPlayerAction(String state, double duration) {
+    playerActionState = state;
+    playerActionTimer = duration;
+    playerActionElapsed = 0;
+  }
+
+  /// Optional audio callback bound by the Flutter controller (keeps core pure-Dart).
+  static void Function(String clip)? onSfx;
+
   int xp = 0;
+  int masteryRank = 0;
+  int masteryXp = 0;
+  final Map<String, int> bestiaryKills = {};
   int statPoints = 5;
   int skillPoints = 1;
   final Map<SkillNode, int> skillRanks = {
     for (final n in SkillNode.values) n: 0,
   };
+  /// Earned rank, including ranks temporarily inactive under a lower cap.
   int skillRank(SkillNode node) => skillRanks[node] ?? 0;
+
+  int effectiveSkillRank(SkillNode node) =>
+      min(skillRank(node), skillMaxRank(node));
+
+  int get masteryXpToNext => 120 + masteryRank * 45;
+  double get masteryAttackBonus => masteryRank * 0.002;
+  double get masteryHpBonus => masteryRank * 0.002;
+
+  /// Permanent damage bonus vs [kind] from Bestiary kill milestones (+0.6% each).
+  double bestiaryBonusFor(EnemyKind kind) {
+    final kills = bestiaryKills[kind.name] ?? 0;
+    var tiers = 0;
+    for (final m in bestiaryMilestones) {
+      if (kills >= m) tiers++;
+    }
+    return tiers * 0.006;
+  }
   HunterClass hunterClass = HunterClass.novice;
   SubEvolution subEvolution = SubEvolution.none;
   HunterStats baseStats = const HunterStats();
@@ -154,6 +236,7 @@ class GameSimulation {
   final Map<EquipmentSlot, GearItem> equipped = {};
   final List<GearItem> inventory = [];
   late DerivedStats derived;
+  GameCatalog? _derivedCatalog;
   double playerHp = 200;
   double playerMp = 100;
 
@@ -358,7 +441,7 @@ class GameSimulation {
   }
 
   int get xpToNextLevel =>
-      level == 0 ? 60 : (80 + (45 * level) + (12 * pow(level, 1.65))).round();
+      level == 0 ? 180 : (220 + (110 * level) + (42 * pow(level, 2.15))).round();
   double get xpRatio => (xp / xpToNextLevel).clamp(0.0, 1.0);
   int get powerScore {
     var score =
@@ -375,12 +458,154 @@ class GameSimulation {
     return score + shadows.length * 45;
   }
 
+  /// Runtime-only boss extraction pity tokens (`3` = +25% next Boss ARISE attempt).
+  int bossEssence = 0;
+  ShadowFormation shadowFormation = ShadowFormation.balanced;
+
+  Iterable<ShadowUnit> get deployedShadows =>
+      shadows.where((s) => s.deployed && s.alive);
+
   bool get canAriseNearby {
     for (final c in corpses) {
       final d = _dist(playerX, playerY, c.x, c.y);
-      if (d <= 2.8) return true;
+      if (d <= 3.2) return true;
     }
     return false;
+  }
+
+  /// True when the single `ARISE` button has a valid extract, summon, or recall action.
+  bool get canUseAriseButton {
+    if (canAriseNearby) return true;
+    if (!canUseCombatActions) return false;
+    return shadows.isNotEmpty;
+  }
+
+  void _recallAllShadows({bool refundMana = false}) {
+    var refunded = 0.0;
+    for (final s in shadows) {
+      if (s.deployed) {
+        if (refundMana && s.alive) {
+          refunded += s.summonManaCost * 0.30 * (s.hp / max(1.0, s.maxHp));
+        }
+        s.deployed = false;
+        _burstParticles(s.x, s.y, 0xFF7C3AED, 6);
+      }
+    }
+    if (refunded > 0) {
+      playerMp = min(derived.maxMp, playerMp + refunded);
+    }
+    for (final e in enemies) {
+      e.aggroShadowId = null;
+      e.aggroTimer = 0;
+    }
+  }
+
+  double _shadowManaDiscount() {
+    if (subEvolution == SubEvolution.soulReaper ||
+        subEvolution == SubEvolution.legionCommander) {
+      return 0.80;
+    }
+    return 1.0;
+  }
+
+  void _summonShadowById(String id, {double bundleMult = 1.0}) {
+    if (!canUseCombatActions) return;
+    ShadowUnit? target;
+    for (final s in shadows) {
+      if (s.id == id) {
+        target = s;
+        break;
+      }
+    }
+    if (target == null || target.deployed) return;
+    final activeCount = deployedShadows.length;
+    if (activeCount >= derived.maxShadows) {
+      _banner(AppLocale.t('b_shadow_full', {'m': '${derived.maxShadows}'}));
+      return;
+    }
+    final revivePenalty = target.isOnReviveCooldown ? 1.5 : 1.0;
+    final mpCost = (target.summonManaCost * _shadowManaDiscount() * revivePenalty * bundleMult).round();
+    if (playerMp < mpCost) {
+      _banner(AppLocale.t('b_no_mana'));
+      return;
+    }
+    playerMp -= mpCost;
+    target.deployed = true;
+    target.reviveTimer = 0;
+    target.hp = target.maxHp;
+    final angle = activeCount * 1.1;
+    target.x = playerX + cos(angle) * 1.4;
+    target.y = playerY + sin(angle) * 1.1;
+    onSfx?.call('arise');
+    _burstParticles(target.x, target.y, target.tier.auraColorHex, 14);
+  }
+
+  void _recallShadowById(String id) {
+    for (final s in shadows) {
+      if (s.id == id && s.deployed) {
+        final refund = s.alive ? s.summonManaCost * 0.30 * (s.hp / max(1.0, s.maxHp)) : 0.0;
+        playerMp = min(derived.maxMp, playerMp + refund);
+        s.deployed = false;
+        _burstParticles(s.x, s.y, 0xFF7C3AED, 8);
+        for (final e in enemies) {
+          if (e.aggroShadowId == s.id) {
+            e.aggroShadowId = null;
+            e.aggroTimer = 0;
+          }
+        }
+        return;
+      }
+    }
+  }
+
+  void summonAllShadows() {
+    if (!canUseCombatActions) return;
+    final candidates = shadows.where((s) => !s.deployed && !s.isOnReviveCooldown).toList();
+    for (final s in candidates) {
+      if (deployedShadows.length >= derived.maxShadows) break;
+      _summonShadowById(s.id, bundleMult: 0.85);
+    }
+  }
+
+  void _dismissShadowById(String id) {
+    final idx = shadows.indexWhere((s) => s.id == id);
+    if (idx < 0) return;
+    final s = shadows[idx];
+    economy.shadowShards += s.dismissShardValue;
+    for (final e in enemies) {
+      if (e.aggroShadowId == s.id) {
+        e.aggroShadowId = null;
+        e.aggroTimer = 0;
+      }
+    }
+    shadows.removeAt(idx);
+  }
+
+  void _damageShadow(ShadowUnit s, double rawDmg) {
+    if (!s.deployed || !s.alive) return;
+    final mitigated = max(1.0, rawDmg * (1.0 - s.defensePct));
+    s.hp = max(0.0, s.hp - mitigated);
+    s.flashTimer = 0.14;
+    floatingTexts.add(
+      FloatingText(
+        x: s.x,
+        y: s.y,
+        z: 1.4,
+        text: '-${mitigated.round()}',
+        colorHex: 0xFFC084FC,
+      ),
+    );
+    if (s.hp <= 0) {
+      s.deployed = false;
+      s.reviveTimer = s.reviveCooldownDuration;
+      _burstParticles(s.x, s.y, 0xFF7C3AED, 18);
+      for (final e in enemies) {
+        if (e.aggroShadowId == s.id) {
+          e.aggroShadowId = null;
+          e.aggroTimer = 0;
+        }
+      }
+    }
   }
 
   void _seedStarterGear() {
@@ -422,6 +647,7 @@ class GameSimulation {
   }
 
   void _recomputeDerived() {
+    _derivedCatalog = GameCatalog.active;
     var gearStats = const HunterStats(str: 0, agi: 0, vit: 0, intl: 0, per: 0);
     var weaponDmg = 0.0;
     var armorDef = 0.0;
@@ -444,29 +670,37 @@ class GameSimulation {
       weaponDamage: weaponDmg,
       armorDefense: armorDef,
     );
-    final bladeRank = skillRank(SkillNode.bladeMastery);
-    final swiftRank = skillRank(SkillNode.shadowSwiftness);
-    final vitRank = skillRank(SkillNode.ironVitality);
-    final arcRank = skillRank(SkillNode.arcaneSurge);
-    final willRank = skillRank(SkillNode.monarchWill);
-    final fortRank = skillRank(SkillNode.fortuneEye);
+    final bladeRank = effectiveSkillRank(SkillNode.bladeMastery);
+    final swiftRank = effectiveSkillRank(SkillNode.shadowSwiftness);
+    final vitRank = effectiveSkillRank(SkillNode.ironVitality);
+    final arcRank = effectiveSkillRank(SkillNode.arcaneSurge);
+    final willRank = effectiveSkillRank(SkillNode.monarchWill);
+    final fortRank = effectiveSkillRank(SkillNode.fortuneEye);
+
+    final vitPer = SkillNode.ironVitality.perRankMultiplier;
+    final bladePer = SkillNode.bladeMastery.perRankMultiplier;
+    final arcPer = SkillNode.arcaneSurge.perRankMultiplier;
+    final swiftPer = SkillNode.shadowSwiftness.perRankMultiplier;
+    final fortPer = SkillNode.fortuneEye.perRankMultiplier;
 
     derived = DerivedStats(
       maxHp:
           baseDerived.maxHp *
           (epicPlus >= 4 ? 1.2 : 1.0) *
-          (1 + vitRank * 0.10),
+          (1 + vitRank * vitPer) *
+          (1 + masteryHpBonus),
       maxMp: baseDerived.maxMp,
       attack:
           baseDerived.attack *
           (rarePlus >= 2 ? 1.12 : 1.0) *
-          (1 + bladeRank * 0.08),
+          (1 + bladeRank * bladePer) *
+          (1 + masteryAttackBonus),
       skillPower:
           baseDerived.skillPower *
           (subEvolution == SubEvolution.frostWeaver ? 1.2 : 1.0) *
-          (1 + arcRank * 0.10),
+          (1 + arcRank * arcPer),
       defense: baseDerived.defense,
-      moveSpeed: (baseDerived.moveSpeed * (1 + swiftRank * 0.05)).clamp(
+      moveSpeed: (baseDerived.moveSpeed * (1 + swiftRank * swiftPer)).clamp(
         4.4,
         9.2,
       ),
@@ -477,9 +711,11 @@ class GameSimulation {
       critMultiplier:
           baseDerived.critMultiplier +
           (subEvolution == SubEvolution.nightblade ? 0.35 : 0.0),
-      dropBonus: (baseDerived.dropBonus + fortRank * 0.10).clamp(0.0, 0.90),
+      dropBonus: (baseDerived.dropBonus + fortRank * fortPer).clamp(0.0, 0.90),
       maxShadows:
-          (baseDerived.maxShadows + (equipped.length >= 6 ? 2 : 0) + willRank)
+          (baseDerived.maxShadows +
+                  (equipped.length >= 6 ? 2 : 0) +
+                  (willRank ~/ 3))
               .clamp(2, 12),
     );
     playerHp = min(playerHp, derived.maxHp);
@@ -489,6 +725,7 @@ class GameSimulation {
   void applyCommand(GameCommand cmd) {
     switch (cmd.type) {
       case CommandType.move:
+        if (_movementSuspended) return;
         final len = sqrt(cmd.dx * cmd.dx + cmd.dy * cmd.dy);
         if (len.isFinite && len > 0.001) {
           final clampLen = min(1.0, len);
@@ -496,16 +733,19 @@ class GameSimulation {
           moveInputY = (cmd.dy / len) * clampLen;
           facingX = cmd.dx / len;
           facingY = cmd.dy / len;
+          _manualMoveHeld = true;
         } else {
           moveInputX = 0;
           moveInputY = 0;
+          if (_manualMoveHeld) _manualMoveOverrideTimer = 0.6;
+          _manualMoveHeld = false;
         }
       case CommandType.skill:
-        if (cmd.skill != null && phase == GamePhase.inDungeon) {
+        if (!_movementSuspended && cmd.skill != null && canUseCombatActions) {
           _useSkill(cmd.skill!);
         }
       case CommandType.arise:
-        if (phase == GamePhase.inDungeon) _tryArise();
+        if (!_movementSuspended && canUseCombatActions) _tryArise();
       case CommandType.enterGate:
         if (cmd.gateRank != null) enterGate(cmd.gateRank!);
       case CommandType.returnHub:
@@ -517,7 +757,15 @@ class GameSimulation {
         if (cmd.statKey != null) _allocateStat(cmd.statKey!);
       case CommandType.changeClass:
         if (cmd.hunterClass != null) {
-          hunterClass = cmd.hunterClass!;
+          final target = cmd.hunterClass!;
+          if (target != HunterClass.novice && level < 10) {
+            _banner(AppLocale.t('b_class_lv_req', {'lv': '10'}));
+            return;
+          }
+          hunterClass = target;
+          if (hunterClass == HunterClass.novice) {
+            subEvolution = SubEvolution.none;
+          }
           _recomputeDerived();
           _banner(
             AppLocale.t('b_class_evolved', {
@@ -527,7 +775,12 @@ class GameSimulation {
         }
       case CommandType.changeSubEvolution:
         if (cmd.subEvolution != null) {
-          subEvolution = cmd.subEvolution!;
+          final target = cmd.subEvolution!;
+          if (target != SubEvolution.none && level < 40) {
+            _banner(AppLocale.t('b_sub_lv_req', {'lv': '40'}));
+            return;
+          }
+          subEvolution = target;
           _recomputeDerived();
           _banner(
             AppLocale.t('b_sub_evolved', {
@@ -574,15 +827,25 @@ class GameSimulation {
       case CommandType.craftPotion:
         _craftPotion(cmd.isHpPotion);
       case CommandType.useHpPotion:
-        _usePotion(true);
+        if (!_movementSuspended) _usePotion(true);
       case CommandType.useMpPotion:
-        _usePotion(false);
+        if (!_movementSuspended) _usePotion(false);
       case CommandType.enterTowerFloor:
         enterTowerFloor();
       case CommandType.claimAchievement:
         if (cmd.achievementId != null) _claimAchievement(cmd.achievementId!);
       case CommandType.upgradeSkillNode:
         if (cmd.skillNode != null) _upgradeSkillNode(cmd.skillNode!);
+      case CommandType.summonShadow:
+        if (cmd.shadowId != null) _summonShadowById(cmd.shadowId!);
+      case CommandType.recallShadow:
+        if (cmd.shadowId != null) _recallShadowById(cmd.shadowId!);
+      case CommandType.summonAllShadows:
+        summonAllShadows();
+      case CommandType.recallAllShadows:
+        _recallAllShadows(refundMana: true);
+      case CommandType.dismissShadow:
+        if (cmd.shadowId != null) _dismissShadowById(cmd.shadowId!);
     }
     if (cmd.type != CommandType.move && cmd.type != CommandType.skill) {
       saveVersion++;
@@ -597,14 +860,11 @@ class GameSimulation {
   void _enterDungeon() {
     if (phase == GamePhase.hub) {
       _overworldReturnPosition = WorldPosition(playerX, playerY);
-      moveInputX = 0;
-      moveInputY = 0;
     }
+    _stopMovement();
     phase = GamePhase.inDungeon;
     playerX = 0;
     playerY = 0;
-    playerVx = 0;
-    playerVy = 0;
   }
 
   void enterTowerFloor() {
@@ -667,8 +927,49 @@ class GameSimulation {
     _banner(AppLocale.t('b_tower_entered', {'f': '$currentTowerFloor'}));
   }
 
+  /// Strict AND-gated campaign progression checks (P-A).
+  bool isGateUnlocked(GateRank rank) {
+    if (rank == GateRank.e) return true;
+    if (level < rank.unlockLevel) return false;
+    final prev = GateRank.values[rank.index - 1];
+    final prevClears = economy.gateClears[prev.name] ?? 0;
+    if (prevClears < rank.requiredPrevClears) return false;
+    if (rank == GateRank.c && hunterClass == HunterClass.novice) return false;
+    if (rank == GateRank.a && subEvolution == SubEvolution.none) return false;
+    if (rank == GateRank.red && bestTowerFloor < 30) return false;
+    return true;
+  }
+
+  /// Short human-readable requirement hint for locked gates.
+  String gateLockSummary(GateRank rank) {
+    if (rank == GateRank.e) return '';
+    final parts = <String>[];
+    if (level < rank.unlockLevel) {
+      parts.add('Lv.${rank.unlockLevel}');
+    }
+    final prev = GateRank.values[rank.index - 1];
+    final prevClears = economy.gateClears[prev.name] ?? 0;
+    if (prevClears < rank.requiredPrevClears) {
+      parts.add('${prev.label} $prevClears/${rank.requiredPrevClears}');
+    }
+    if (rank == GateRank.c && hunterClass == HunterClass.novice) {
+      parts.add('Class');
+    }
+    if (rank == GateRank.a && subEvolution == SubEvolution.none) {
+      parts.add('Sub-Evo');
+    }
+    if (rank == GateRank.red && bestTowerFloor < 30) {
+      parts.add('F$bestTowerFloor/30');
+    }
+    return parts.join(' • ');
+  }
+
   void enterGate(GateRank rank) {
     inTowerMode = false;
+    if (!isGateUnlocked(rank)) {
+      _banner(AppLocale.t('b_gate_locked', {'r': gateLockSummary(rank)}));
+      return;
+    }
     if (rank.keyCost > 0 && economy.gateKeys < rank.keyCost) {
       _banner(AppLocale.t('b_need_key'));
       return;
@@ -736,10 +1037,8 @@ class GameSimulation {
       _overworldReturnPosition = null;
     }
     phase = GamePhase.hub;
-    moveInputX = 0;
-    moveInputY = 0;
-    playerVx = 0;
-    playerVy = 0;
+    _stopMovement();
+    _recallAllShadows();
     enemies.clear();
     corpses.clear();
     projectiles.clear();
@@ -754,6 +1053,7 @@ class GameSimulation {
     final isBossWave = wave == layout.totalWaves;
     final diff = layout.rank.difficulty;
     final count = isBossWave ? 3 : (4 + wave + (layout.rank.index ~/ 2));
+    final waveLevel = layout.rank.recommendedLevel + (wave - 1);
 
     for (var i = 0; i < count; i++) {
       final angle = (i / count) * pi * 2 + _rng.nextDouble() * 0.4;
@@ -768,11 +1068,27 @@ class GameSimulation {
       );
 
       final kind = _pickEnemyKind(wave);
-      _spawnEnemy(kind, x, y, diff);
+      EnemyTier tier = EnemyTier.normal;
+      if (!isBossWave && i == 0 && wave >= 4 && layout.rank.index >= GateRank.c.index) {
+        tier = EnemyTier.miniBoss;
+      } else if (!isBossWave && i == 0 && wave >= 2) {
+        tier = EnemyTier.elite;
+      }
+      _spawnEnemy(kind, x, y, diff, level: waveLevel, tier: tier);
     }
 
     if (isBossWave) {
-      _spawnEnemy(EnemyKind.boss, 0, -layout.halfHeight + 2.5, diff * 1.15);
+      final bossTier = layout.rank == GateRank.red
+          ? EnemyTier.sovereign
+          : EnemyTier.boss;
+      _spawnEnemy(
+        EnemyKind.boss,
+        0,
+        -layout.halfHeight + 2.5,
+        diff * 1.15,
+        level: waveLevel + 1,
+        tier: bossTier,
+      );
       _banner(AppLocale.t('b_boss_detected'));
       _triggerStoryOnce(
         'first_boss',
@@ -784,45 +1100,111 @@ class GameSimulation {
 
   EnemyKind _pickEnemyKind(int wave) {
     final r = _rng.nextDouble();
-    if (layout.rank.index >= GateRank.b.index && r < 0.25) {
-      return EnemyKind.frostElf;
-    }
-    if (r < 0.25 + wave * 0.06) return EnemyKind.brute;
-    if (r < 0.56) return EnemyKind.archer;
-    return EnemyKind.goblin;
+    return switch (layout.rank) {
+      GateRank.e => r < 0.22 + wave * 0.05
+          ? EnemyKind.brute
+          : (r < 0.56 ? EnemyKind.archer : EnemyKind.goblin),
+      GateRank.d => r < 0.50
+          ? EnemyKind.spider
+          : (r < 0.78 ? EnemyKind.archer : EnemyKind.brute),
+      GateRank.c => r < 0.42
+          ? EnemyKind.serpent
+          : (r < 0.68 ? EnemyKind.spider : (r < 0.86 ? EnemyKind.brute : EnemyKind.archer)),
+      GateRank.b => r < 0.34
+          ? EnemyKind.frostElf
+          : (r < 0.62 ? EnemyKind.wisp : EnemyKind.wolf),
+      GateRank.a => r < 0.36
+          ? EnemyKind.golem
+          : (r < 0.68 ? EnemyKind.wolf : EnemyKind.wraith),
+      GateRank.s || GateRank.red => r < 0.38
+          ? EnemyKind.wraith
+          : (r < 0.66 ? EnemyKind.golem : (r < 0.84 ? EnemyKind.frostElf : EnemyKind.serpent)),
+    };
   }
 
-  void _spawnEnemy(EnemyKind kind, double x, double y, double diff) {
+  void _spawnEnemy(
+    EnemyKind kind,
+    double x,
+    double y,
+    double diff, {
+    int? level,
+    EnemyTier? tier,
+  }) {
     final isRedAffix = layout.rank == GateRank.red;
+    final resolvedLevel = level ?? layout.rank.recommendedLevel;
+    final resolvedTier =
+        tier ?? (kind.isBoss ? EnemyTier.boss : EnemyTier.normal);
+    final levelGap = max(0, resolvedLevel - layout.rank.recommendedLevel);
+    final lvHpScale = 1.0 + levelGap * 0.045;
+    final lvDmgScale = 1.0 + levelGap * 0.032;
+    // Apply tier scaling relative to normal/boss baseHp so existing boss HP stays balanced.
+    final tierHpFactor = kind.isBoss
+        ? (resolvedTier == EnemyTier.sovereign ? 1.65 : 1.0)
+        : resolvedTier.hpMult;
+    final tierDmgFactor = kind.isBoss
+        ? (resolvedTier == EnemyTier.sovereign ? 1.25 : 1.0)
+        : resolvedTier.dmgMult;
+
     final hpMult = (isRedAffix && currentWeeklyAffix == WeeklyAffix.ironHorde)
         ? 1.25
         : 1.0;
     final spdMult = (isRedAffix && currentWeeklyAffix == WeeklyAffix.bloodMoon)
         ? 1.30
         : 1.0;
+    final enemyOverride = GameCatalog.active?.enemies[kind.name];
+    final baseHp = enemyOverride?.baseHp ?? kind.baseHp;
+    final baseDmg = enemyOverride?.baseDmg ?? kind.baseDamage;
+    final baseSpd = enemyOverride?.speed ?? kind.baseSpeed;
     enemies.add(
       EnemyEntity(
         id: 'en_${_serial++}',
         kind: kind,
         rank: layout.rank,
+        level: resolvedLevel,
+        tier: resolvedTier,
         x: x,
         y: y,
-        maxHp: kind.baseHp * diff * hpMult,
-        damage: kind.baseDamage * (0.75 + diff * 0.35),
-        speed: (kind.baseSpeed + (layout.rank.index * 0.08)) * spdMult,
+        maxHp: baseHp * diff * hpMult * tierHpFactor * lvHpScale,
+        damage:
+            baseDmg * (0.75 + diff * 0.35) * tierDmgFactor * lvDmgScale,
+        speed: (baseSpd + (layout.rank.index * 0.08)) * spdMult,
       ),
     );
     _burstParticles(x, y, kind.colorHex, 8);
   }
 
+  // Refresh action availability immediately, even between ordinary HUD frames.
+  int skillStateVersion = 0;
+
+  void _tickCooldowns(double dt) {
+    if (playerActionTimer > 0) {
+      playerActionTimer = max(0.0, playerActionTimer - dt);
+      playerActionElapsed += dt;
+      if (playerActionTimer == 0) {
+        playerActionState = null;
+        playerActionElapsed = 0;
+      }
+    }
+    for (final skill in SkillId.values) {
+      final remaining = skillCooldowns[skill] ?? 0;
+      if (remaining <= 0) continue;
+      final next = max(0.0, remaining - dt);
+      skillCooldowns[skill] = next;
+      if (next == 0) skillStateVersion++;
+    }
+  }
+
   void tick(double rawDt) {
+    if (!identical(_derivedCatalog, GameCatalog.active)) {
+      _recomputeDerived();
+    }
     final dt = rawDt.clamp(0.0, 0.05);
     worldTime += dt;
 
     if (statusBannerTimer > 0) statusBannerTimer -= dt;
     if (shakeIntensity > 0) shakeIntensity = max(0, shakeIntensity - dt * 28);
 
-    if (paused) return;
+    if (paused || activeStoryTitle != null) return;
 
     // Passive MP regen
     playerMp = min(
@@ -830,7 +1212,12 @@ class GameSimulation {
       playerMp + dt * (5.5 + baseStats.intl * 0.22),
     );
     if (phase == GamePhase.hub) {
-      _updateOverworldPlayer(dt);
+      if (canUseCombatActions) {
+        _tickCooldowns(dt);
+        _updateProjectiles(dt);
+        _updateParticlesAndFx(dt);
+      }
+      if (!_movementSuspended) _updateOverworldPlayer(dt);
       return;
     }
 
@@ -849,15 +1236,15 @@ class GameSimulation {
       if (comboTimer <= 0) comboCount = 0;
     }
 
-    for (final s in SkillId.values) {
-      final cd = skillCooldowns[s] ?? 0;
-      if (cd > 0) skillCooldowns[s] = max(0, cd - dt);
-    }
+    _tickCooldowns(dt);
 
-    if (autoBattleEnabled) {
-      _runAutoBattle();
+    if (!_movementSuspended) {
+      if (!_manualMoveHeld && _manualMoveOverrideTimer > 0) {
+        _manualMoveOverrideTimer = max(0, _manualMoveOverrideTimer - dt);
+      }
+      if (autoBattleEnabled) _runAutoBattle();
+      _updatePlayer(dt);
     }
-    _updatePlayer(dt);
     _updateResourceNodes();
     _updateHazards(dt);
     _updateShadows(dt);
@@ -931,6 +1318,8 @@ class GameSimulation {
       _tryArise();
     }
 
+    if (_manualMoveHeld || _manualMoveOverrideTimer > 0) return;
+
     // 3. Dodge boss telegraph if standing inside it
     for (final t in telegraphs) {
       final d = _dist(playerX, playerY, t.x, t.y);
@@ -993,15 +1382,46 @@ class GameSimulation {
     if (dt <= 0) return;
     final startX = playerX;
     final startY = playerY;
-    final distance = derived.moveSpeed * dt;
-    final bounds = _overworldMap.walkBounds;
 
-    playerX = (startX + moveInputX * distance).clamp(bounds.minX, bounds.maxX);
-    playerY = (startY + moveInputY * distance).clamp(bounds.minY, bounds.maxY);
+    if (canUseCombatActions) {
+      if (playerFlash > 0) playerFlash -= dt;
+      playerSquash += (1.0 - playerSquash) * min(1.0, dt * 14);
+    }
+
+    if (canUseCombatActions && dashTimer > 0) {
+      dashTimer -= dt;
+      final dashSpeed = derived.moveSpeed * _overworldMap.speed * 3.1;
+      final clamped = _overworldMap.move(
+        startX, startY,
+        startX + dashDirX * dashSpeed * dt,
+        startY + dashDirY * dashSpeed * dt,
+      );
+      playerX = clamped.x;
+      playerY = clamped.y;
+      if (_rng.nextDouble() < 0.72) {
+        afterImages.add(
+          AfterImage(
+            x: playerX,
+            y: playerY,
+            facingX: facingX,
+            colorHex: economy.equippedAura.colorHex,
+          ),
+        );
+      }
+    } else {
+      final distance = derived.moveSpeed * _overworldMap.speed * dt;
+      final clamped = _overworldMap.move(
+        startX, startY,
+        startX + moveInputX * distance,
+        startY + moveInputY * distance,
+      );
+      playerX = clamped.x;
+      playerY = clamped.y;
+    }
 
     final activeMap = _overworldMap;
     for (final marker in activeMap.landmarks) {
-      if (!marker.always && _within(marker.position, landmarkDiscoveryRadius)) {
+      if (!marker.always && _within(marker.position, activeMap.discoveryRadius)) {
         (_discoveredLandmarks[activeMap.id] ??= {}).add(marker.id);
       }
     }
@@ -1054,6 +1474,21 @@ class GameSimulation {
     playerY = resolved.y;
   }
 
+  double cooldownDuration(SkillId skill) {
+    final baseCd = EngineConfig.active?.skillFor(skill)?.cooldown ?? skill.cooldown;
+    if (layout.rank == GateRank.red && currentWeeklyAffix == WeeklyAffix.manaSurge) {
+      return baseCd * 0.60;
+    }
+    if (skill == SkillId.slash && subEvolution == SubEvolution.venomDancer) {
+      return baseCd * 0.80;
+    }
+    if (skill == SkillId.dash) {
+      final rank = effectiveSkillRank(SkillNode.shadowSwiftness);
+      return max(_dashDuration, baseCd * (1 - rank * 0.05));
+    }
+    return baseCd;
+  }
+
   void _useSkill(SkillId skill) {
     if ((skillCooldowns[skill] ?? 0) > 0) return;
     if (playerMp < skill.manaCost) {
@@ -1061,16 +1496,8 @@ class GameSimulation {
       return;
     }
 
-    final cdMult =
-        (layout.rank == GateRank.red &&
-            currentWeeklyAffix == WeeklyAffix.manaSurge)
-        ? 0.60
-        : (skill == SkillId.slash && subEvolution == SubEvolution.venomDancer
-              ? 0.80
-              : (skill == SkillId.dash
-                    ? (1 - skillRank(SkillNode.shadowSwiftness) * 0.05)
-                    : 1.0));
-    skillCooldowns[skill] = skill.cooldown * cdMult;
+    skillCooldowns[skill] = cooldownDuration(skill);
+    skillStateVersion++;
     playerMp -= skill.manaCost;
 
     // Smart Auto-Aim Assist (mobile-first): snap facing toward closest enemy within 5.5m
@@ -1097,6 +1524,8 @@ class GameSimulation {
 
     switch (skill) {
       case SkillId.slash:
+        _triggerPlayerAction('skill_slash', 0.36);
+        onSfx?.call('slash');
         playerSquash = 1.22;
         slashArcs.add(
           SlashArc(
@@ -1117,7 +1546,9 @@ class GameSimulation {
           knockback: 4.5,
         );
       case SkillId.dash:
-        dashTimer = 0.2;
+        _triggerPlayerAction('dash', 0.24);
+        onSfx?.call('dash');
+        dashTimer = _dashDuration;
         dashDirX = moveInputX.abs() > 0.05 || moveInputY.abs() > 0.05
             ? moveInputX
             : facingX;
@@ -1132,6 +1563,7 @@ class GameSimulation {
         playerFlash = 0.22;
         _burstParticles(playerX, playerY, economy.equippedAura.colorHex, 10);
       case SkillId.storm:
+        _triggerPlayerAction('skill_storm', 0.42);
         shakeIntensity = max(shakeIntensity, 5.5);
         for (var i = 0; i < 6; i++) {
           final a = aimAngle + (i - 2.5) * 0.22;
@@ -1143,6 +1575,7 @@ class GameSimulation {
               vy: sin(a) * 11.5,
               damage: derived.skillPower * 0.72,
               fromPlayer: true,
+              skill: SkillId.storm,
               colorHex: economy.equippedAura.colorHex,
               radius: 0.28,
               ttl: 1.4,
@@ -1159,6 +1592,8 @@ class GameSimulation {
           ),
         );
       case SkillId.monarchBurst:
+        _triggerPlayerAction('skill_domain', 0.55);
+        onSfx?.call('domain');
         shakeIntensity = max(shakeIntensity, 10.5);
         hitStopTimer = 0.045;
         telegraphs.add(
@@ -1243,6 +1678,7 @@ class GameSimulation {
         _rng.nextDouble() <
         (derived.critChance + comboCritBonus).clamp(0.05, 0.95);
     final dmg = rawDamage * (isCrit ? derived.critMultiplier : 1.0);
+    if (isCrit) onSfx?.call('crit');
     e.hp -= dmg;
     if (e.kind.isBoss) {
       onBossDamaged?.call(dmg);
@@ -1284,13 +1720,26 @@ class GameSimulation {
     enemies.remove(e);
     enemiesSlain++;
     dailyKills++;
+    // P-D: Bestiary kill tracking + infinite Hunter Mastery XP
+    bestiaryKills[e.kind.name] = (bestiaryKills[e.kind.name] ?? 0) + 1;
+    final mGain = e.kind.isBoss ? 15 : (e.tier == EnemyTier.normal ? 2 : 6);
+    masteryXp += mGain;
+    while (masteryXp >= masteryXpToNext) {
+      masteryXp -= masteryXpToNext;
+      masteryRank++;
+    }
+    // P-C: Deployed Shadow XP / leveling
+    final sGain = e.kind.isBoss ? 30 : 8;
+    for (final s in shadows) {
+      if (s.alive) s.gainXp(sGain);
+    }
     final gainXp = (e.kind.isBoss ? 95 : 18) * layout.rank.difficulty;
     final ecoMult =
         ((layout.rank == GateRank.red &&
                 currentWeeklyAffix == WeeklyAffix.ironHorde)
             ? 1.5
             : 1.0) *
-        (1 + skillRank(SkillNode.fortuneEye) * 0.15);
+        (1 + effectiveSkillRank(SkillNode.fortuneEye) * 0.025);
     final gainGold =
         (e.kind.isBoss ? 70 : 12) * layout.rank.difficulty * ecoMult;
     final gainSilver =
@@ -1328,12 +1777,21 @@ class GameSimulation {
       );
     }
 
-    // Shadow extraction chance ("ARISE!")
+    // Shadow extraction chance ("ARISE!") — 3 attempts with progressive failure rates.
     final extractChance = e.kind.isBoss
-        ? 0.92
-        : (e.kind == EnemyKind.brute ? 0.48 : 0.28);
+        ? 0.95
+        : (e.kind == EnemyKind.brute ? 0.50 : 0.34);
     if (shadows.length < derived.maxShadows &&
         _rng.nextDouble() < extractChance) {
+      final baseFirstTry = e.kind.isBoss
+          ? (e.tier == EnemyTier.sovereign ? 0.10 : 0.15)
+          : (e.tier == EnemyTier.elite || e.tier == EnemyTier.miniBoss)
+              ? 0.20
+              : (e.rank.index >= GateRank.s.index
+                  ? 0.25
+                  : e.rank.index >= GateRank.c.index
+                      ? 0.35
+                      : 0.45);
       corpses.add(
         ExtractableCorpse(
           id: 'corpse_${_serial++}',
@@ -1341,8 +1799,10 @@ class GameSimulation {
           rank: e.rank,
           x: e.x,
           y: e.y,
-          ttl: 8.0,
-          chance: e.kind.isBoss ? 0.85 : 0.72,
+          ttl: 10.0,
+          chance: baseFirstTry,
+          attemptsLeft: 3,
+          maxAttempts: 3,
         ),
       );
     }
@@ -1358,29 +1818,68 @@ class GameSimulation {
         closest = c;
       }
     }
-    if (closest == null) return;
-    corpses.remove(closest);
+    if (closest == null) {
+      // Smart single ARISE button: summon next ready undeployed shadow,
+      // or recall the lowest-HP deployed shadow if all slots are active.
+      if (canUseCombatActions) {
+        final ready = shadows.where((s) => !s.deployed && !s.isOnReviveCooldown);
+        if (ready.isNotEmpty && deployedShadows.length < derived.maxShadows) {
+          _summonShadowById(ready.first.id);
+          return;
+        }
+        final active = deployedShadows.toList()
+          ..sort((a, b) => (a.hp / max(1.0, a.maxHp)).compareTo(b.hp / max(1.0, b.maxHp)));
+        if (active.isNotEmpty) {
+          _recallShadowById(active.first.id);
+        }
+      }
+      return;
+    }
+
     if (shadows.length >= derived.maxShadows) {
+      corpses.remove(closest);
       _banner(AppLocale.t('b_shadow_full', {'m': '${derived.maxShadows}'}));
       return;
     }
-    if (_rng.nextDouble() <= closest.chance) {
+
+    final mpCost = closest.kind.isBoss ? 35.0 : 15.0;
+    if (playerMp < mpCost) {
+      _banner(AppLocale.t('b_no_mana'));
+      return;
+    }
+    playerMp -= mpCost;
+
+    // Progressive 3-attempt chance + INT/Monarch Will bonus + Boss Essence pity.
+    final attemptIndex = (closest.maxAttempts - closest.attemptsLeft).clamp(0, 2);
+    final statBonus = min(
+      0.25,
+      baseStats.intl * 0.0025 + effectiveSkillRank(SkillNode.monarchWill) * 0.02,
+    );
+    var essenceBonus = 0.0;
+    if (closest.kind.isBoss && bossEssence >= 3) {
+      bossEssence -= 3;
+      essenceBonus = 0.25;
+    }
+    final finalChance = (closest.chance + attemptIndex * 0.10 + statBonus + essenceBonus)
+        .clamp(0.05, 0.98);
+
+    if (_rng.nextDouble() <= finalChance) {
+      corpses.remove(closest);
+      final arch = ShadowArchetype.forKind(closest.kind);
+      final rankScale = 1.0 + closest.rank.index * 0.18;
       final shadow = ShadowUnit(
         id: 'sh_${_serial++}',
-        name: closest.kind.isBoss
-            ? AppLocale.t('shadow_echo')
-            : AppLocale.t('shadow_soldier'),
+        name: ShadowUnit.generateName(closest.kind, _serial, isAr: AppLocale.isAr),
         sourceKind: closest.kind,
         rank: closest.rank,
-        damage:
-            (closest.kind.isBoss ? 26 : 11) * (1 + closest.rank.index * 0.22),
-        maxHp:
-            (closest.kind.isBoss ? 240 : 95) * (1 + closest.rank.index * 0.18),
+        damage: arch.baseDmg * rankScale,
+        maxHp: arch.baseHp * rankScale,
         x: closest.x,
         y: closest.y,
-      );
+      )..deployed = true;
       shadows.add(shadow);
       shadowsExtracted++;
+      onSfx?.call('arise');
       if (subEvolution == SubEvolution.soulReaper) {
         playerHp = min(derived.maxHp, playerHp + derived.maxHp * 0.10);
       }
@@ -1404,12 +1903,20 @@ class GameSimulation {
         }),
       );
     } else {
+      closest.attemptsLeft--;
+      if (closest.kind.isBoss) bossEssence++;
+      shakeIntensity = max(shakeIntensity, 3.0);
+      if (closest.attemptsLeft <= 0) {
+        corpses.remove(closest);
+      }
       floatingTexts.add(
         FloatingText(
           x: closest.x,
           y: closest.y,
           z: 1.6,
-          text: AppLocale.t('failed_txt'),
+          text: closest.attemptsLeft > 0
+              ? '${AppLocale.t('failed_txt')} (${closest.attemptsLeft})'
+              : AppLocale.t('failed_txt'),
           colorHex: 0xFF94A3B8,
         ),
       );
@@ -1417,18 +1924,36 @@ class GameSimulation {
   }
 
   void _updateShadows(double dt) {
-    for (var i = 0; i < shadows.length; i++) {
-      final s = shadows[i];
+    final activeList = <ShadowUnit>[];
+    for (final s in shadows) {
+      if (s.reviveTimer > 0) {
+        s.reviveTimer = max(0.0, s.reviveTimer - dt);
+      }
+      if (s.deployed && s.alive) activeList.add(s);
+    }
+
+    for (var i = 0; i < activeList.length; i++) {
+      final s = activeList[i];
+      final arch = s.archetype;
+      final previousX = s.x;
+      final previousY = s.y;
       if (s.flashTimer > 0) s.flashTimer -= dt;
       if (s.attackCooldown > 0) s.attackCooldown -= dt;
       s.animPhase += dt * 7.5;
 
       EnemyEntity? target;
-      var bestD = 999.0;
+      var bestScore = 9999.0;
       for (final e in enemies) {
         final d = _dist(s.x, s.y, e.x, e.y);
-        if (d < bestD) {
-          bestD = d;
+        if (shadowFormation == ShadowFormation.guard &&
+            _dist(playerX, playerY, e.x, e.y) > 7.5) {
+          continue;
+        }
+        final score = shadowFormation == ShadowFormation.hunt
+            ? d + (e.hp / max(1.0, e.maxHp)) * 2.5
+            : d;
+        if (score < bestScore) {
+          bestScore = score;
           target = e;
         }
       }
@@ -1439,30 +1964,55 @@ class GameSimulation {
         final d = max(0.01, sqrt(dx * dx + dy * dy));
         s.facingX = dx / d;
         s.facingY = dy / d;
-        if (d > target.radius + 0.8) {
-          s.x += (dx / d) * 4.5 * dt;
-          s.y += (dy / d) * 4.5 * dt;
+        final desiredRange = target.radius + arch.attackRange;
+        if (d > desiredRange) {
+          s.x += (dx / d) * arch.moveSpeed * dt;
+          s.y += (dy / d) * arch.moveSpeed * dt;
         } else if (s.attackCooldown <= 0) {
-          s.attackCooldown = 0.85;
+          s.attackCooldown = arch.attackCooldown;
+          final roleMult = arch.role == ShadowRole.assassin ? 1.30 : 1.0;
           final sDmg =
               s.damage *
+              roleMult *
               (subEvolution == SubEvolution.legionCommander ? 1.30 : 1.0);
-          _applyDamageToEnemy(target, sDmg, dx, dy, d, 2.2);
-          slashArcs.add(
-            SlashArc(
-              x: s.x,
-              y: s.y,
-              angle: atan2(dy, dx),
-              range: 1.4,
-              colorHex: 0xFF7C3AED,
-              duration: 0.16,
-            ),
-          );
+          // Aggro the specific monster onto this specific shadow.
+          target.aggroShadowId = s.id;
+          target.aggroTimer = arch.tauntDuration;
+          if (arch.role == ShadowRole.support) {
+            playerMp = min(derived.maxMp, playerMp + 2.0);
+          }
+          if (arch.isRanged) {
+            projectiles.add(
+              Projectile(
+                x: s.x,
+                y: s.y,
+                vx: (dx / d) * 8.5,
+                vy: (dy / d) * 8.5,
+                damage: sDmg,
+                fromPlayer: true,
+                colorHex: s.tier.auraColorHex,
+                radius: 0.22,
+                ttl: 1.4,
+              ),
+            );
+          } else {
+            _applyDamageToEnemy(target, sDmg, dx, dy, d, arch.isTank ? 3.0 : 2.2);
+            slashArcs.add(
+              SlashArc(
+                x: s.x,
+                y: s.y,
+                angle: atan2(dy, dx),
+                range: arch.role == ShadowRole.sovereign ? 2.0 : 1.4,
+                colorHex: s.tier.auraColorHex,
+                duration: 0.16,
+              ),
+            );
+          }
         }
       } else {
         // Orbit around hunter
         final orbitAngle =
-            worldTime * 1.1 + i * (pi * 2 / max(1, shadows.length));
+            worldTime * 1.1 + i * (pi * 2 / max(1, activeList.length));
         final ox = playerX + cos(orbitAngle) * 1.8;
         final oy = playerY + sin(orbitAngle) * 1.4;
         s.x += (ox - s.x) * min(1.0, dt * 4.5);
@@ -1472,6 +2022,31 @@ class GameSimulation {
       final r = _resolveBoundsAndPillars(s.x, s.y, 0.3);
       s.x = r.x;
       s.y = r.y;
+      s.isMoving = _dist(previousX, previousY, s.x, s.y) > dt * 0.05;
+    }
+
+    // Shadow-vs-shadow circle separation (R-12) so allies never stack into one blob.
+    for (var i = 0; i < activeList.length; i++) {
+      for (var j = i + 1; j < activeList.length; j++) {
+        final a = activeList[i];
+        final b = activeList[j];
+        final dx = b.x - a.x;
+        final dy = b.y - a.y;
+        final d2 = dx * dx + dy * dy;
+        const minDist = 0.72;
+        if (d2 < minDist * minDist) {
+          final d = d2 > 0.0001 ? sqrt(d2) : 0.01;
+          final nx = d2 > 0.0001 ? dx / d : cos(i * 1.3 + j);
+          final ny = d2 > 0.0001 ? dy / d : sin(i * 1.3 + j);
+          final push = (minDist - d) * 0.5;
+          final ra = _resolveBoundsAndPillars(a.x - nx * push, a.y - ny * push, 0.3);
+          final rb = _resolveBoundsAndPillars(b.x + nx * push, b.y + ny * push, 0.3);
+          a.x = ra.x;
+          a.y = ra.y;
+          b.x = rb.x;
+          b.y = rb.y;
+        }
+      }
     }
   }
 
@@ -1488,8 +2063,27 @@ class GameSimulation {
       e.vx *= pow(0.08, dt).toDouble();
       e.vy *= pow(0.08, dt).toDouble();
 
-      final dx = playerX - e.x;
-      final dy = playerY - e.y;
+      // Attack the specific shadow that hit this enemy while aggro is active.
+      ShadowUnit? aggroShadow;
+      if (e.aggroTimer > 0 && e.aggroShadowId != null) {
+        e.aggroTimer = max(0.0, e.aggroTimer - dt);
+        for (final s in shadows) {
+          if (s.id == e.aggroShadowId && s.deployed && s.alive) {
+            if (_dist(e.x, e.y, s.x, s.y) <= 12.0) aggroShadow = s;
+            break;
+          }
+        }
+        if (aggroShadow == null || e.aggroTimer <= 0) {
+          e.aggroShadowId = null;
+          e.aggroTimer = 0;
+        }
+      }
+      final targetX = aggroShadow != null ? aggroShadow.x : playerX;
+      final targetY = aggroShadow != null ? aggroShadow.y : playerY;
+      final previousX = e.x;
+      final previousY = e.y;
+      final dx = targetX - e.x;
+      final dy = targetY - e.y;
       final d = max(0.01, sqrt(dx * dx + dy * dy));
       e.facingX = dx / d;
       e.facingY = dy / d;
@@ -1497,16 +2091,23 @@ class GameSimulation {
       if (e.isTelegraphing) {
         e.telegraphTimer -= dt;
         if (e.telegraphTimer <= 0) {
-          // Execute boss slam
+          // Execute boss slam against player AND any deployed shadows inside the ring.
           final radius = e.kind.isBoss ? 3.0 : 1.7;
           if (_dist(playerX, playerY, e.targetX, e.targetY) <= radius) {
             _damagePlayer(e.damage * 1.35);
+          }
+          for (final s in deployedShadows.toList()) {
+            if (_dist(s.x, s.y, e.targetX, e.targetY) <= radius) {
+              _damageShadow(s, e.damage * 1.15);
+            }
           }
           _burstParticles(e.targetX, e.targetY, 0xFFEF4444, 18);
           shakeIntensity = max(shakeIntensity, 7.0);
           e.attackCooldown = e.kind.isBoss ? 2.1 : 1.5;
         }
-      } else if (e.kind == EnemyKind.archer) {
+      } else if (e.kind == EnemyKind.archer ||
+          e.kind == EnemyKind.wisp ||
+          e.kind == EnemyKind.wraith) {
         if (d > 5.8) {
           e.x += (dx / d) * e.speed * dt;
           e.y += (dy / d) * e.speed * dt;
@@ -1578,7 +2179,11 @@ class GameSimulation {
             }
           } else {
             e.attackCooldown = 1.15;
-            _damagePlayer(e.damage);
+            if (aggroShadow != null) {
+              _damageShadow(aggroShadow, e.damage);
+            } else {
+              _damagePlayer(e.damage);
+            }
           }
         }
       }
@@ -1586,6 +2191,39 @@ class GameSimulation {
       final r = _resolveBoundsAndPillars(e.x, e.y, e.radius);
       e.x = r.x;
       e.y = r.y;
+      e.isMoving = _dist(previousX, previousY, e.x, e.y) > dt * 0.05;
+    }
+
+    // Enemy-vs-enemy circle separation (R-12) so swarms remain readable.
+    for (var i = 0; i < enemies.length; i++) {
+      for (var j = i + 1; j < enemies.length; j++) {
+        final a = enemies[i];
+        final b = enemies[j];
+        final dx = b.x - a.x;
+        final dy = b.y - a.y;
+        final minDist = a.radius + b.radius + 0.08;
+        final d2 = dx * dx + dy * dy;
+        if (d2 < minDist * minDist) {
+          final d = d2 > 0.0001 ? sqrt(d2) : 0.01;
+          final nx = d2 > 0.0001 ? dx / d : cos(i * 1.7 + j);
+          final ny = d2 > 0.0001 ? dy / d : sin(i * 1.7 + j);
+          final push = (minDist - d) * 0.5;
+          final ra = _resolveBoundsAndPillars(
+            a.x - nx * push,
+            a.y - ny * push,
+            a.radius,
+          );
+          final rb = _resolveBoundsAndPillars(
+            b.x + nx * push,
+            b.y + ny * push,
+            b.radius,
+          );
+          a.x = ra.x;
+          a.y = ra.y;
+          b.x = rb.x;
+          b.y = rb.y;
+        }
+      }
     }
   }
 
@@ -1616,11 +2254,28 @@ class GameSimulation {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.ttl -= dt;
-      if (p.ttl <= 0 ||
-          p.x.abs() > layout.halfWidth ||
-          p.y.abs() > layout.halfHeight) {
+      final outOfBounds = phase == GamePhase.hub
+          ? !_overworldMap.bounds.contains(WorldPosition(p.x, p.y))
+          : (p.x.abs() > layout.halfWidth || p.y.abs() > layout.halfHeight);
+      if (p.ttl <= 0 || outOfBounds) {
         projectiles.remove(p);
         continue;
+      }
+
+      // Projectile-vs-pillar collision (R-12, dungeon arenas only).
+      if (phase != GamePhase.hub) {
+        var hitPillar = false;
+        for (final pillar in layout.pillars) {
+          if (_dist(p.x, p.y, pillar.x, pillar.y) <= p.radius + pillar.radius) {
+            _burstParticles(p.x, p.y, p.colorHex, 3);
+            hitPillar = true;
+            break;
+          }
+        }
+        if (hitPillar) {
+          projectiles.remove(p);
+          continue;
+        }
       }
 
       if (p.fromPlayer) {
@@ -1681,14 +2336,15 @@ class GameSimulation {
     bestTowerFloor = max(bestTowerFloor, clearedFloor);
     currentTowerFloor++;
 
-    final rewardCrystals = 10 + clearedFloor * 3;
-    final rewardShards = 3 + clearedFloor;
+    final rewardCrystals = (10 + min(40, clearedFloor * 0.8)).round();
+    final rewardShards =
+        (3 + min(26, clearedFloor * 0.55) + (clearedFloor ~/ 5) * 2).round();
     economy.silver += 45 + clearedFloor * 18;
     economy.gold += 30 + clearedFloor * 12;
     economy.manaCrystals += rewardCrystals;
     economy.shadowShards += rewardShards;
     economy.seasonXp += 25 + clearedFloor * 4;
-    if (clearedFloor % 5 == 0) {
+    if (clearedFloor >= 25 && clearedFloor % 5 == 0) {
       economy.materials[ResourceKind.abyssHeart] =
           (economy.materials[ResourceKind.abyssHeart] ?? 0) + 1;
     }
@@ -1715,6 +2371,8 @@ class GameSimulation {
     phase = GamePhase.victory;
     _ensureDailyReset();
     economy.totalGatesCleared++;
+    economy.gateClears[currentRank.name] =
+        (economy.gateClears[currentRank.name] ?? 0) + 1;
     dailyGates++;
     if (currentRank == GateRank.d || currentRank == GateRank.c) {
       dcGatesCleared++;
@@ -1741,7 +2399,7 @@ class GameSimulation {
       final rarity = _rollRarity(currentRank);
       final item = GearItem.generate(
         rng: _rng,
-        level: max(level, currentRank.recommendedLevel),
+        level: min(max(1, level + 1), currentRank.recommendedMaxLevel),
         rarity: rarity,
         serial: _serial++,
       );
@@ -1839,7 +2497,20 @@ class GameSimulation {
 
   ItemRarity _rollRarity(GateRank rank) {
     final odds = computeAdjustedDropOdds(rank, derived.dropBonus);
-    return rollRarityFromOdds(odds, _rng.nextDouble());
+    final rolled = rollRarityFromOdds(odds, _rng.nextDouble());
+    final threshold = EconomyState.pityThresholdFor(rank);
+    final minRarity = EconomyState.pityMinRarityFor(rank);
+    final currentPity = economy.rankDropPity[rank.name] ?? 0;
+    if (rolled.index >= minRarity.index) {
+      economy.rankDropPity[rank.name] = 0;
+      return rolled;
+    }
+    if (currentPity + 1 >= threshold) {
+      economy.rankDropPity[rank.name] = 0;
+      return minRarity;
+    }
+    economy.rankDropPity[rank.name] = currentPity + 1;
+    return rolled;
   }
 
   /// Deterministic RNG-backed rarity roll exposed for regression tests.
@@ -1850,8 +2521,9 @@ class GameSimulation {
     while (xp >= xpToNextLevel) {
       xp -= xpToNextLevel;
       level++;
+      onSfx?.call('level_up');
       statPoints += 3;
-      skillPoints += 1;
+      if (level % 2 == 0) skillPoints += 1;
       _recomputeDerived();
       playerHp = derived.maxHp;
       playerMp = derived.maxMp;
@@ -1921,8 +2593,14 @@ class GameSimulation {
   void _enhanceSlot(EquipmentSlot slot) {
     final item = equipped[slot];
     if (item == null) return;
-    final costGold = 45 + item.enhanceLevel * 35;
-    final costShards = 2 + item.enhanceLevel * 2;
+    if (item.enhanceLevel >= GearItem.maxEnhanceLevel) {
+      _banner(
+        AppLocale.t('b_enhance_max', {'slot': AppLocale.t('slot_${slot.name}')}),
+      );
+      return;
+    }
+    final costGold = GearItem.enhanceGoldCost(item.enhanceLevel);
+    final costShards = GearItem.enhanceShardCost(item.enhanceLevel);
     if (economy.gold < costGold || economy.shadowShards < costShards) {
       _banner(
         AppLocale.t('b_need_enhance', {'g': '$costGold', 's': '$costShards'}),
@@ -1931,14 +2609,29 @@ class GameSimulation {
     }
     economy.gold -= costGold;
     economy.shadowShards -= costShards;
-    equipped[slot] = item.enhanced();
-    _recomputeDerived();
-    _banner(
-      AppLocale.t('b_enhanced', {
-        'slot': AppLocale.t('slot_${slot.name}'),
-        'lv': '${equipped[slot]!.enhanceLevel}',
-      }),
-    );
+    final pity = economy.enhancePity[slot.name] ?? 0;
+    final chance = (GearItem.enhanceBaseChance(item.enhanceLevel) + pity * 0.08)
+        .clamp(0.0, 1.0);
+    if (_rng.nextDouble() < chance) {
+      economy.enhancePity[slot.name] = 0;
+      equipped[slot] = item.enhanced();
+      _recomputeDerived();
+      _banner(
+        AppLocale.t('b_enhanced', {
+          'slot': AppLocale.t('slot_${slot.name}'),
+          'lv': '${equipped[slot]!.enhanceLevel}',
+        }),
+      );
+    } else {
+      // Fail-safe: never destroys or downgrades gear; grants +8% pity bonus.
+      economy.enhancePity[slot.name] = pity + 1;
+      _banner(
+        AppLocale.t('b_enhance_fail', {
+          'slot': AppLocale.t('slot_${slot.name}'),
+        }),
+      );
+    }
+    saveVersion++;
   }
 
   void _buyKeyPack() {
@@ -2038,19 +2731,29 @@ class GameSimulation {
     activeStoryBody = null;
   }
 
-  static int craftShardCost(ItemRarity rarity) => switch (rarity) {
-    ItemRarity.epic => 15,
-    ItemRarity.legendary => 40,
-    ItemRarity.mythic => 90,
-    _ => 10,
-  };
+  static int craftShardCost(ItemRarity rarity) {
+    final override = GameCatalog.active?.forge[rarity]?.shards;
+    if (override != null) return override;
+    return switch (rarity) {
+      ItemRarity.rare => 25,
+      ItemRarity.epic => 85,
+      ItemRarity.legendary => 280,
+      ItemRarity.mythic => 800,
+      _ => 12,
+    };
+  }
 
-  static int craftGoldCost(ItemRarity rarity) => switch (rarity) {
-    ItemRarity.epic => 200,
-    ItemRarity.legendary => 500,
-    ItemRarity.mythic => 1200,
-    _ => 80,
-  };
+  static int craftGoldCost(ItemRarity rarity) {
+    final override = GameCatalog.active?.forge[rarity]?.gold;
+    if (override != null) return override;
+    return switch (rarity) {
+      ItemRarity.rare => 600,
+      ItemRarity.epic => 2800,
+      ItemRarity.legendary => 11000,
+      ItemRarity.mythic => 35000,
+      _ => 120,
+    };
+  }
 
   void _craftGuaranteedGear(ItemRarity rarity) {
     final shards = craftShardCost(rarity);
@@ -2124,6 +2827,9 @@ class GameSimulation {
       'serial': _serial,
       'level': level,
       'xp': xp,
+      'masteryRank': masteryRank,
+      'masteryXp': masteryXp,
+      'bestiaryKills': bestiaryKills,
       'statPoints': statPoints,
       'skillPoints': skillPoints,
       'skillRanks': skillRanks.map((k, v) => MapEntry(k.name, v)),
@@ -2144,6 +2850,9 @@ class GameSimulation {
         'seasonXp': economy.seasonXp,
         'totalGatesCleared': economy.totalGatesCleared,
         'redGatesCleared': economy.redGatesCleared,
+        'gateClears': economy.gateClears,
+        'rankDropPity': economy.rankDropPity,
+        'enhancePity': economy.enhancePity,
         'unlockedAuras': economy.unlockedAuras.map((e) => e.name).toList(),
         'equippedAura': economy.equippedAura.name,
         'claimedPassLevels': economy.claimedPassLevels.toList(),
@@ -2175,6 +2884,8 @@ class GameSimulation {
               'damage': s.baseDamage,
               'maxHp': s.baseMaxHp,
               'tier': s.tier.name,
+              'level': s.shadowLevel,
+              'xp': s.shadowXp,
             },
           )
           .toList(),
@@ -2221,6 +2932,11 @@ class GameSimulation {
   void _applyParsedSave(_ParsedSave p) {
     level = p.level;
     xp = p.xp;
+    masteryRank = p.masteryRank;
+    masteryXp = p.masteryXp;
+    bestiaryKills
+      ..clear()
+      ..addAll(p.bestiaryKills);
     statPoints = p.statPoints;
     skillPoints = p.skillPoints;
     skillRanks
@@ -2246,6 +2962,18 @@ class GameSimulation {
     economy.seasonXp = eco.seasonXp;
     economy.totalGatesCleared = eco.totalGatesCleared;
     economy.redGatesCleared = eco.redGatesCleared;
+    economy.gateClears
+      ..clear()
+      ..addAll({for (final r in GateRank.values) r.name: 0})
+      ..addAll(eco.gateClears);
+    economy.rankDropPity
+      ..clear()
+      ..addAll({for (final r in GateRank.values) r.name: 0})
+      ..addAll(eco.rankDropPity);
+    economy.enhancePity
+      ..clear()
+      ..addAll({for (final s in EquipmentSlot.values) s.name: 0})
+      ..addAll(eco.enhancePity);
     economy.unlockedAuras
       ..clear()
       ..addAll(eco.unlockedAuras);
@@ -2379,7 +3107,7 @@ class GameSimulation {
       return;
     }
     final current = skillRank(node);
-    if (current >= 3) return;
+    if (current >= skillMaxRank(node)) return;
     skillPoints--;
     skillRanks[node] = current + 1;
     _recomputeDerived();
@@ -2521,6 +3249,9 @@ class GameSimulation {
   void resetProgress() {
     level = 0;
     xp = 0;
+    masteryRank = 0;
+    masteryXp = 0;
+    bestiaryKills.clear();
     statPoints = 5;
     skillPoints = 1;
     for (final n in SkillNode.values) {
@@ -2545,6 +3276,13 @@ class GameSimulation {
     economy.seasonXp = 0;
     economy.totalGatesCleared = 0;
     economy.redGatesCleared = 0;
+    for (final r in GateRank.values) {
+      economy.gateClears[r.name] = 0;
+      economy.rankDropPity[r.name] = 0;
+    }
+    for (final s in EquipmentSlot.values) {
+      economy.enhancePity[s.name] = 0;
+    }
     economy.unlockedAuras
       ..clear()
       ..add(AuraSkin.none);
@@ -2682,7 +3420,7 @@ class GameSimulation {
   }
 
   void _usePotion(bool isHp) {
-    if (phase != GamePhase.inDungeon) return;
+    if (!canUseCombatActions) return;
     if (isHp) {
       if (economy.hpPotions <= 0) {
         _banner(AppLocale.t('b_no_potion', {'p': AppLocale.t('hp_potion')}));
@@ -2915,6 +3653,15 @@ class _ParsedEconomy {
   int seasonXp = 0;
   int totalGatesCleared = 0;
   int redGatesCleared = 0;
+  Map<String, int> gateClears = {
+    for (final r in GateRank.values) r.name: 0,
+  };
+  Map<String, int> rankDropPity = {
+    for (final r in GateRank.values) r.name: 0,
+  };
+  Map<String, int> enhancePity = {
+    for (final s in EquipmentSlot.values) s.name: 0,
+  };
   Set<AuraSkin> unlockedAuras = {AuraSkin.none};
   AuraSkin equippedAura = AuraSkin.none;
   Set<int> claimedPassLevels = {};
@@ -2951,6 +3698,9 @@ class _ParsedTower {
 class _ParsedSave {
   int level = 1;
   int xp = 0;
+  int masteryRank = 0;
+  int masteryXp = 0;
+  Map<String, int> bestiaryKills = {};
   int statPoints = 5;
   int skillPoints = 1;
   Map<SkillNode, int>? skillRanks;
@@ -2984,6 +3734,34 @@ class _ParsedSave {
     final parsed = _ParsedSave();
     parsed.level = _reqInt(data, 'level', 'level', 0, _maxSaveLevel);
     parsed.xp = _optInt(data, 'xp', 'xp', 0, 0, _maxSaveCounterLarge);
+    parsed.masteryRank = _optInt(
+      data,
+      'masteryRank',
+      'masteryRank',
+      0,
+      0,
+      _maxSaveCounter,
+    );
+    parsed.masteryXp = _optInt(
+      data,
+      'masteryXp',
+      'masteryXp',
+      0,
+      0,
+      _maxSaveCounterLarge,
+    );
+    final bkMap = _optMap(data, 'bestiaryKills');
+    if (bkMap != null) {
+      for (final entry in bkMap.entries) {
+        parsed.bestiaryKills[entry.key] = _optionalIntValue(
+          entry.value,
+          'bestiaryKills.${entry.key}',
+          0,
+          0,
+          _maxSaveCounterLarge,
+        );
+      }
+    }
     parsed.statPoints = _optInt(
       data,
       'statPoints',
@@ -3013,7 +3791,7 @@ class _ParsedSave {
           'skillRanks.${entry.key}',
           0,
           0,
-          3,
+          SkillCatalogOverride.maxSupportedRank,
         );
       }
       parsed.skillRanks = ranks;
@@ -3293,6 +4071,51 @@ class _ParsedSave {
       0,
       _maxSaveCounter,
     );
+
+    final gcMap = _optMap(eco, 'gateClears');
+    if (gcMap != null) {
+      for (final r in GateRank.values) {
+        result.gateClears[r.name] = _optInt(
+          gcMap,
+          r.name,
+          'economy.gateClears.${r.name}',
+          0,
+          0,
+          _maxSaveCounter,
+        );
+      }
+    } else if (result.totalGatesCleared > 0) {
+      // Legacy v1 save compatibility: credit prior clears to E-Rank.
+      result.gateClears[GateRank.e.name] = result.totalGatesCleared;
+    }
+
+    final rpMap = _optMap(eco, 'rankDropPity');
+    if (rpMap != null) {
+      for (final r in GateRank.values) {
+        result.rankDropPity[r.name] = _optInt(
+          rpMap,
+          r.name,
+          'economy.rankDropPity.${r.name}',
+          0,
+          0,
+          _maxSaveCounter,
+        );
+      }
+    }
+
+    final epMap = _optMap(eco, 'enhancePity');
+    if (epMap != null) {
+      for (final s in EquipmentSlot.values) {
+        result.enhancePity[s.name] = _optInt(
+          epMap,
+          s.name,
+          'economy.enhancePity.${s.name}',
+          0,
+          0,
+          _maxSaveCounter,
+        );
+      }
+    }
 
     final auras = <AuraSkin>{AuraSkin.none};
     if (_hasValue(eco, 'unlockedAuras')) {
@@ -3703,6 +4526,14 @@ GearItem _parseGearItem(dynamic raw, String path) {
     0,
     _maxSaveEnhance,
   );
+  final qualityPct = _optInt(
+    json,
+    'qualityPct',
+    '$path.qualityPct',
+    100,
+    80,
+    120,
+  );
   final isCosmeticSpecial = _optBool(
     json,
     'isCosmeticSpecial',
@@ -3719,6 +4550,7 @@ GearItem _parseGearItem(dynamic raw, String path) {
     weaponDamage: weaponDamage,
     armorDefense: armorDefense,
     enhanceLevel: enhanceLevel,
+    qualityPct: qualityPct,
     isCosmeticSpecial: isCosmeticSpecial,
   );
 }
@@ -3758,6 +4590,22 @@ ShadowUnit _parseShadow(dynamic raw, String path) {
           '$path.tier',
         )
       : ShadowTier.soldier;
+  final shadowLevel = _optInt(
+    json,
+    'level',
+    '$path.level',
+    1,
+    1,
+    ShadowUnit.maxShadowLevel,
+  );
+  final shadowXp = _optInt(
+    json,
+    'xp',
+    '$path.xp',
+    0,
+    0,
+    _maxSaveCounterLarge,
+  );
   return ShadowUnit(
     id: id,
     name: name,
@@ -3768,5 +4616,7 @@ ShadowUnit _parseShadow(dynamic raw, String path) {
     x: 0,
     y: 0,
     tier: tier,
+    shadowLevel: shadowLevel,
+    shadowXp: shadowXp,
   );
 }

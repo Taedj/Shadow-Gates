@@ -84,6 +84,7 @@ Persisted through `SaveStore` (`shared_preferences`) on the host projects presen
 ### Save Import Validation & Recovery (`GameSimulation`)
 - `GameSimulation.validateSaveJson(raw)` / `importSaveJson(raw)` parse and validate the **entire** version-1 snapshot before applying any mutation. Required `level` and `version == 1` are checked; sections must have valid types, enum names, finite numeric values, bounded counters, and list sizes. Invalid/corrupt saves leave the simulation unchanged and set `lastImportError`.
 - Missing optional sections/fields default safely; when present, all sections replace prior state. Legacy v1 saves missing `serial`, `settings.sfxEnabled`, or `settings.autoBattleEnabled` still load.
+- **Skill rank compatibility** · The v1 reader accepts integer ranks 0–50 independently of the current catalog. Export retains earned ranks. Downgrade and offline fallback cap active effects, and restoring a compatible cap reactivates saved progress. Older readers reject ranks above 3. Use the updated reader when rolling back content. [Compatibility tests](../test/content_sync_test.dart)
 - `GameController` checks the import result. If a persisted save exists but fails validation/import, it sets `saveLoadError`, logs the failure, **blocks auto-save** (`isSaveBlocked == true`), and leaves the original persisted save untouched so a fresh simulation cannot silently overwrite it.
 
 ### Legacy Desktop Migration (`save_store_io.dart`)
@@ -140,9 +141,21 @@ Persisted through `SaveStore` (`shared_preferences`) on the host projects presen
 
 ## 4. Assets, Tools & Launch Scripts
 
-Use [prepare_apk_update.py](../tool/prepare_apk_update.py) to generate the [GitHub Releases index](GITHUB_CONTENT_DELIVERY_PLAN.md#apk-updates-from-github-releases). The debug title screen stores the URL in Android preferences named `apk_updates`. The `shadow_gates/apk_updates` channel downloads the APK to private cache. The debug manifest grants temporary read access through a FileProvider limited to the verified update directory. Player progress uses its existing v1 save.
+Use [prepare_apk_update.py](../tool/prepare_apk_update.py) to generate the [GitHub Releases index](GITHUB_CONTENT_DELIVERY_PLAN.md#apk-updates-from-github-releases) for `Taedj/Shadow-Gates`, the default repository for new debug builds. The debug title screen stores the URL in Android preferences named `apk_updates`. The `shadow_gates/apk_updates` channel downloads the APK to private cache. The debug manifest grants temporary read access through a FileProvider limited to the verified update directory. Player progress uses its existing v1 save.
 
-The [World Editor](../tool/world_editor/index.html) exports a [versioned map override](WORLD_MAP_CONTRACT.md#editor-exchange-v1). Android debug Settings reads a selected document through the `shadow_gates/maps` channel. Each validated package replaces the session preview in memory. Player save v1 and LAN transport carry no map package data.
+The [Game Builder](https://taedj.github.io/Shadow-Gates/) and current Android debug source read world schemas 1–4. Basic placement uses schema 2, rules and basic solids use schema 3, and extended zone data uses [schema 4](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4). Build 5 reads through schema 3. The [local editor](../tool/world_editor/index.html) supports offline JSON exchange. Android debug Settings reads a selected document through the `shadow_gates/maps` channel. Ending a validated preview restores the world chosen for this session.
+
+Android independently refreshes world, assets, catalog, locale and engine data. The controller pins the world at play entry. Catalog, locale and engine loaders persist a strictly newer revision before applying it. Failed writes keep the cached state available for retry. The asset loader still installs overrides incrementally. `ContentBundleManager` has isolated tests and awaits startup integration. [Engine delivery design](GAME_ENGINE_MASTER_PLAN.md#from-github-to-android)
+
+Asset schema 1 uses lowercase slot IDs and up to 256 entries in 128 KiB. The local Builder exports digest-named staged media paths. Android checks byte length and the optional SHA-256 before decoding. The image limit is 4 MiB and the native WAV limit is 2,000,000 bytes. A complete update removes superseded image strips. [Asset controls and verification](../audit/BUILDER_ASSET_REVIEW.md)
+
+`content/gameplay/engine.json` uses schema 1, a positive revision and a 128 KiB UTF-8 limit. Android consumes `skills.<id>.cooldown` for four built-in IDs. [Current coverage](GAME_ENGINE_MASTER_PLAN.md#what-connects-today) · [Five-feed validator](../tool/validate_content.dart) · [Shared locale parser](../lib/core/i18n/locale_document.dart)
+
+The local and generated delivery validators check raw file sizes and share Android's Dart parsers. World schema versions must be integers. Malformed skill or prefab entries, invalid drop odds and non-string translations fail validation. Sparse skill overrides remain valid. Missing translations warn and allow fallback. [Parity checks](../test/delivery_validation_check.dart)
+
+[Bundle descriptor schema 1](../lib/core/models/content_bundle.dart) caps the UTF-8 descriptor at 128 KiB, each file at 4 MiB and the complete declared payload at 32 MiB. It rejects duplicate and noncanonical file paths. Promotion requires the expected channel, a compatible Android build and verified content. A retry at the same revision must keep the bundle ID, build requirement and file digests unchanged. Android startup wiring is `Pending`.
+
+In Android debug builds from build 3, [WorldMapSync](../lib/engine/world_map_sync.dart) downloads `content/maps/world.json` from `Taedj/Shadow-Gates` on `main`. The HTTPS request uses an eight-second deadline and rejects redirects. Published packages must cover every bundled map within 64 KiB. Only increasing revisions enter the cache. One `SharedPreferencesAsync` write stores the latest and previous JSON together under `shadow_gates_world_v1`. The controller takes a snapshot at the start of play. Player saves and LAN transport are independent of this cache.
 
 | Path | Purpose |
 | :--- | :--- |

@@ -56,6 +56,8 @@ Gate and Tower entry place the hunter at `(0, 0)` in the instance and keep the o
 ---
 
 ## 4. Enemy Bestiary (`EnemyKind`)
+
+Enemy sprites select idle, movement and hit rows. The boss telegraph uses elapsed attack time. Health bars and elite tags remain visible on custom sprites. The Frost Lancer asset key is `enemy.frostelf` for the `frostElf` kind. [Asset review](../audit/BUILDER_ASSET_REVIEW.md)
 | Enum | EN / AR Name | Base HP | Base DMG | Base Speed | Radius | Procedural Silhouette & AI |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `goblin` | Goblin Stalker / غوبلن متسلل | `58` | `11` | `2.45` | `0.36` | Crouched green silhouette with pointed ears; melee rush |

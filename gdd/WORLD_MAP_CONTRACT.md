@@ -1,6 +1,6 @@
 # World map and travel contract v1
 
-The first M2.6 prototype uses compiled Dart definitions in [world_map.dart](../lib/core/models/world_map.dart). The JSON example documents the underlying world. The [editor exchange](#editor-exchange-v1) supplies placement overrides for the debug game.
+The first M2.6 prototype uses compiled Dart definitions in [world_map.dart](../lib/core/models/world_map.dart). The JSON example documents the underlying world. The [Game Builder exchange](#game-builder-exchange-v3) supplies map dimensions, objects, spawns, solids, artwork and map rules for the debug game.
 
 ## Map data
 
@@ -95,15 +95,49 @@ The sample sizes are starting values for playtesting. The city is 64 × 64 units
 }
 ```
 
-## Editor exchange v1
+## Game Builder exchange v4
 
-Open [World Editor](../tool/world_editor/index.html) locally. Drag an object or spawn, edit coordinates, resize the map, and select **Export for Android**. Use **Open JSON** to resume a saved revision. The editor keeps edits in memory until export.
+The [current reader](../lib/core/models/world_map_patch.dart) accepts schemas 1–4. The editor chooses schema 4 for extended zone metadata or geometry such as an ellipse, hollow shape or exterior boundary. The [reviewed delivery snapshot](https://github.com/Taedj/Shadow-Gates/blob/804988a3e575c2a05406f7161feb6524789d619d/content/maps/world.json) contains schema 4, revision 13. Both existing maps still share a 64 KiB UTF-8 limit. Build 5 supports up to schema 3.
 
-The UTF-8 JSON package is capped at 64 KiB. It contains `schemaVersion` 1, a positive integer `revision`, and `maps` keyed by existing map ID. Each included map has `size` as integer width and height from 64 to 512, plus `objects` and `spawns` keyed by their existing IDs with finite local `[x,y]` coordinates. Every editable object and spawn on that map is required. The editor exports both maps. Roads follow their existing paths and linked endpoints. The [browser export fixture](../test/world_editor_test.dart) shows the complete exchange format.
+Use **Collision → Circle / Box / Chain Line / Pen** and **Attach to** for fixed or object-local bodies. For circles and ellipses, use **Radius X** and **Radius Y**. Editing Y converts a circle into an ellipse. **Wall width** applies to walls and hollow polygons. The runtime transforms points by anchor position and scale. Only `solid` and `boundary` block movement. The editor stores `no_combat`, `trigger` and `spawn_zone` as metadata pending gameplay handlers. [SolidZone](../lib/core/models/solid_zone.dart) · [Engine plan](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
 
-Bounds are centered at the origin with a two-unit walk inset. Spawn points must lie outside the two-unit door radius. Door circles and paths must fit inside walkable space. The game stages the whole revision before replacing the active preview. Travel targets, interaction radii, localization keys and object types come from bundled definitions.
+## Game Builder exchange v3
 
-In Android debug Settings on either overworld map, select **Import world for this session** and choose the JSON file. Applying a revision or using the restore icon clears discoveries, resets motion, and places the hunter at the current map's starting point. Canceling or rejecting a file retains the last valid preview. Restarting the game restores bundled maps.
+Android debug build 5 reads schemas 1, 2 and 3. The [Game Builder](https://taedj.github.io/Shadow-Gates/) publishes schema 3 if a map includes `solids`, `rules` or a styled object with `skin`. Ordinary placements retain schema 2. Both maps together share the 64 KiB UTF-8 budget. The player save format is independent.
+
+- **Scene** · Add a circular body matching the prop footprint or draw a custom hitbox. Select a pine, stone fountain or dungeon portal appearance on the matching object type. A visual portal has no travel link of its own.
+- **Collision** · Use Circle, Box, Line or Pen. A filled pen stroke closes into a polygon. An open stroke becomes a wall. Select to drag the shape or its handles. Change attachment and size, disable a body, delete it, undo or redo. The wheel zooms and right-drag pans.
+- **Gameplay** · Set `rules.speed` (0.1–5, default 1), `combat` (boolean), `doorRadius` (0.1–64, default 2), `discoveryRadius` (0–512, default 5) `terrain` (city, stone or grass), `weather` (preset ID) and `weatherDensity` (0–1). Defaults use the original scene behavior. Movement speed affects overworld walking and dashes.
+- **Preview routes** · Local **New map** drafts use `size` and live only in the current tab. **Door linker** targets an existing spawn. Export and auto-publish use only the two bundled maps and their original travel contract.
+- **Map recovery** · The local Builder saves valid edits and the original two-map base in local storage per tab. Open a clean tab at the same location, choose **Map drafts from other tabs → Restore copy**, review any conflicts and publish manually. The original draft remains available until deleted. If storage is unavailable, use **Export for Android**. Recovery covers map JSON only.
+- **Test walk** · Drag or use arrows to check clearance. The preview samples small steps. Android sweeps a 0.36-unit player radius along each movement and slides along edges. **Show Hitboxes** reveals the active shapes. A blocked arrival searches nearby walkable space. If the search finds no free point, movement stays blocked until the map is corrected or restored.
+
+Each map can have a `solids` array. Circles use one center point, walls use at least two vertices and a half-width radius, and polygons use at least three points and zero radius. The builder stores boxes as polygons. The following two entries illustrate a fixed wall and an object-local circle.
+
+```json
+[
+  {"type":"wall","points":[[-5,2],[5,2]],"radius":0.3},
+  {"type":"circle","objectId":"city_main_plaza_fountain","points":[[0,0]],"radius":2}
+]
+```
+
+An attached zone follows its object's position and scale. Off-map objects disable their bodies. Deleting an object in the builder removes linked zones. Setting `enabled` to false keeps a drawing inactive. The backdrop follows the same 2.5D projection as Android. Trace the ground footprint of scenery painted into the backdrop using a map zone.
+
+## Editor exchange v2
+
+The [hosted Game Builder](https://taedj.github.io/Shadow-Gates/) loads the published maps. Drag an object or spawn, edit coordinates or resize the map. **Publish to GitHub** commits changes directly. **Auto-publish** commits after valid edits settle. The [local editor](../tool/world_editor/index.html) offers offline editing with **Open JSON** and **Export for Android**.
+
+Android debug build 4 reads schema versions 1 and 2. The builder uses version 2 for basic edits. The UTF-8 JSON package is capped at 64 KiB. It contains `schemaVersion`, a positive integer `revision` up to 2147483647, and `maps` keyed by existing map ID. Each map has `size` as integer width and height from 64 to 512, `spawns` with all original spawn IDs, and an `objects` table. The original version 1 format requires all original props and applies its legacy placement checks.
+
+Version 2 accepts any finite local `[x,y]` placement, including overlaps. Moving an object outside the map oval hides it and its linked marker, travel trigger and dependent paths. The coordinates stay editable. Removing an entry deletes that prop. Spawns can also sit outside the map. The hunter arrives inside the walkable oval with its two-unit inset.
+
+Built-in props can use a coordinate pair. New or customized props use a record such as `{"position":[4,4],"kind":"tree","radius":2,"height":8,"scale":1.2}`. The editor supports trees, rocks, buildings, gate arches and banners. Android limits radius and height to 0.1–64 and scale to 0.1–8. Travel links follow the original door IDs. Main City draws edited props over a fixed painted background. See the [exchange tests](../test/world_editor_test.dart).
+
+In Android debug Settings on either overworld map, select **Import world for this session** and choose the JSON file. Applying a revision or using the restore icon clears discoveries, resets motion, and places the hunter at the current map's starting point. Canceling or rejecting a file retains the last valid preview. The restore icon ends the preview and returns to the session's original maps.
+
+## Published maps
+
+Builds 3 and later read the [public world](https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/content/maps/world.json) on startup. Build 3 supports schema 1 only. A published file must include both maps. The session starts with the newest validated revision available at entry, falling back to bundled maps. The Settings refresh icon checks for a higher revision for the next launch. To roll back, publish a known good file with a higher revision. See the [publication steps](GITHUB_CONTENT_DELIVERY_PLAN.md#github-publishing-workflow).
 
 ## Prototype acceptance
 

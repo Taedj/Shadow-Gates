@@ -1,8 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/i18n/app_locale.dart';
+import 'engine/asset_sync.dart';
+import 'engine/catalog_sync.dart';
+import 'engine/engine_sync.dart';
+import 'engine/locale_sync.dart';
 import 'engine/save_store.dart';
+import 'engine/world_map_sync.dart';
 import 'ui/game_screen.dart';
 import 'ui/system_theme.dart';
 import 'ui/title_screen.dart';
@@ -15,11 +23,27 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  runApp(const ShadowGatesApp());
+  WorldMapSync? worldSync;
+  AssetSync? assetSync;
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    worldSync = await WorldMapSync.open();
+    unawaited(worldSync.refresh());
+    assetSync = await AssetSync.open();
+    unawaited(assetSync.refresh());
+    final catalogSync = await CatalogSync.open();
+    unawaited(catalogSync.refresh());
+    final localeSync = await LocaleSync.open();
+    unawaited(localeSync.refresh());
+    final engineSync = await EngineSync.open();
+    unawaited(engineSync.refresh());
+  }
+  runApp(ShadowGatesApp(worldSync: worldSync, assetSync: assetSync));
 }
 
 class ShadowGatesApp extends StatefulWidget {
-  const ShadowGatesApp({super.key});
+  const ShadowGatesApp({super.key, this.worldSync, this.assetSync});
+  final WorldMapSync? worldSync;
+  final AssetSync? assetSync;
 
   @override
   State<ShadowGatesApp> createState() => _ShadowGatesAppState();
@@ -51,7 +75,10 @@ class _ShadowGatesAppState extends State<ShadowGatesApp> {
             child: child ?? const SizedBox.shrink(),
           ),
           home: _awakened
-              ? const GameScreen()
+              ? GameScreen(
+                  worldSync: widget.worldSync,
+                  assetSync: widget.assetSync,
+                )
               : TitleScreen(onAwaken: () => setState(() => _awakened = true)),
         );
       },

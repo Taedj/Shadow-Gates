@@ -1,0 +1,254 @@
+# Shadow Gates · Game Engine Master Plan
+
+**28 December 2026 · Android landscape · 2.5D · Flutter / CustomPainter**
+
+Track implementation progress, task dependencies and model handoffs in [task.md](../task.md).
+
+The current [Game Builder](https://taedj.github.io/Shadow-Gates/) is the starting point. The engine will let a designer build a playable area, populate it, define its rules, test it and update a phone from one project. A developer or coding assistant will work on the same definitions. An edit made on either side must survive a round trip through the other.
+
+**Evidence** · Local Builder controls and Android consumers are `Source-Verified` and partially `Unit-Tested`. Follow the [current handoff](../task.md#handoff-between-models) for the remaining two-way editing and activation checks.
+
+| If you want to… | Start here |
+| --- | --- |
+| Make a change today | [Current controls and limits](#current-controls-and-limits) |
+| Work with any coding assistant | [Assistant workflow](#assistant-workflow) |
+| See how the systems connect | [Project ownership](#project-ownership) and [synchronization](#synchronization) |
+| Design a new feature | [Capability contract](#capability-contract) and [authoring experience](#authoring-experience) |
+| Start implementation | [Milestones](#milestones) and [first acceptance run](#first-acceptance-run) |
+
+## Current controls and limits
+
+The game checkout declares `1.0.10+11`. The local delivery checkout is fast-forwarded to [`f0bbcbc`](https://github.com/Taedj/Shadow-Gates/tree/f0bbcbc) (`origin/main`) containing world 45 (schema 4) and manifest 43 (schema 1), with uncommitted local `docs/` Builder parity/publish edits awaiting push authorization. Catalog, locale and engine files are optional and absent there. The original fixtures at `804988a` remain compatibility inputs. Local follow-up fixes await deployment and Android pickup.
+
+### Quick guide for the current Builder
+
+The [local Builder](../tool/world_editor/index.html) groups its eight modes under **Map**, **Game content** and **Preview & drafts**. Choose a table in the **Balance & text** sidebar. The source line shows the active document and revision. The hosted copy still uses the previous navigation.
+
+| Task | Existing route | How to check |
+| --- | --- | --- |
+| Change a map or hide a portal | **Scene → choose map → Objects → select object**. Drag outside the oval to park it. Use **Add object** or **Delete object** for placement changes. | Check the marker and attached body. Moving an original travel door outside deactivates that route. A decorative portal alone creates no connection. |
+| Block movement around artwork | **Scene → object → Draw hitbox** or **Collision → Circle / Box / Chain Line / Pen → Attach to**. Trace the feet of the object. | Use **Test walk** on both sides. Move the object and repeat. Check dashes and corners in Android preview. |
+| Change map feel | **Map rules → Move speed × / Combat controls / Door interaction radius**. Edit the selected map. | Compare the same path or door at two settings. Speed affects walking and dashing. |
+| Prepare a sprite | **Assets → slot → upload sheet → map action frames → preview → apply mapping**. | Check [Android slot and action support](../audit/BUILDER_ASSET_REVIEW.md), feet and frame order. **Attach & Publish to GitHub** writes to the public delivery repo. |
+| Tune an existing encounter | **Balance & text → Gates → Waves** or **Monsters → base stats**. Use a recognized rank or creature ID. | Verify generated wave count and monster stats. Custom compositions use the separate preview editor. |
+| Set a combat cooldown | **Prefabs & combat → Combat skills → built-in skill → Android cooldown**. Publish `engine.json` in an authorized channel. | Check the radial cooldown after a cast. The local Builder defaults match the four compiled base cooldowns. |
+| Tune rewards or text | **Balance & text → Loot & Forge** or **AR / EN**. Use complete rarity weights and existing translation keys. | Check the 100% total, craft cost and both text directions. Catalog, strings and world have distinct publish actions today. |
+
+In Android **Settings → Map updates** (all builds), revision/status is shown and a queued newer map has an explicit **Apply** action; each session keeps the revision it started with. For a private map test, export the JSON and use debug **Settings → Import world for this session**. Restore the session world after testing. The current hosted map **Auto-publish** writes directly to the public branch after a pause. Use a local copy for experiments. [Current publishing instructions](GITHUB_CONTENT_DELIVERY_PLAN.md#github-publishing-workflow) · [Map format](WORLD_MAP_CONTRACT.md)
+
+### What connects today
+
+| System | Current path and boundary | Next authoring capability |
+| --- | --- | --- |
+| Project and editor | [HTML](../tool/world_editor/index.html), [editor.js](../tool/world_editor/editor.js), [builder.js](../tool/world_editor/builder.js) and [studio.js](../tool/world_editor/studio.js) own separate pieces of state, validation and publishing. Pages serves a copy under `docs/`. | One document store, history, diagnostics, shared field definitions and reproducible editor deployment. |
+| Maps and travel | [WorldMapPatch](../lib/core/models/world_map_patch.dart) applies schemas 1–4 to [bundled maps](../lib/core/models/world_map.dart). Original door IDs supply targets. Both map IDs and original spawn keys matter. | Full map definitions, route graph, map-specific minimaps, named entrances, large-area loading. |
+| Collision and projection | [SolidZone](../lib/core/models/solid_zone.dart), [simulation](../lib/core/systems/simulation.dart) and [projection](../lib/engine/iso_projection.dart) govern solids, boundaries and ground coordinates. Test walk has its own implementation. | Shared shape fixtures, collision masks, painted layers, visible movement and attack traces. |
+| Art, animation and audio | [Manifest](../lib/core/models/asset_manifest.dart) → [AssetSync](../lib/engine/asset_sync.dart) → [art registry](../lib/engine/world_art_assets.dart), [rig](../lib/engine/procedural_rig.dart), [overworld](../lib/engine/overworld_renderer.dart), [dungeon painter](../lib/engine/dungeon_painter.dart) and [SFX](../lib/engine/sfx_service.dart). Slots, sheet states, weather and WAV overrides have specific consumers; Builder and Android share prop/portal sizing, anchor, rotation and city-background resolution. | Reusable visual templates with pivots, layers, animation states, sound cues and measured memory costs. |
+| Enemies, Gates and Tower | [GameCatalog](../lib/core/models/game_catalog.dart) overrides selected values read by [enums](../lib/core/models/enums.dart), [generator](../lib/core/systems/dungeon_generator.dart) and simulation. Enemy behavior, rank identities and Tower rules still rely on code. | Author enemy variants, patrols, spawn groups, wave compositions, boss phases, layouts, hazards and return rules. |
+| Character and companions | [Stats](../lib/core/models/stats.dart), [shadows](../lib/core/models/shadow_unit.dart), simulation and [Character panel](../lib/ui/character_panel.dart) share progression. Some skill tuning is read from the catalog. | Class trees, unlocks, skill effects, costs, cooldowns, summons, extraction and evolution with derived-stat previews. |
+| Items and economy | [Economy](../lib/core/models/economy.dart) and simulation consume drop weights and forge costs. [Gear](../lib/core/models/item.dart), crafting, modifiers, shop offers and reward formulas have compiled parts. | Item and set definitions, weighted pools, recipes, shops, currencies and balance simulations. |
+| Narrative and NPCs | [Quests](../lib/core/models/quest.dart), [achievements](../lib/core/models/achievement.dart), [Codex](../lib/core/models/codex.dart), story progression and interactions are substantially compiled. | NPC templates, dialogue choices, objectives, journal entries, repeat rules and visual events. |
+| HUD, controls and languages | [Game screen](../lib/ui/game_screen.dart) → [HUD layout](../lib/ui/hud/hud_layout.dart), [joystick](../lib/ui/sg_joystick.dart) and [commands](../lib/core/models/commands.dart). [LocaleSync](../lib/engine/locale_sync.dart) supplies string overrides for [AppLocale](../lib/core/i18n/app_locale.dart). | Layout presets, anchors, icons, action bindings, accessibility labels and bilingual previews. |
+| Engine Studio | [EngineSync](../lib/engine/engine_sync.dart) reads `content/gameplay/engine.json`. [Simulation](../lib/core/systems/simulation.dart) and [HUD](../lib/ui/hud/hud_radial.dart) consume four base cooldowns. The Play simulator uses its own combat rules. | Runtime handlers for prefab stats and effects, custom skills, waves, boss phases, story, quests and new map links. |
+| Launch, save and updates | [Startup](../lib/main.dart) refreshes five independent feeds on non-web Android builds (debug, profile and release). [GameController](../lib/engine/game_controller.dart) captures the world at entry. [SaveStore](../lib/engine/save_store.dart) persists player state. [APK updater](../lib/engine/apk_update_service.dart) handles application releases. | One tested content version per session, independent save migrations and an explicit build compatibility check. |
+
+### Findings that determine the order
+
+1. **Progression compatibility** · M0.2 `Unit-Tested`. The previous reader rejected ranks above 3. Current source preserves earned ranks through 50 and applies the active catalog cap to gameplay. The panel and upgrade commands agree. Dash cooldown stays at or above 0.2 seconds. The fixed reader still needs Android rollout. [R-19](../audit/TECHNICAL_RISKS.md)
+2. **Concurrent authors** · Maps, catalogs, strings and engine drafts support reviewed merges against loaded blob IDs. The local Builder saves valid map drafts and their bases per tab. Restoring a copy pauses auto-publish and checks the current source. Studio recovery across sessions is `Pending`. Media and manifest share one fast-forward commit. Conflicting media requires re-staging. [Simulated GitHub tests](../test/studio_publish_test.cjs)
+3. **One session can mix revisions.** Catalog, strings and media registries can change during play. AssetSync loads manifest assets independently in parallel, registers each success immediately, checks length and supplied SHA-256 before decoding, counts failures and persists the manifest only when every asset succeeds; retry clears the failure count. A complete refresh also retires superseded image slots. A partial failure leaves successful files active. An offline restart cannot reconstruct downloaded images from the manifest alone. [Sync services](../lib/engine/asset_sync.dart)
+4. **Several controls overstate their effect.** The local Builder preserves legacy gate `mythicPct` during edits and exposes drop odds only in **Loot & Forge**. The catalog parser ignores enemy `type`. `monarchWill.perRankPct` conflicts with the implemented one slot per three ranks. Zone roles `trigger`, `spawn_zone` and `no_combat` are metadata today. Preserve values while labeling support accurately. [Catalog parser](../lib/core/models/game_catalog.dart) · [Zone roles](../lib/core/models/solid_zone.dart)
+5. **Validation** · The [delivery generator](../tool/sync_delivery_validator.dart) packages the [five-feed validator](../tool/validate_content.dart) and Android parsers for GitHub Actions. Local parity is `Unit-Tested`. Hosted verification is `Pending`. [Capability generation](../tool/generate_capabilities.dart) covers map speed in JSON and the offline Inspector.
+6. **Preview and command parity** · `GameCommand` round-trips `subEvolution` and `isHpPotion`. The Builder simulator has a separate update loop. Shared command replay and consumer coverage remain `Pending`. [R-14](../audit/TECHNICAL_RISKS.md)
+
+## Assistant workflow
+
+This applies to people, GPT/Codex, Gemini, Antigravity, DeepSeek and other coding tools. [AGENTS.md](../AGENTS.md) and [COMPASS](COMPASS.md) hold the standing rules. For a client that needs a manual project instruction, use this one line.
+
+> Read gdd/COMPASS.md and AGENTS.md. Check the engine capability for my request first. Give me the exact Builder steps when supported. For new behavior, make it reusable, editable and tested in the same change.
+
+1. Search by intent and synonyms in the current guide, then the generated capability registry when available. Confirm the actual field, runtime consumer and target build. A tab name alone is insufficient.
+2. **Already supported** — answer with the shortest UI path, what to change and how to verify. If asked to do the edit, use the canonical content draft. Skip redundant implementation and APK builds.
+3. **Partly supported** — explain the exact missing behavior. Reuse the closest component or action. Expose only the missing parameters and verify existing definitions still load.
+4. **New behavior** — add a stable capability ID, typed contract and defaults, runtime handler, editor controls, preview, migration, localized help, documentation and tests together. Include one reusable example and the minimum compatible build. A new presentation of an existing mechanic should reuse that mechanic.
+5. **Internal change** — keep a short reason for code-only work such as scheduling, renderer internals or Android permissions. Surface designer-relevant settings through the same contract. For existing unregistered work, report the gap and preserve the author's changes.
+6. Record changed paths, base revision, tests, compatibility and next action in the project evidence. Keep credentials, private drafts and player saves out of assistant prompts.
+
+**Worked example** · “Make the wilderness slower” → **Map rules → Move speed × → 0.85 → Test walk**. “Make only the mud slow the hunter” → check for a speed zone. Until available, implement one reusable `zone.speedMultiplier` with enter/leave, overlap, dash and travel rules. Every future mud, ice or haste area then uses the Inspector.
+
+Instruction discovery varies by client. Enforce the contract in checks shared by all contributors. A change touching a designer-facing Dart consumer must reference its capability and fixtures or declare the reviewed internal reason. CI should detect missing bindings, stale generated files and failed outcome tests. Human review catches new hard-coded behavior that automated checks cannot infer.
+
+## Project ownership
+
+Keep the existing game repository and public delivery repository. Assign each fact one editable home. The hosted editor cannot see uncommitted local Dart. A local preview reads the selected checkout. The hosted version follows published project revisions. Both must display exactly which version they loaded.
+
+| Owner | Proposed location | Editable source and derived output |
+| --- | --- | --- |
+| Game project | `engine/contracts/` | Versioned JSON Schema, UI annotations, registered actions, defaults, migration descriptors and compatibility. Generate typed bindings, help, fixtures and a searchable capability index. |
+| Game project | `lib/core/`, `lib/engine/`, `lib/ui/`, `android/` | Deterministic rules and behavior handlers, rendering, input, storage and host services. Keep Flutter dependencies out of the shared parser. |
+| Game project | `tool/world_editor/`, `tool/validate_content.dart` | Editor source and validation entry point. Deploy an allowlisted, reproducible Pages package with its contract version. Compare output hashes and include styles and all scripts. |
+| Delivery project | `content/` on a selected authoring branch | One authored definition per stable ID as systems migrate. Keep the current map, catalog, locale and asset paths readable through adapters. The ignored `.publish/Shadow-Gates/` directory is a checkout of this separate repository. |
+| Delivery project | `bundles/<id>/`, `channels/dev.json` | Immutable, generated output plus one small promoted pointer. Pin compatible source and contract revisions. Generate the bundled baseline in the game project from an explicitly selected known-good release. |
+| Local only | Editor draft store and Android private storage | Recoverable drafts with a base revision, staged downloads, current and previous verified content, and separately versioned player saves. Public GitHub branches are visible to everyone. |
+
+During migration, designate ownership per domain. An existing Dart constant stays authoritative until its export can reproduce current behavior. Then switch the reader and bundled fallback to the generated definition and retire the duplicate default. Compare old and new outcomes on the same seed before switching. Keep changes to unrelated systems small.
+
+```mermaid
+flowchart TD
+  Contracts[Versioned contracts and handlers] --> Generate[Generate bindings, controls and help]
+  Generate --> Editor[Game Builder]
+  Generate --> Check[Shared validator and outcome tests]
+  Generate --> Runtime[Android runtime]
+  Editor <--> Draft[Authored content at a known base]
+  Tools[Local project and coding assistants] <--> Draft
+  Draft --> Check
+  Check --> Bundle[Immutable tested bundle]
+  Bundle --> Channel[Development channel]
+  Channel --> Stage[Download, verify and stage privately]
+  Stage --> Session[Snapshot selected at session start]
+  Runtime --> Session
+  Session --> Play[Simulation, rendering, HUD and audio]
+```
+
+## Capability contract
+
+A capability describes one observable action or editable property. Store its stable ID, synonyms, data path, value type, range, units, default provider, dependencies, editor path, localized hint, runtime handler, supported operations, minimum build, migration and outcome fixture. Generate the catalog for both designers and assistants. Support search by display name, code symbol and data path.
+
+**Example registry entry** · Proposed description of a current property. The field already works. The registry and fixture ID are design examples.
+
+```json
+{
+  "id": "map.rules.speed",
+  "aliases": ["movement", "walk speed", "dash speed"],
+  "path": "/maps/{mapId}/rules/speed",
+  "value": {"type": "number", "minimum": 0.1, "maximum": 5, "default": 1},
+  "operations": ["set", "reset"],
+  "inspector": ["Gameplay", "Move speed ×"],
+  "helpKey": "builder.map.speed.help",
+  "consumer": "GameSimulation._updateOverworldPlayer",
+  "minimumWorldSchema": 3,
+  "minimumAndroidBuild": 5,
+  "outcomeFixture": "map_speed_walk_and_dash"
+}
+```
+
+- **Defaults** · Implement fallback resolution explicitly. Resolve bundled definition → template → variant → local override. Reset removes only the override. Distinguish absence from `false`, `0` and permitted nulls. Show the final value and its source.
+- **Types** · Reuse number, range, enum, reference, vector, transform, polygon, curve, color, localized text, weighted table and action-list editors. Custom tools such as the atlas picker use the same validation, undo and error reporting.
+- **Stable identity** · Separate template, placed instance, media slot and runtime/save IDs. Preserve all legacy IDs. Rename a label freely. Duplicate with a fresh ID and remap internal links. Track references both ways. Detect cycles in inheritance.
+- **Lifecycle** · Create, duplicate, edit, bulk edit, disable, move off-map, archive, restore, replace references and delete wherever meaningful. Report dependent scenes, saves and event nodes. Resolve required links or supply an alias/fallback in the same transaction. Keep inactive artwork and off-map objects legal.
+- **Compatibility** · Tag capabilities by evidence and target build. Hide or explain unsupported controls. Preserve unknown optional fields on import/export. Open an incompatible major format in read-only recovery mode with export. Reject activation of unsupported required behavior.
+- **Validation** · Structural schema checks run immediately. The same pure Dart parser and semantic checks run in the CLI, publishing pipeline and Android. Export generated editor constraints and golden fixtures for JavaScript. Require identical outcomes, diagnostics and stable canonical serialization. Sort keyed collections, preserve intentional order and numeric precision.
+
+## Synchronization
+
+### From either editing surface
+
+1. **Open** a repository, branch and project version. Resolve a commit once and load its exact files with their blob IDs. Restore a draft only against its recorded base. Show `Source commit`, `Contract`, `Draft`, `Published` and `Active on device` separately. The phone supplies its own observed revision. Show unknown until evidence exists.
+2. **Edit** through one command history. Record stable ID, field, old value, new value and transaction ID. Group pointer drags into one undo step. Autosave locally while typing. An optional connected mode syncs a valid draft to the selected branch after the existing three-second pause.
+3. **Observe** external changes on focus, manual refresh and a rate-limited conditional check. For local work, first support explicit folder import/export and a diff. Later add an opt-in project watcher restricted to the selected data folder. Ignore self-writes by content hash. A clean draft can reload automatically. Preserve selection and view position.
+4. **Reconcile** dirty work using base, local and incoming versions. Merge independent fields by ID. For the same field, deletion versus edit, ordered actions or binary changes, show both versions and a preview. Resolve per conflict, validate again and retain the losing draft until the result is saved. Never replace the old SHA just to make a write succeed.
+5. **Commit** one coherent change. Use the loaded SHA for a single file. For multiple files construct one tree and commit with the reviewed base as parent, then move its branch by fast-forward only. Re-read on a race. Serialize writes per project. An interrupted request must check the remote result before retrying. Edits made during an upload stay dirty.
+6. **Promote** a tested candidate. Build from the accepted commit, upload immutable media and definitions, then update the channel last. A newer accepted revision wins over a slow older job. Show the exact diff, affected scenes, build requirement and rollback target. Keep automatic development publishing configurable. Require explicit approval for public releases and destructive operations.
+
+**Bridge between repositories** · Pin the generator, contract digest and compatible runtime build in the delivery metadata. Export only the public editor package, schema, fixtures, capability index and reviewed validation tooling. Run the complete runtime checks in the game project against that exact candidate if the public workflow lacks access. An isolated worktree can validate a clean candidate while preserving an artist's dirty checkout. Establish a read-only comparison before enabling writes.
+
+**When code changes** · A registered parameter regenerates its inspector, search entry, defaults and help. New compiled handlers land in a compatible Android build before dependent content is offered to it. A raw Dart edit can be flagged for registration. Arbitrary source code has no reliable automatic conversion into visual controls.
+
+### From GitHub to Android
+
+The development index should contain a monotonically increasing sequence, immutable bundle ID, source commit, contract version, required capabilities, minimum build and a manifest digest. The manifest lists every required path, byte length, SHA-256, media type and dependency. Keep index trust separate from file integrity. Restrict origins and redirects, protect promotion credentials and plan signed release metadata for stable distribution.
+
+M2.1 validates the local [bundle descriptor](../lib/core/models/content_bundle.dart) and promotion rules. M2.2 owns ordered commits, offline snapshot validation and pinning even when the game begins with bundled defaults. Publisher-side immutability and protected channel delivery remain `Pending`.
+
+1. On startup, open the last verified compatible local bundle or packaged fallback. Check for a newer index under a short deadline. A phone can play offline immediately.
+2. Download missing files by digest into private staging. Enforce normalized relative paths, byte and file-count limits, decoded image dimensions, frame counts, audio duration, memory and disk budgets. Measure budgets on Android. Retain the current 64 KiB map, 128 KiB manifest and 4 MiB media-file limits until a measured replacement exists.
+3. Validate all bytes, schemas, dependencies, save references and runtime capabilities. Decode or probe required media in isolation. Prepare sound and image handles separately. A failed candidate releases temporary resources and leaves the entire previous set available.
+4. Persist the complete candidate and atomically move a small pointer. Recover from process death before or after that write. Keep the previous verified bundle until the new one opens successfully. Garbage-collect unreferenced blobs only after active sessions release them.
+5. At play entry create one immutable `ContentSnapshot`. Give simulation, catalog lookup, renderers, strings, HUD and audio the same snapshot. A late download waits until the next session. The player may switch languages within the current snapshot. A temporary preview has its own snapshot and disposable save.
+6. Show active and staged versions, failure reason and retry in Android debug Settings. To roll back, publish a higher channel sequence referencing a prior compatible bundle. Preserve installed saves and the per-device fallback chain. Keep old single-file readers on a compatible feed during migration.
+
+**APK boundary** · Values, media, maps and event combinations supported by the installed build travel as data. New native APIs, parsers, action handlers, rendering primitives and input interactions require an Android update. Keep the existing GitHub Releases updater and Android installation consent separate from content delivery. Download declarative data only.
+
+### Save compatibility
+
+Keep player state independent of the current catalog. Store earned ranks and stable references even when a later catalog lowers the playable cap. Compute the current effective rank separately, show any suspended ranks and restore them on a compatible revision. Use a versioned historical validation envelope, explicit migrations and a safe lower bound for cooldowns. Make the panel, command checks and formulas read the same policy.
+
+For retired records, retain a legacy representation for owned gear, preserve completed objectives and reward receipts, resolve renamed IDs via aliases, and move missing arrivals to a tested safe spawn. Validate the entire candidate before changing state. Keep the original save recoverable, including when migration fails or a newer format appears offline. A content rollback must never replay rewards.
+
+## Authoring experience
+
+**Workspace** · Keep the existing canvas central. Place the project tree and search on the left, a collapsible Inspector on the right, and a resizable tray for errors, references, history and play traces below. A top bar selects project, branch, scene and preview target. One search box finds “door”, “dash cooldown” or “quest reward” and opens the exact field. Default to common settings with advanced properties one click away.
+
+**Every control** · Show a short description, units, default, current source, live effect and reset. Link an error to the offending object and show a repair. Allow incomplete drafts. Treat parking objects outside a zone as intentional. Reserve promotion failures for incompatible or unusable output. Keep undo available after validation errors.
+
+| Example Inspector label | One-line help |
+| --- | --- |
+| Ground anchor | Place this point where the feet touch the ground so depth sorting stays consistent. |
+| Attach to | Choose a prop to move its hitbox with it, or choose the map for a fixed wall. |
+| Apply to template | Update every linked instance that inherits this property. Preview affected maps first. |
+| Arrival | Select the destination spawn. The preview shows where the hunter can safely stand. |
+| Once per save | Record the event receipt with its reward so reconnecting cannot pay twice. |
+| Publish | Review exactly which changes the selected channel will receive and which builds can read them. |
+
+### Proposed creator workflows
+
+| Goal | Steps in the planned engine | Success condition |
+| --- | --- | --- |
+| Make a reusable forest ruin | **Assets → Import → Ground anchor → Collision → Save as template**. Place three copies and customize one. | Updating the shared visual preserves the local override and all footprints. |
+| Add a large territory | **World → New map → Terrain and bounds → Spawn → Link doors → Route test**. Choose a minimap and weather. | Only the active area renders. Travel requires its door. Return, safe arrival, movement and minimap work at both ends. |
+| Add a merchant | **Actors → NPC → Dialogue → Shop → Place → Test interaction**. Select stock and an existing currency. | Both languages display correctly. One purchase updates inventory and currency together. |
+| Design a boss encounter | **Actors → Duplicate enemy → Behavior → Phase thresholds → Encounter → Simulate**. Add a reward pool. | The same seed reproduces waves, telegraphs, damage, completion and rewards. |
+| Create a class skill | **Progression → Skill → Target → Effects → Cost and cooldown → Bind icon**. Preview minimum and maximum ranks. | Commands, HUD readiness, damage preview and save reload agree. |
+| Open a hidden route | **Events → Enter zone → Has item → Open door → Advance objective**. Add a once-per-save receipt. | False conditions give a localized clue. A repeated trigger, interruption or reload cannot duplicate a reward. |
+| Rearrange the controls | **Interface → Landscape preset → Drag anchors → Bind actions → Simulate two touches**. Preview Arabic and English. | Safe areas, thumb reach, independent touch ownership, icon labels and gameplay visibility pass. |
+
+**Visual logic** · Start with a readable list of **When → If → Do → Otherwise** blocks. Give advanced users a graph view of the same document. Use registered types for triggers, conditions, targets and actions. Define scope, ordering, cancellation, persistent flags, deterministic randomness and atomic reward changes. Disallow unbounded cycles, impose per-tick work limits and provide a trace of the last event, failed condition and affected IDs. Keep arbitrary scripts, shell operations, network calls and file access outside the action catalog.
+
+**Preview fidelity** · Label instant visual estimates separately from Dart simulation results and Android playtests. Use a seeded test character, time controls, safe reset, spawn selector, path and collision overlays, damage timeline, economy histogram and event trace. Start with the previews needed by each milestone. Keep the mobile HUD icon-first with localized accessibility labels. Arabic RTL and English LTR must preserve physical control positions, touch targets of at least 48 dp and usable play space at 844×390 and 1280×720.
+
+## Milestones
+
+Complete each exit test before making the next feature depend on it. Extend the existing editor and runtime incrementally. The browser hosts the Android authoring tool. The game stays on the Android 2.5D renderer. Public multiplayer remains `Blocked`. Preserve stable IDs and deterministic commands for the LAN prototype and possible future server work.
+
+| Order | Deliverable | Exit test |
+| --- | --- | --- |
+| **M0 · Protect current work** | Capture fixtures from both repositories. Fix stale writes, save-rank compatibility and unsafe derived cooldowns. Mark unsupported controls. Align validators. | Two authors cannot lose edits. Save ranks 0, 3, 4, 10 and historical high values survive import, downgrade and offline restart. Invalid extremes give precise errors. |
+| **M1 · Prove two-way editing** | Add the first contract, generated inspector and help, capability search, shared commands, deterministic export, external change detection and a draft diff for `map.rules.speed`. | [First acceptance run](#first-acceptance-run) passes in an isolated project. A stale generated file fails the check. |
+| **M2 · Deliver one revision** | Reproducible Pages package, protected development channel, immutable bundles, complete staging, session snapshot, active revision display and rollback. | Missing second image, bad digest, full disk, interrupted activation, late download, obsolete build and older CI job each preserve a usable version. A→B→A works on one compatible APK. |
+| **M3 · Templates and media** | Library, variants, placement overrides, sheet animation, visual layers, audio and shared hitboxes. | Duplicate, rename, inherit, override, reassign and delete with reference checks. Test removed and missing media offline. |
+| **M4 · Worlds and routes** | Full map CRUD, chunks for large maps, terrain, masks, minimaps, spawn and travel graph, dungeon entrances and returns. | Create a third map from the UI. Walk, dash, cross a door, return, hide a portal and reload. Compare editor and runtime at thin walls, rotated shapes and seams. |
+| **M5 · Actors and encounters** | NPCs, interactions, creature templates, encounter tables, boss phases, procedural layouts, Tower and dynamic Gates. | Author a new variant and encounter entirely through existing behaviors. Verify spawn caps, completion, failure and retry on a fixed seed. |
+| **M6 · Builds and economy** | Classes, shadows, abilities, items, sets, recipes, shop, rewards, odds and progression curves. | Assemble a character build, craft, equip and respec. Validate formulas at every permitted boundary, seeded drop distributions and old saves. |
+| **M7 · Narrative and logic** | Complete command serialization and mutation coverage, then dialogue, quests, events, achievements and Codex. | Build the hidden-route example. Test both branches, duplicate triggers, cancellation, interrupted rewards and replay. |
+| **M8 · Interface and localization** | Safe HUD presets, action binding, menu layouts, icons, themes and full translation coverage. Localize every earlier feature as it lands. | Two-finger play, overlays, lifecycle, cooldowns, Auto-Battle and language switching pass at both reference sizes. |
+| **M9 · Android rollout** | Profile large maps and sheets, storage, startup and frame pacing. Rehearse signed distribution and rollback when approved. | Verify on authorized Android hardware, record build, bundle and device evidence, recover offline and retain progress. Production signing remains `Blocked` under R-08. |
+
+### First acceptance run
+
+2026-12-27 · `Unit-Tested` locally on [schema 4, world 13](../test/fixtures/engine/world.json) from `804988a`. The [Builder harness](../test/studio_publish_test.cjs) preserved both maps across export, recovery, merge and rollback. Both CLIs accepted 0.85, 1.10 and 1.0 and rejected 5.1. [Simulation](../test/capability_m1_test.dart) used a 0.0001 tolerance for the walk and dash ratios and 0.000001 for city displacement. External changes enter via file import or a GitHub revision check. Automatic file watching and wider capability search remain `Pending`.
+
+1. Copy the reviewed world to an isolated fixture. Record source commit, schema, map ID and the original value. Start with a 1.0 multiplier in the fixture. Keep the live map outside the exercise.
+2. Change Northern Wilderness speed to **0.85** in the Inspector. Export, parse and reopen. Only the intended value and revision metadata may change. Unknown fields, parked objects, attached zones and the city must survive.
+3. In a clean fixture lane, use the same input, actor, time step and distance from obstacles. Walking and dash displacement must scale to 85% within a declared tolerance. The city control run stays at its original speed.
+4. Change the same data to **1.10** through the project checkout. A clean Builder reload shows 1.10 with its source. During a local 0.90 draft, a competing 1.20 edit opens a conflict. A concurrent change to an unrelated name merges cleanly.
+5. Exercise undo, redo, recovery after closing, invalid values, duplicate retry, an in-flight edit and a simulated stale SHA. Compare editor, CLI and Dart outcomes. Revert the fixture and confirm a clean semantic diff.
+6. At M2 repeat the accepted edit on a development channel. Verify the phone's active bundle, late-update deferral, offline restart and rollback. Use one compatible APK for repeat data edits. Record Android evidence separately from automated tests.
+
+### Checkpoints and recovery
+
+Each milestone records source commit, contract and content revisions, affected capabilities, fixtures, actual results, build requirement and recovery procedure in [COMPASS](COMPASS.md) and the [risk register](../audit/TECHNICAL_RISKS.md). Use the existing [world](../test/world_editor_test.dart), [collision](../test/solid_zone_v4_test.dart), [sync](../test/content_sync_test.dart), [asset](../test/asset_sync_test.dart) and [HUD](../test/hud_design_system_test.dart) suites as starting points. Run the relevant checks during development and the full suite and analyzer before a planned Android build. Batch runtime updates at agreed phone-test milestones.
+
+Keep each migration switch reversible until the new reader passes old fixtures. For an editor regression, restore the previous generated package and export any newer drafts. For a content regression, promote a known compatible bundle under a higher sequence. For a runtime regression, retain the previous supported content path until a corrected build is available. Preserve original saves and user-authored maps throughout.
+
+Related design inputs include the [visual roadmap](../audit/GAME_BUILDER_AND_VISUAL_ROADMAP.md), [collision plan](../audit/COLLISION_STUDIO_MASTER_PLAN.md), [monster plan](../audit/MONSTER_BESTIARY_AND_SCALING_PLAN.md), [progression plan](../audit/PROGRESSION_AND_LOOT_MASTER_PLAN.md) and [GitHub delivery plan](GITHUB_CONTENT_DELIVERY_PLAN.md). Their feature ideas enter through this capability contract.
+
+## Research applied
+
+| Design choice | Primary references |
+| --- | --- |
+| Separate reusable typed data from runtime behavior. Support specialized inspectors for complex fields. | [Godot Resources](https://docs.godotengine.org/en/stable/tutorials/scripting/resources.html) · [Inspector plugins](https://docs.godotengine.org/en/stable/tutorials/plugins/editor/inspector_plugins.html) |
+| Keep template defaults and local overrides distinct. Give definitions and placed instances independent identities. | [Unity Prefabs](https://docs.unity.com/en-us/engine/6000.0/manual/working-with-gameobjects/prefabs) · [LDtk JSON](https://ldtk.io/docs/game-dev/json-overview/) |
+| Use typed properties, hints, examples and explicit default resolution. Schema annotations describe a default and leave applying it to the application. | [Tiled custom properties](https://doc.mapeditor.org/en/stable/manual/custom-properties/) · [JSON Schema annotations](https://json-schema.org/understanding-json-schema/reference/annotations) |
+| Begin visual scripting with readable conditions and actions. Keep one underlying event format. | [GDevelop events](https://wiki.gdevelop.io/gdevelop5/events/) |
+| Tie each write to the loaded base and promote via fast-forward updates. Isolate verification from an active working tree. | [GitHub Contents API](https://docs.github.com/en/rest/repos/contents) · [Git references](https://docs.github.com/en/rest/git/refs) · [Git worktrees](https://git-scm.com/docs/git-worktree) |
+| Generate typed serialization, validate inputs and keep downloaded content declarative. | [Flutter JSON serialization](https://docs.flutter.dev/data-and-backend/serialization/json) · [Android dynamic code loading guidance](https://developer.android.com/privacy-and-security/risks/dynamic-code-loading) |

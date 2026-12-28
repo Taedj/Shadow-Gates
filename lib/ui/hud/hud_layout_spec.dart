@@ -13,16 +13,16 @@ class HudLayoutSpec {
   /// Relative circle hierarchy required by the master HUD specification:
   /// minimap > joystick > primary action > secondary actions.
   static const double minimapDiameterRatio = 0.301;
-  static const double joystickDiameterRatio = 0.238;
+  static const double joystickDiameterRatio = 0.278;
   static const double primaryDiameterRatio = 0.166;
   static const double secondaryDiameterRatio = 0.092;
 
   static const double shortcutDiameterRatio = 0.085;
   static const double utilityDiameterRatio = 0.082;
-  static const double portraitDiameterRatio = 0.126;
+  static const double portraitDiameterRatio = 0.112;
 
-  static const double statusPanelWidthRatio = 0.47;
-  static const double statusPanelHeightRatio = 0.15;
+  static const double statusPanelWidthRatio = 0.40;
+  static const double statusPanelHeightRatio = 0.125;
 
   static const double regionHeightRatio = 0.072;
   static const double currencyHeightRatio = 0.062;
@@ -33,7 +33,8 @@ class HudLayoutSpec {
   static const double bossBarWidthRatio = 0.30;
 
   /// Fraction of the portrait diameter overlapping the status panel.
-  static const double portraitOverlapFraction = 0.58;
+  /// Set to 0.0 so the portrait and status panel sit cleanly side-by-side.
+  static const double portraitOverlapFraction = 0.0;
 
   /// Minimum touch target (dp) for every interactive control.
   static const double minTouchTarget = 48;
@@ -42,8 +43,8 @@ class HudLayoutSpec {
   // 720dp-tall tablets without breaking the relative hierarchy.
   static const double minimapMin = 100;
   static const double minimapMax = 220;
-  static const double joystickMin = 64;
-  static const double joystickMax = 156;
+  static const double joystickMin = 82;
+  static const double joystickMax = 168;
   static const double primaryMin = 48;
   static const double primaryMax = 112;
   static const double secondaryMin = 30;
@@ -52,12 +53,12 @@ class HudLayoutSpec {
   static const double shortcutMax = 46;
   static const double utilityMin = 28;
   static const double utilityMax = 44;
-  static const double portraitMin = 40;
-  static const double portraitMax = 84;
-  static const double statusPanelWidthMin = 164;
-  static const double statusPanelWidthMax = 330;
-  static const double statusPanelHeightMin = 48;
-  static const double statusPanelHeightMax = 90;
+  static const double portraitMin = 38;
+  static const double portraitMax = 68;
+  static const double statusPanelWidthMin = 148;
+  static const double statusPanelWidthMax = 256;
+  static const double statusPanelHeightMin = 42;
+  static const double statusPanelHeightMax = 68;
   static const double regionHeightMin = 26;
   static const double regionHeightMax = 44;
   static const double currencyHeightMin = 22;

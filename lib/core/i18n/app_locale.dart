@@ -17,9 +17,34 @@ class AppLocale {
     current.value = lang;
   }
 
+  static final Map<String, ({String? en, String? ar})> _remoteOverrides = {};
+
+  /// Applies remote AR/EN string overrides loaded from `content/locale/strings.json`.
+  static void applyOverrides(Map<String, ({String? en, String? ar})> overrides) {
+    _remoteOverrides
+      ..clear()
+      ..addAll(overrides);
+    // Notify listeners using current language value so UI refreshes live.
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    current.notifyListeners();
+  }
+
+  /// Clears any remote localization overrides, reverting to bundled strings.
+  static void clearOverrides() {
+    if (_remoteOverrides.isEmpty) return;
+    _remoteOverrides.clear();
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    current.notifyListeners();
+  }
+
   static String t(String key, [Map<String, String>? args]) {
+    final override = _remoteOverrides[key];
     final map = isAr ? _ar : _en;
-    var value = map[key] ?? _en[key] ?? key;
+    var value = (isAr ? override?.ar : override?.en) ??
+        override?.en ??
+        map[key] ??
+        _en[key] ??
+        key;
     if (args != null) {
       args.forEach((k, v) {
         value = value.replaceAll('{$k}', v);
@@ -44,7 +69,7 @@ class AppLocale {
     'app_title': 'SHADOW GATES',
     'app_subtitle': 'Awaken. Conquer. Arise.',
     'tap_to_awaken': 'TAP TO AWAKEN',
-    'alpha_badge': 'v0.1.0 Alpha • Android',
+    'alpha_badge': 'v1.0.4 Alpha • Android',
     'server_badge': 'Server: Local (Future Online Ready)',
     'debug_tip': 'Tap the Debug icon in-game to inspect hitboxes and test encounters',
 
@@ -108,7 +133,15 @@ class AppLocale {
     'update_permission': 'Allow installs from Shadow Gates to continue.',
     'update_installing': 'Confirm the update in Android.',
     'editor_import': 'Import world for this session',
-    'editor_revert': 'Restore bundled maps',
+    'editor_revert': 'End map preview',
+    'world_bundled': 'Built-in maps',
+    'world_published': 'GitHub maps · r{revision}',
+    'world_refresh': 'Check for map updates',
+    'world_apply': 'Apply map update',
+    'world_checking': 'Checking GitHub…',
+    'world_current': 'Maps are up to date',
+    'world_failed': 'Map check failed. Current maps kept.',
+    'world_next': 'Revision {revision} ready for next launch',
     'editor_applied': 'World revision {revision} applied',
     'editor_invalid': 'Cannot load this world. Check the JSON and map bounds.',
     'map_guild_hall': 'Guild Hall',
@@ -121,6 +154,7 @@ class AppLocale {
     'hud_quest_daily': 'DAILY TRIAL READY',
     'hud_quest_progress': '{c}/{t}',
     'tt_hud_menu': 'Quick Menu',
+    'return_city': 'Return to City',
 
     'foes': 'FOES',
     'hit': 'HIT',
@@ -135,6 +169,10 @@ class AppLocale {
     'rec_lv': 'Rec. Lv.',
     'enter_free': 'ENTER FREE',
     'enter_key': 'ENTER (1 KEY)',
+    'gate_locked': 'LOCKED',
+    'b_gate_locked': 'Gate Locked: {r}',
+    'b_class_lv_req': 'Class Evolution unlocks at Lv.{lv}!',
+    'b_sub_lv_req': 'Sub-Evolution unlocks at Lv.{lv}!',
     'rank_e': 'Goblin Gate',
     'rank_d': 'Spider Cavern',
     'rank_c': 'Lizardman Swamp',
@@ -173,6 +211,12 @@ class AppLocale {
     'enemy_archer': 'Ash Archer',
     'enemy_brute': 'Iron Brute',
     'enemy_frostElf': 'Frost Lancer',
+    'enemy_spider': 'Web Skitterer',
+    'enemy_serpent': 'Swamp Viper',
+    'enemy_wisp': 'Frost Wisp',
+    'enemy_wolf': 'Ice Wolf',
+    'enemy_golem': 'Flame Golem',
+    'enemy_wraith': 'Abyss Wraith',
     'enemy_boss': 'Gate Sovereign',
 
     // Auras
@@ -193,6 +237,15 @@ class AppLocale {
     'enhance': 'ENHANCE',
     'salvage': 'SALVAGE',
     'no_shadows': 'No Shadows extracted yet.\nDefeat monsters in a Gate and press ARISE on the purple sigil!',
+    'sh_summon': 'SUMMON',
+    'sh_recall': 'RECALL',
+    'sh_summon_all': 'SUMMON ALL',
+    'sh_recall_all': 'RECALL ALL',
+    'sh_form_balanced': 'Balanced',
+    'sh_form_guard': 'Guard',
+    'sh_form_hunt': 'Hunt',
+    'sh_dismiss_tip': 'Dismiss for shards',
+    'sh_boss_essence': 'Essence {c}/3',
     'stat_str': 'STR',
     'stat_agi': 'AGI',
     'stat_vit': 'VIT',
@@ -246,6 +299,7 @@ class AppLocale {
     'dbg_drop_arise': 'Drop ARISE',
     'dbg_epic_loot': 'Epic Loot',
     'ok': 'OK',
+    'system_msg': 'SYSTEM MESSAGE',
 
     // Story cards
     'story_prologue_title': 'PROLOGUE :: THE SILENT SYSTEM',
@@ -277,6 +331,8 @@ class AppLocale {
     'b_salvaged': 'Salvaged +{g}g, +{s} Shards',
     'b_need_enhance': 'Need {g}g & {s} Shards to enhance',
     'b_enhanced': 'Enhanced {slot} to +{lv}!',
+    'b_enhance_fail': 'Enhance failed — {slot} kept safe! (+8% Pity)',
+    'b_enhance_max': '{slot} is already at MAX (+30)!',
     'b_no_crystals': 'Not enough Mana Crystals',
     'b_bought_keys': 'Acquired +5 Gate Keys!',
     'b_summoned': 'Summoned {n}!',
@@ -353,17 +409,18 @@ class AppLocale {
     'tt_settings': 'Settings',
     'skill_tree_title': 'SKILL MASTERY (Points: {p})',
     'node_bladeMastery': 'Blade Mastery',
-    'node_bladeMastery_desc': '+8% ATK per rank',
+    'skill_inactive_ranks': 'Saved ranks above cap: {n}',
+    'node_bladeMastery_desc': '+{pct}% ATK per rank',
     'node_shadowSwiftness': 'Shadow Swiftness',
-    'node_shadowSwiftness_desc': '+5% Speed & -5% Dash CD',
+    'node_shadowSwiftness_desc': '+{pct}% speed, faster Dash recovery',
     'node_ironVitality': 'Iron Vitality',
-    'node_ironVitality_desc': '+10% Max HP per rank',
+    'node_ironVitality_desc': '+{pct}% max HP per rank',
     'node_arcaneSurge': 'Arcane Surge',
-    'node_arcaneSurge_desc': '+10% Skill Power per rank',
+    'node_arcaneSurge_desc': '+{pct}% skill power per rank',
     'node_monarchWill': 'Monarch Will',
-    'node_monarchWill_desc': '+1 Max Shadow per rank',
+    'node_monarchWill_desc': 'Up to one extra Shadow per 3 ranks',
     'node_fortuneEye': 'Fortune Eye',
-    'node_fortuneEye_desc': '+10% Drop & +15% Coin',
+    'node_fortuneEye_desc': '+{pct}% drop, +2.5% coins per rank',
     'b_node_upgraded': '{n} upgraded to Rank {r}/3!',
     'b_no_skill_points': 'No Skill Points available. Level up!',
     'tab_codex': 'CODEX',
@@ -380,6 +437,12 @@ class AppLocale {
     'codex_archer_lore': 'Ash-cloaked sharpshooters who kite at range and fire glowing ember bolts.',
     'codex_brute_lore': 'Heavy armored giants with massive knockback resistance and crushing blows.',
     'codex_frost_lore': 'Crystalline lancers of B-Rank Tundra who strike fast beside freezing rings.',
+    'codex_spider_lore': 'Venomous cavern skitterers of D-Rank Gates that overwhelm careless hunters in fast packs.',
+    'codex_serpent_lore': 'Coiled emerald assassins of C-Rank Swamps that strike swiftly from poisoned waters.',
+    'codex_wisp_lore': 'Floating frost spirits of B-Rank Tundra firing chilling arcane bolts from afar.',
+    'codex_wolf_lore': 'Relentless tundra pack hunters built for sudden lunging flank attacks.',
+    'codex_golem_lore': 'Obsidian juggernauts burning with molten cores; heavy armor slows their crushing swings.',
+    'codex_wraith_lore': 'Spectral casters of S-Rank and Red Gates weaving void energy between pillars.',
     'codex_boss_lore': 'Ruler of the Gate. Enrages below 50% HP, widening slams and unleashing 10 violet orbs.',
     'equip_best': 'EQUIP BEST',
     'b_auto_equipped': 'Equipped {n} better gear piece(s)!',
@@ -502,7 +565,7 @@ class AppLocale {
     'app_title': 'بوابات الظل',
     'app_subtitle': 'استيقظ. اهزم. انهض.',
     'tap_to_awaken': 'اضغط للاستيقاظ',
-    'alpha_badge': 'نسخة 0.1.0 • أندرويد',
+    'alpha_badge': 'نسخة 1.0.4 • أندرويد',
     'server_badge': 'الخادم: محلي (جاهز للأونلاين)',
     'debug_tip': 'اضغط أيقونة المطور داخل اللعبة لفتح أدوات الاختبار ومعاينة الضربات',
 
@@ -566,7 +629,15 @@ class AppLocale {
     'update_permission': 'اسمح بالتثبيت من بوابات الظل للمتابعة.',
     'update_installing': 'أكّد التحديث في أندرويد.',
     'editor_import': 'استيراد العالم لهذه الجلسة',
-    'editor_revert': 'استعادة الخرائط الأصلية',
+    'editor_revert': 'إنهاء معاينة الخرائط',
+    'world_bundled': 'الخرائط المدمجة',
+    'world_published': 'خرائط GitHub · الإصدار {revision}',
+    'world_refresh': 'البحث عن تحديثات الخرائط',
+    'world_apply': 'تطبيق تحديث الخريطة',
+    'world_checking': 'جارٍ التحقق من GitHub…',
+    'world_current': 'الخرائط محدّثة',
+    'world_failed': 'تعذّر التحقق. تم الاحتفاظ بالخرائط الحالية.',
+    'world_next': 'الإصدار {revision} جاهز للتشغيل القادم',
     'editor_applied': 'تم تطبيق إصدار العالم {revision}',
     'editor_invalid': 'تعذّر تحميل العالم. تحقق من ملف JSON وحدود الخريطة.',
     'map_guild_hall': 'قاعة النقابة',
@@ -579,6 +650,7 @@ class AppLocale {
     'hud_quest_daily': 'الاختبار اليومي جاهز',
     'hud_quest_progress': '{c}/{t}',
     'tt_hud_menu': 'القائمة السريعة',
+    'return_city': 'العودة للمدينة',
 
     'foes': 'الأعداء',
     'hit': 'ضربة',
@@ -593,6 +665,10 @@ class AppLocale {
     'rec_lv': 'مستوى مقترح',
     'enter_free': 'دخول مجاني',
     'enter_key': 'دخول (مفتاح)',
+    'gate_locked': 'مغلقة',
+    'b_gate_locked': 'البوابة مغلقة: {r}',
+    'b_class_lv_req': 'تطور الفئة يفتح عند المستوى {lv}!',
+    'b_sub_lv_req': 'التطور الفرعي يفتح عند المستوى {lv}!',
     'rank_e': 'بوابة الغوبلن',
     'rank_d': 'كهف العناكب',
     'rank_c': 'مستنقع الزواحف',
@@ -631,6 +707,12 @@ class AppLocale {
     'enemy_archer': 'رامي الرماد',
     'enemy_brute': 'الوحش الحديدي',
     'enemy_frostElf': 'رمّاح الجليد',
+    'enemy_spider': 'عنكبوت متسلل',
+    'enemy_serpent': 'أفعى المستنقع',
+    'enemy_wisp': 'طيف الصقيع',
+    'enemy_wolf': 'ذئب الجليد',
+    'enemy_golem': 'غولم اللهب',
+    'enemy_wraith': 'شبح الهاوية',
     'enemy_boss': 'سيد البوابة',
 
     // Auras
@@ -651,6 +733,15 @@ class AppLocale {
     'enhance': 'تعزيز',
     'salvage': 'تفكيك',
     'no_shadows': 'لم تستخرج أي ظل بعد.\nاهزم الوحوش داخل البوابة واضغط (انهض) عند الختم البنفسجي!',
+    'sh_summon': 'استدعاء',
+    'sh_recall': 'إعادة',
+    'sh_summon_all': 'استدعاء الكل',
+    'sh_recall_all': 'إعادة الكل',
+    'sh_form_balanced': 'متوازن',
+    'sh_form_guard': 'حراسة',
+    'sh_form_hunt': 'مطاردة',
+    'sh_dismiss_tip': 'تسريح مقابل شظايا',
+    'sh_boss_essence': 'جوهر {c}/3',
     'stat_str': 'قوة',
     'stat_agi': 'رشاقة',
     'stat_vit': 'حيوية',
@@ -704,6 +795,7 @@ class AppLocale {
     'dbg_drop_arise': 'إسقاط ظل',
     'dbg_epic_loot': 'غنائم ملحمية',
     'ok': 'حسناً',
+    'system_msg': 'رسالة النظام',
 
     // Story cards
     'story_prologue_title': 'المقدمة :: النظام الصامت',
@@ -735,6 +827,8 @@ class AppLocale {
     'b_salvaged': 'تم التفكيك: +{g} ذهب، +{s} شظية',
     'b_need_enhance': 'تحتاج {g} ذهب و {s} شظية للتعزيز',
     'b_enhanced': 'تم تعزيز {slot} إلى +{lv}!',
+    'b_enhance_fail': 'فشل التعزيز — {slot} آمن! (+8% تعويض)',
+    'b_enhance_max': '{slot} وصل للحد الأقصى (+30)!',
     'b_no_crystals': 'بلورات المانا غير كافية',
     'b_bought_keys': 'حصلت على +5 مفاتيح بوابة!',
     'b_summoned': 'تم استدعاء {n}!',
@@ -811,17 +905,18 @@ class AppLocale {
     'tt_settings': 'الإعدادات',
     'skill_tree_title': 'إتقان المهارات (النقاط: {p})',
     'node_bladeMastery': 'إتقان النصل',
-    'node_bladeMastery_desc': '+8% هجوم لكل مستوى',
+    'skill_inactive_ranks': 'الرتب المحفوظة فوق الحد: {n}',
+    'node_bladeMastery_desc': '+{pct}% هجوم لكل رتبة',
     'node_shadowSwiftness': 'رشاقة الظل',
-    'node_shadowSwiftness_desc': '+5% سرعة و -5% انتظار الاندفاع',
+    'node_shadowSwiftness_desc': '+{pct}% سرعة وتجدد أسرع للاندفاع',
     'node_ironVitality': 'حيوية الحديد',
-    'node_ironVitality_desc': '+10% أقصى صحة لكل مستوى',
+    'node_ironVitality_desc': '+{pct}% أقصى صحة لكل رتبة',
     'node_arcaneSurge': 'تدفّق السحر',
-    'node_arcaneSurge_desc': '+10% قوة مهارات لكل مستوى',
+    'node_arcaneSurge_desc': '+{pct}% قوة مهارات لكل رتبة',
     'node_monarchWill': 'إرادة الملك',
-    'node_monarchWill_desc': '+1 ظل أقصى لكل مستوى',
+    'node_monarchWill_desc': 'حتى ظل إضافي لكل 3 رتب',
     'node_fortuneEye': 'عين الحظ',
-    'node_fortuneEye_desc': '+10% غنائم و +15% عملات',
+    'node_fortuneEye_desc': '+{pct}% غنائم و +2.5% عملات لكل رتبة',
     'b_node_upgraded': 'تمت ترقية {n} إلى المستوى {r}/3!',
     'b_no_skill_points': 'لا توجد نقاط مهارات متاحة. ارفع مستواك!',
     'tab_codex': 'الأرشيف',
@@ -838,6 +933,12 @@ class AppLocale {
     'codex_archer_lore': 'رماة مقنّعون يحافظون على المسافة ويطلقون سهاماً متوهجة.',
     'codex_brute_lore': 'عمالقة مدرعون بمقاومة عالية للدفع وضربات ساحقة.',
     'codex_frost_lore': 'رمّاحون بلوريون من تندرا رتبة B يهاجمون بسرعة بين حلقات الصقيع.',
+    'codex_spider_lore': 'عناكب سامة سريعة من كهف رتبة D تطوّق الصيادين المتهاونين في أسراب.',
+    'codex_serpent_lore': 'أفاعٍ زمردية قاتلة من مستنقع رتبة C تنقض بسرعة من بين المياه المسمومة.',
+    'codex_wisp_lore': 'أطياف جليدية طافية تطلق سهام صقيع أركانية من مسافات بعيدة.',
+    'codex_wolf_lore': 'صيادو تندرا شرسون يعتمدون على الاندفاع المفاجئ والمحاصرة السريعة.',
+    'codex_golem_lore': 'عمالقة أوبسيديان بنواة منصهرة؛ دروعهم الثقيلة تقاوم الضربات وتبطئ ضرباتهم الساحقة.',
+    'codex_wraith_lore': 'أشباح سحرية من بوابات S والحمراء تطلق طاقة الفراغ من خلف الأعمدة.',
     'codex_boss_lore': 'حاكم البوابة. يدخل طور الغضب تحت 50% صحة ويطلق 10 كرات بنفسجية مدمرة.',
     'equip_best': 'تجهيز الأقوى',
     'b_auto_equipped': 'تم تجهيز {n} قطعة أقوى تلقائياً!',
