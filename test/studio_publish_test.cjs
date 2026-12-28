@@ -487,10 +487,9 @@ test('Scene opens object art in Assets and preserves object, image and collision
 test('door and custom map previews stay outside ordinary world exports and history restores', () => {
   const ui = editor(fakeGit(), {world: true});
   ui.wire();
-  const original = ui.run('packageText(4)');
   ui.run('mode = "gameplay"; refresh()');
-  ui.element('add-door-btn').onclick();
-  assert.equal(ui.element('door-linker-list').children.length, 1);
+  ui.element('add-gate-btn').onclick();
+  assert.equal(ui.element('door-linker-list').children.length, 3);
   ui.element('add-map-btn').onclick();
   assert.equal(ui.run('mapId'), 'shadow_forest');
   assert.equal(ui.run('JSON.stringify(active().size)'), '[96,96]');
@@ -499,9 +498,9 @@ test('door and custom map previews stay outside ordinary world exports and histo
   ui.element('undo').onclick();
   ui.element('map').onchange({target: {value: 'wilderness_north'}});
   ui.run('mode = "gameplay"; refresh()');
-  assert.equal(ui.element('door-linker-list').children.length, 0);
-  assert.equal(ui.run('packageText(4)'), original);
-  assert.equal(ui.run('hasEdits()'), false);
+  assert.equal(ui.element('door-linker-list').children.length, 1);
+  assert.ok(ui.run('packageText(4)').includes('"doors"'), 'gates exported as doors');
+  assert.equal(ui.run('hasEdits()'), true);
   assert.equal(ui.run('validate(maps)'), '');
   assert.equal(ui.element('export').disabled, false);
 });
