@@ -726,7 +726,8 @@ function drawProp(id, style, x, y, r, h) {
       ctx.fillRect(x - r, top, r * 0.3, y - top);
       ctx.fillRect(x + r * 0.7, top, r * 0.3, y - top);
       ctx.fillRect(x - r, top, r * 2, depth * 0.32);
-      ellipse(x, top + depth * 0.16, r * 0.09, r * 0.09, '#73e8f5');
+      ellipse(x, top + depth * 0.16, r * 0.135, r * 0.135, '#0a2331');
+      ellipse(x, top + depth * 0.16, r * 0.078, r * 0.078, '#73e8f5');
       break;
     case 'banner':
       ctx.fillStyle = '#7f6d51';

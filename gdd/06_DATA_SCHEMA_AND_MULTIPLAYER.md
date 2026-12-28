@@ -141,6 +141,8 @@ Persisted through `SaveStore` (`shared_preferences`) on the host projects presen
 
 ## 4. Assets, Tools & Launch Scripts
 
+Before running `build_apk.bat --no-pause`, check that `flutter.versionName` and `flutter.versionCode` in `android/local.properties` match the version in `pubspec.yaml`. The script invokes Gradle directly. Verify the finished APK with `aapt dump badging` and `apksigner verify --print-certs`. [Build 11 verification](../audit/GITHUB_DELIVERY.md#local-android-debug-build-11--2026-12-28)
+
 Use [prepare_apk_update.py](../tool/prepare_apk_update.py) to generate the [GitHub Releases index](GITHUB_CONTENT_DELIVERY_PLAN.md#apk-updates-from-github-releases) for `Taedj/Shadow-Gates`, the default repository for new debug builds. The debug title screen stores the URL in Android preferences named `apk_updates`. The `shadow_gates/apk_updates` channel downloads the APK to private cache. The debug manifest grants temporary read access through a FileProvider limited to the verified update directory. Player progress uses its existing v1 save.
 
 The [Game Builder](https://taedj.github.io/Shadow-Gates/) and current Android debug source read world schemas 1–4. Basic placement uses schema 2, rules and basic solids use schema 3, and extended zone data uses [schema 4](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4). Build 5 reads through schema 3. The [local editor](../tool/world_editor/index.html) supports offline JSON exchange. Android debug Settings reads a selected document through the `shadow_gates/maps` channel. Ending a validated preview restores the world chosen for this session.
@@ -148,6 +150,8 @@ The [Game Builder](https://taedj.github.io/Shadow-Gates/) and current Android de
 Android independently refreshes world, assets, catalog, locale and engine data. The controller pins the world at play entry. Catalog, locale and engine loaders persist a strictly newer revision before applying it. Failed writes keep the cached state available for retry. The asset loader still installs overrides incrementally. `ContentBundleManager` has isolated tests and awaits startup integration. [Engine delivery design](GAME_ENGINE_MASTER_PLAN.md#from-github-to-android)
 
 Asset schema 1 uses lowercase slot IDs and up to 256 entries in 128 KiB. The local Builder exports digest-named staged media paths. Android checks byte length and the optional SHA-256 before decoding. The image limit is 4 MiB and the native WAV limit is 2,000,000 bytes. A complete update removes superseded image strips. [Asset controls and verification](../audit/BUILDER_ASSET_REVIEW.md)
+
+The local Scene Inspector opens the existing prop slot or offers a slot based on the object's full ID. Creating a placement alone leaves the manifest clean. Scene and the Android renderer use the same slot priority and ground pivot. Moving and scaling an object transforms its local collision points. Artwork transforms stay in the manifest and rotation stays on the map object. [Scene and Assets contract](WORLD_MAP_CONTRACT.md#scene-and-assets)
 
 `content/gameplay/engine.json` uses schema 1, a positive revision and a 128 KiB UTF-8 limit. Android consumes `skills.<id>.cooldown` for four built-in IDs. [Current coverage](GAME_ENGINE_MASTER_PLAN.md#what-connects-today) · [Five-feed validator](../tool/validate_content.dart) · [Shared locale parser](../lib/core/i18n/locale_document.dart)
 

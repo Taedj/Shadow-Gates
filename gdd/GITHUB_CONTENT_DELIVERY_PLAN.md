@@ -8,7 +8,7 @@ Starting with Android debug build 3, edits to the published world can reach the 
 
 ## No-code Game Builder
 
-The [hosted Builder](https://taedj.github.io/Shadow-Gates/) and local project have separate delivery histories. Check [task.md](../task.md#handoff-between-models) before relying on a fix. The local source supports conflict review for world, catalog, locale and engine edits, master-sheet publish resolution (`activeAssetKey()`) and Builder/Android art parity; the hosted Pages copy must be updated before these appear live. For an asset conflict, save the staged file, compare the incoming manifest and re-stage deliberately.
+The [hosted Builder](https://taedj.github.io/Shadow-Gates/) and local project have separate delivery histories. Check [task.md](../task.md#handoff-between-models) before relying on a fix. Pages commit `3255d04` includes conflict review, master-sheet publish resolution and Scene asset controls. The Android rendering fixes require a compatible APK. For an asset conflict, save the staged file, compare the incoming manifest and re-stage deliberately.
 
 | Area | Evidence | Editing goal |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Install Android debug build 5 or later once for schema 3 publications. Open the 
 
 To write, enter a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new?name=Shadow+Gates+World+Editor&target_name=Taedj&contents=write) scoped to **Only select repositories → Taedj/Shadow-Gates**, **Contents → Read and write**. The editor keeps it in page memory until disconnect, reload or close. Anyone can view the map. GitHub enforces write access on each commit.
 
-GitHub Pages serves `main/docs` from the public [delivery repository](https://github.com/Taedj/Shadow-Gates). Its independent local checkout lives at `.publish/Shadow-Gates/`. Check for edits in both repositories and review any differences before syncing `index.html`, `editor.css`, `editor.js`, `builder.js`, `studio.js`, `engine_studio.js`, `play_and_merge.js` and `capabilities.generated.json` from `tool/world_editor/` to `docs/`. Sync `city_main_bg.png` and `dungeon_gate.png` from `assets/images/` to `docs/images/` when the artwork changes. To undo a site change, restore the previous editor files in a new commit. The game reads the map separately. As of 2026-12-28, local `.publish/Shadow-Gates` is fast-forwarded to `f0bbcbc` (`origin/main`, world 45 / manifest 43) with uncommitted `docs/builder.js`, `docs/studio.js` and `docs/index.html` edits from the earlier parity work. Review these alongside the newer local UX and asset changes before any authorized publication.
+GitHub Pages serves `main/docs` from the public [delivery repository](https://github.com/Taedj/Shadow-Gates). Its independent local checkout lives at `.publish/Shadow-Gates/`. Check for edits in both repositories and review any differences before syncing `index.html`, `editor.css`, `editor.js`, `builder.js`, `studio.js`, `engine_studio.js`, `play_and_merge.js` and `capabilities.generated.json` from `tool/world_editor/` to `docs/`. Sync `city_main_bg.png` and `dungeon_gate.png` from `assets/images/` to `docs/images/` when the artwork changes. To undo a site change, restore the previous editor files in a new commit. The game reads the map separately. [Delivery history](../audit/GITHUB_DELIVERY.md)
 
 ### Offline editing and manual publication
 
@@ -112,7 +112,7 @@ The script reads the APK and writes `update.json` beside it. Optional `--en` and
 
 The update index is separate from the content index. It includes the channel, version name, version code, package ID, Android compatibility, release notes, asset URL, byte size and SHA-256 digest. Only the GitHub distribution build requests Android's install permission. A future Google Play build would use Play's update flow.
 
-**Signing decision.** The [published Android debug build](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.4) is `1.0.4+5`, package `com.shadowgates.shadow_gates`. Its signing certificate matches the locally archived `1.0.3+4`. Preserve that signing identity across updates. To revert a change for installed clients, publish the corrected build with a higher version code. Production signing remains tracked under R-08.
+**Signing decision.** The [published Android debug build](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.10) is `1.0.10+11`, package `com.shadowgates.shadow_gates`. Its signing certificate matches the previous local debug APK. Preserve that signing identity across updates. To revert a change for installed clients, publish the corrected build with a higher version code. Production signing remains tracked under R-08.
 
 **Acceptance.** Install test build A, publish build B, accept the prompt, complete Android's installer, and verify that the app shows the new version with the same save. Also test **Later**, offline startup, cancellation, a mismatched signature, and an older version code.
 

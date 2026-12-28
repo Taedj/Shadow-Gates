@@ -464,9 +464,10 @@ void main() {
     renderer.paintProp(ui.Canvas(recorder), projection, visible.single);
     final result = await recorder.endRecording().toImage(100, 100);
     final pixels = await result.toByteData(format: ui.ImageByteFormat.rawRgba);
-    // Screen base at x=448, rotated lintel at x=448 - 10 * 4 * 10 * 0.9.
-    expect(pixels!.getUint8((50 * 100 + 94) * 4 + 3), 255);
-    expect(pixels.getUint8((50 * 100 + 80) * 4 + 3), 0);
+    // The rotated lintel starts at x=448 - 10 * 4 * 10 * 0.9 = 88.
+    // Sample its straight edge above the central circular ornament.
+    expect(pixels!.getUint8((15 * 100 + 94) * 4 + 3), 255);
+    expect(pixels.getUint8((15 * 100 + 80) * 4 + 3), 0);
   });
 
   test('portal culling uses gate width and ignores generic arches', () async {

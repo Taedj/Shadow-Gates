@@ -18,15 +18,16 @@ The current [Game Builder](https://taedj.github.io/Shadow-Gates/) is the startin
 
 ## Current controls and limits
 
-The game checkout declares `1.0.10+11`. The local delivery checkout is fast-forwarded to [`f0bbcbc`](https://github.com/Taedj/Shadow-Gates/tree/f0bbcbc) (`origin/main`) containing world 45 (schema 4) and manifest 43 (schema 1), with uncommitted local `docs/` Builder parity/publish edits awaiting push authorization. Catalog, locale and engine files are optional and absent there. The original fixtures at `804988a` remain compatibility inputs. Local follow-up fixes await deployment and Android pickup.
+Local Android debug `1.0.10+11` is `Build-Verified`. The hosted Builder and delivery checkout are at [`3255d04`](https://github.com/Taedj/Shadow-Gates/tree/3255d04) with world 60 (schema 4) and manifest 48 (schema 1). Catalog, locale and engine files are optional and absent there. The original fixtures at `804988a` remain compatibility inputs. Verification of active revisions on Android is `Pending`. [Build and delivery evidence](../audit/GITHUB_DELIVERY.md)
 
 ### Quick guide for the current Builder
 
-The [local Builder](../tool/world_editor/index.html) groups its eight modes under **Map**, **Game content** and **Preview & drafts**. Choose a table in the **Balance & text** sidebar. The source line shows the active document and revision. The hosted copy still uses the previous navigation.
+The Builder groups its eight modes under **Map**, **Game content** and **Preview & drafts**. Choose a table in the **Balance & text** sidebar. The source line shows the active document and revision. [Hosted Builder](https://taedj.github.io/Shadow-Gates/)
 
 | Task | Existing route | How to check |
 | --- | --- | --- |
 | Change a map or hide a portal | **Scene → choose map → Objects → select object**. Drag outside the oval to park it. Use **Add object** or **Delete object** for placement changes. | Check the marker and attached body. Moving an original travel door outside deactivates that route. A decorative portal alone creates no connection. |
+| Set a prop image | **Scene → Objects → select object → Open object slot in Assets → Choose file**. Adjust Anchor X/Y and Scale. | Return to **Scene** and check the displayed slot and ground contact. Use **Collision → Test walk** to verify the footprint. [Calibration and slot order](WORLD_MAP_CONTRACT.md#scene-and-assets) |
 | Block movement around artwork | **Scene → object → Draw hitbox** or **Collision → Circle / Box / Chain Line / Pen → Attach to**. Trace the feet of the object. | Use **Test walk** on both sides. Move the object and repeat. Check dashes and corners in Android preview. |
 | Change map feel | **Map rules → Move speed × / Combat controls / Door interaction radius**. Edit the selected map. | Compare the same path or door at two settings. Speed affects walking and dashing. |
 | Prepare a sprite | **Assets → slot → upload sheet → map action frames → preview → apply mapping**. | Check [Android slot and action support](../audit/BUILDER_ASSET_REVIEW.md), feet and frame order. **Attach & Publish to GitHub** writes to the public delivery repo. |

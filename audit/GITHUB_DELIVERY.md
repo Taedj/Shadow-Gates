@@ -1,5 +1,24 @@
 # GitHub delivery · 2026-12-27
 
+## Local Android debug build 11 · 2026-12-28
+
+- `Build-Verified` · `build_apk.bat --no-pause` produced `build/app/outputs/flutter-apk/app-debug.apk` from game branch `3.1` at `daf5cef` plus local work. Size 157,773,180 bytes. SHA-256 `e86506c21e541502a34fd7100f83e68c6687518a519428feadc7ea258bd6c3ba`.
+- The first Gradle assembly reused `1.0.9+10`. Updating `flutter.versionName` and `flutter.versionCode` in the local `android/local.properties` to match `pubspec.yaml` and rebuilding corrected it. Check these values before direct Gradle builds.
+- `aapt` confirmed `com.shadowgates.shadow_gates` version `1.0.10+11`, minimum API 24, target API 36, Internet and package installation permissions. `apksigner` verified the v2 signature and the previous local debug certificate SHA-256 `faec9846a84d6e0d4d567d5efc67c6611ffffd2e01fefb8ea794f0b59ad1419c`.
+- All 583 ZIP entries passed CRC checks. Both bundled images and all six WAVs matched the workspace. The debug kernel contains the current main, asset sync, world art, overworld renderer and dungeon painter sources. Android device verification is `Pending`.
+
+## GitHub release v1.0.10 · 2026-12-28
+
+- `Source-Verified` · GitHub marked [v1.0.10](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.10) latest at 16:54 UTC. The release targets delivery commit `3255d04`. Both GitHub asset sizes and SHA-256 digests matched the staged files in `build/github-v1.0.10/`.
+- The latest and versioned public indexes returned HTTP 200 and matched the 598-byte `update.json` for build 11. SHA-256 `b36c5b391d29c92cbe17f41f3fe591a331e9d29e97116394ec3ebbe3ce13a142`. The public APK returned HTTP 206, the ZIP signature and the expected total length of 157,773,180 bytes.
+- `Pending` · On-device update, save retention and active map and asset revisions.
+
+## Scene and Assets delivery · 2026-12-28
+
+- Pushed seven Builder files to `main/docs`. Content stayed at world 60 and manifest 48. The Android renderer changes remain in the local game source. [Commit 3255d04](https://github.com/Taedj/Shadow-Gates/commit/3255d04bc5429e65c217e5a0424f2b731f337115)
+- All 32 simulated Builder tests passed. Capability, content and validator drift checks passed locally. The GitHub Actions validation run succeeded. [Content validation run](https://github.com/Taedj/Shadow-Gates/actions/runs/52338246443)
+- GitHub Pages deployment succeeded. An HTTP check returned the new Scene asset control and `builder.js?v=12`. Interactive checks and Android device verification remain `Pending`. [Pages deployment run](https://github.com/Taedj/Shadow-Gates/actions/runs/52338242005)
+
 ## Game Builder and Android build 5
 
 - `Implemented` · [Game Builder commit 73e19e7](https://github.com/Taedj/Shadow-Gates/commit/73e19e79ab432d70b6135ff3f62ba4158bb7403b) introduced Scene, Collision, Gameplay and Test walk. Map and object solids block walking and dashes. The public map retained the user's schema 2 revision 10, Git blob `4d7c2328d08ceb2ff6ed1aaa29308bd8015900b2`.

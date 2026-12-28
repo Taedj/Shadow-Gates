@@ -101,6 +101,17 @@ The [current reader](../lib/core/models/world_map_patch.dart) accepts schemas 1�
 
 Use **Collision → Circle / Box / Chain Line / Pen** and **Attach to** for fixed or object-local bodies. For circles and ellipses, use **Radius X** and **Radius Y**. Editing Y converts a circle into an ellipse. **Wall width** applies to walls and hollow polygons. The runtime transforms points by anchor position and scale. Only `solid` and `boundary` block movement. The editor stores `no_combat`, `trigger` and `spawn_zone` as metadata pending gameplay handlers. [SolidZone](../lib/core/models/solid_zone.dart) · [Engine plan](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
 
+### Scene and Assets
+
+In the local Builder, use **Scene → Objects → select an object → Open object slot in Assets**. Choose an image, set the ground anchor and return to **Scene** to check the displayed slot. Select a spawn from the list first to drag it independently when it shares a position with a gate.
+
+- **Placement** lives in `world.json`. Scene accepts object scale 0.1–8, height and radius 0.1–64, and rotation −360° to 360°. The ground projection multiplies Y by 0.66. Equal-depth props draw in ascending ID order.
+- **Artwork** lives in `manifest.json`. The renderer looks up `prop.<full ID>`, short ID, inherited or selected variant, the fountain alias where applicable, then lowercase type. The portal skin uses `prop.hub_portal` alone. An uploaded image defaults to anchor (0.5, 0.85). The bundled portal uses (0.5, 0.96). Scene labels generated fallback shapes as approximate previews.
+- **Calibration** uses the same ground pivot for rotation and image placement. A regular prop has projected height × object scale × 1.1 × image scale, with width from its frame aspect ratio. The portal uses height × 5.8/6 and radius × 5.8/2.5 × image aspect, both multiplied by projection and the two scales. Android checks rotated artwork at the camera edge.
+- **Collision** follows the object's position and scale. Image scale, ground anchor and visual rotation affect the picture only. Use **Draw hitbox** to adjust an asymmetric footprint. Removing a placement removes its attached bodies and keeps its asset. Newly added props skip IDs with existing or staged artwork.
+
+These controls reuse existing world schemas and manifest schema 1. The local target for the rendering fixes is `1.0.10+11`. Map and asset updates have separate revisions. [Local verification](../audit/BUILDER_ASSET_REVIEW.md#scene-review)
+
 ## Game Builder exchange v3
 
 Android debug build 5 reads schemas 1, 2 and 3. The [Game Builder](https://taedj.github.io/Shadow-Gates/) publishes schema 3 if a map includes `solids`, `rules` or a styled object with `skin`. Ordinary placements retain schema 2. Both maps together share the 64 KiB UTF-8 budget. The player save format is independent.
