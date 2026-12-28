@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 40,
+  "revision": 41,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -100,9 +100,9 @@
       "bytes": 979672,
       "anchorX": 0.5,
       "anchorY": 0.85,
-      "scale": 1,
+      "scale": 1.8,
       "sha256": "fe489e034dfb366f708e6a942a70d89c2bd1e478a09918382127cce21d4d0b8c",
-      "updatedAt": "2026-12-27T23:34:31.054Z",
+      "updatedAt": "2026-12-28T00:14:41.009Z",
       "spriteSheet": {
         "columns": 6,
         "rows": 6,
