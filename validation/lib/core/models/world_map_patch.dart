@@ -54,7 +54,7 @@ class WorldMapPatch {
           edits.keys.any(
             (key) =>
                 !const {'size', 'objects', 'spawns'}.contains(key) &&
-                !(builder && (key == 'solids' || key == 'rules')),
+                !(builder && (key == 'solids' || key == 'rules' || key == 'doors')),
           )) {
         throw const FormatException('Invalid map ID or edits.');
       }
@@ -139,30 +139,57 @@ class WorldMapPatch {
         return value.toDouble();
       }
 
-      final doors = [
-        for (final door in base.travelDoors)
-          if (positions.containsKey(door.objectId))
-            TravelDoor(
-              door.id,
-              door.objectId,
-              positions[door.objectId] ?? door.position,
-              door.targetMapId,
-              door.targetSpawnId,
-              radius: rule('doorRadius', door.radius, 0.1, 64),
-            ),
-      ];
-      for (final door in custom ? const <TravelDoor>[] : doors) {
-        final p = door.position;
-        final r = door.radius;
-        if (!walk.contains(WorldPosition(p.x - r, p.y - r)) ||
-            !walk.contains(WorldPosition(p.x + r, p.y + r))) {
-          throw const FormatException('Door extends outside walk bounds.');
+      final doors = <TravelDoor>[];
+      // Base doors (hardcoded in world_map.dart) — resolved against placed objects
+      for (final door in base.travelDoors) {
+        if (positions.containsKey(door.objectId)) {
+          doors.add(TravelDoor(
+            door.id,
+            door.objectId,
+            positions[door.objectId] ?? door.position,
+            door.targetMapId,
+            door.targetSpawnId,
+            radius: rule('doorRadius', door.radius, 0.1, 64),
+          ));
         }
-        for (final spawn in spawns.values) {
-          final dx = spawn.x - p.x;
-          final dy = spawn.y - p.y;
-          if (dx * dx + dy * dy <= r * r) {
-            throw const FormatException('Spawn overlaps a travel door.');
+      }
+      // Custom doors from the Game Builder — keyed by gate object id
+      final customDoors = edits['doors'];
+      if (customDoors is Map<String, dynamic>) {
+        for (final entry in customDoors.entries) {
+          final objectId = entry.key;
+          final doorData = entry.value;
+          if (doorData is! Map<String, dynamic>) continue;
+          if (!positions.containsKey(objectId)) continue;
+          final targetMapId = doorData['targetMapId'] as String?;
+          final targetSpawnId = doorData['targetSpawnId'] as String?;
+          if (targetMapId == null || targetSpawnId == null) continue;
+          final radius = (doorData['radius'] as num?)?.toDouble() ?? 2.0;
+          doors.add(TravelDoor(
+            objectId,
+            objectId,
+            positions[objectId]!,
+            targetMapId,
+            targetSpawnId,
+            radius: radius.clamp(0.1, 64.0),
+          ));
+        }
+      }
+      // Validate base-map doors (custom maps keep prior behavior)
+      if (!custom) {
+        for (final door in doors) {
+          final p = door.position;
+          final r = door.radius;
+          if (!walk.contains(WorldPosition(p.x - r, p.y - r)) ||
+              !walk.contains(WorldPosition(p.x + r, p.y + r))) {
+            throw const FormatException('Door extends outside walk bounds.');
+          }
+          for (final spawn in spawns.values) {
+            final dx = spawn.x - p.x;
+            final dy = spawn.y - p.y;
+            if (dx * dx + dy * dy <= r * r) {
+              throw const FormatException('Spawn overlaps a travel door.');
+            }
           }
         }
       }
@@ -442,6 +469,12 @@ class WorldMapPatch {
       scale: metric('scale', original?.scale ?? 1, 8),
       variant: variant,
       rotation: rotation,
+      rotationX: CapabilityRegistry.propRotationX.validateDouble(
+        settings?['rotationX'] ?? original?.rotationX,
+      ),
+      rotationY: CapabilityRegistry.propRotationY.validateDouble(
+        settings?['rotationY'] ?? original?.rotationY,
+      ),
       authored: true,
     );
   }

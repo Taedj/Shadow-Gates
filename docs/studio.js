@@ -495,7 +495,9 @@ function currentPromptFor(slot) {
       : null;
     const appliesToSelection = slot.cat === 'props' && activeObj &&
       propSlots(mapId, selected, objectStyle(selected, activeObj)).includes(slot.id);
-    const rotNote = appliesToSelection && activeObj.rotation ? `, scene orientation ${activeObj.rotation}°` : '';
+    const rotNote = appliesToSelection && (activeObj.rotation || activeObj.rotationX || activeObj.rotationY)
+      ? `, scene orientation X ${activeObj.rotationX ?? 0}°, Y ${activeObj.rotationY ?? 0}°, Z ${activeObj.rotation ?? 0}°`
+      : '';
     parts.push(
       `LIVE SIZE & ANCHOR: display scale ${scale.toFixed(2)}x, feet/base aligned at anchor (${entry.anchorX ?? 0.5}, ${entry.anchorY ?? 0.85})${rotNote}, ${slot.cat === 'props' ? '2.5D oblique angle matching isometric world' : 'face RIGHT (game mirrors left automatically)'}.`
     );
@@ -1566,6 +1568,10 @@ function wireStudioEvents() {
   $('atlas-close-btn').onclick = () => $('master-sheet-dialog').close();
   $('atlas-cols').oninput = renderMasterSheetGrid;
   $('atlas-rows').oninput = renderMasterSheetGrid;
+  $('atlas-facing').onchange = () => {
+    atlasFacing = $('atlas-facing').value;
+    renderMasterSheetGrid();
+  };
   $('atlas-add-state-btn').onclick = () => {
     const raw = prompt(
       tr(
@@ -1576,27 +1582,26 @@ function wireStudioEvents() {
     );
     if (!raw) return;
     const id = raw.trim().toLowerCase().replace(/[^a-z_]/g, '_');
-    if (!/^[a-z_]{2,24}$/.test(id)) {
-      return status(tr('Use 2–24 lowercase letters and underscore only.', 'استخدم 2–24 حرفاً إنجليزياً صغيراً أو _ فقط.'), true);
+    if (!/^[a-z_]{2,24}$/.test(id) || atlasFacingSuffix.test(id) || atlasStateKey(id).length > 24) {
+      return status(tr('Use 2–24 lowercase letters or underscores. Choose facing separately.', 'استخدم 2–24 حرفاً إنجليزياً صغيراً أو شرطة سفلية. اختر الاتجاه بشكل مستقل.'), true);
     }
     if (!atlasStatesList().some(s => s.id === id)) {
       atlasCustomStates.push(id);
     }
     atlasActiveState = id;
-    atlasStateFrames[id] ??= [];
-    atlasStateConfig[id] ??= {fps: 12, loop: false};
+    atlasStateConfig[atlasStateKey(id)] ??= {fps: 12, loop: false};
     renderMasterSheetGrid();
   };
   $('atlas-state-fps').oninput = () => {
     const fps = Math.max(1, Math.min(60, Number($('atlas-state-fps').value) || 10));
-    atlasStateConfig[atlasActiveState] = {
+    atlasStateConfig[atlasStateKey(atlasActiveState)] = {
       fps,
       loop: $('atlas-state-loop').checked
     };
   };
   $('atlas-state-loop').onchange = () => {
     const fps = Math.max(1, Math.min(60, Number($('atlas-state-fps').value) || 10));
-    atlasStateConfig[atlasActiveState] = {
+    atlasStateConfig[atlasStateKey(atlasActiveState)] = {
       fps,
       loop: $('atlas-state-loop').checked
     };
@@ -1607,11 +1612,12 @@ function wireStudioEvents() {
     const rowIdx = Math.max(1, Math.min(rows, Number($('atlas-fill-row-idx').value) || 1)) - 1;
     const list = [];
     for (let c = 0; c < cols; c++) list.push(rowIdx * cols + c);
-    atlasStateFrames[atlasActiveState] = list;
+    atlasStateFrames[atlasStateKey(atlasActiveState)] = list;
     renderMasterSheetGrid();
   };
   $('atlas-clear-state').onclick = () => {
-    delete atlasStateFrames[atlasActiveState];
+    delete atlasStateFrames[atlasStateKey(atlasActiveState)];
+    delete atlasStateConfig[atlasStateKey(atlasActiveState)];
     renderMasterSheetGrid();
   };
   $('atlas-clean-grid-btn').onclick = async () => {
@@ -1653,8 +1659,14 @@ function wireStudioEvents() {
     const cols = Math.max(1, Math.min(64, Number($('atlas-cols').value) || 4));
     const rows = Math.max(1, Math.min(64, Number($('atlas-rows').value) || 6));
     const states = atlasStatesList();
-    const rowDesc = states.map((st, idx) => `Row ${idx + 1}: ${st.en.toUpperCase()} (${cols} frames)`).join('. ');
-    const prompt = `${STYLE_LOCK_PREFIX}${slot.prompt}. ONE SINGLE MASTER SPRITE SHEET arranged in an invisible ${cols} columns × ${rows} rows layout (equal spacing, NO grid lines, NO borders, NO frames, NO boxes, NO dashed lines, pure transparent alpha background, consistent proportions & boot baseline). ${rowDesc}. Face RIGHT.`;
+    const rowDesc = states.slice(0, rows).map((st, idx) => `Row ${idx + 1}: ${st.en.toUpperCase()} (${cols} frames)`).join('. ');
+    const view = {
+      up: 'Back view, looking away from the camera.',
+      down: 'Front view, looking toward the camera.',
+      left: 'Left profile.',
+      right: 'Right profile.',
+    }[atlasFacing] ?? 'Right profile.';
+    const prompt = `${STYLE_LOCK_PREFIX}${slot.prompt}. ONE SINGLE MASTER SPRITE SHEET arranged in an invisible ${cols} columns × ${rows} rows layout (equal spacing, NO grid lines, NO borders, NO frames, NO boxes, NO dashed lines, pure transparent alpha background, consistent proportions & boot baseline). ${rowDesc}. ${view}`;
     try {
       await navigator.clipboard.writeText(prompt);
       status(tr('Master sheet AI prompt copied!', 'تم نسخ وصف لوحة الحركات الكاملة!'));
@@ -1779,7 +1791,13 @@ const ATLAS_STATES = [
   {id: 'death',  color: '#ef4444', en: 'Death',  ar: 'موت'}
 ];
 const CUSTOM_STATE_COLORS = ['#2dd4bf', '#f472b6', '#818cf8', '#fb923c', '#34d399', '#e879f9', '#facc15'];
+const atlasFacingSuffix = /_(up|down|left|right)$/;
 let atlasActiveState = 'idle';
+let atlasFacing = '';
+
+function atlasStateKey(action) {
+  return atlasFacing ? action + '_' + atlasFacing : action;
+}
 let atlasStateFrames = {};
 let atlasStateConfig = {};
 let atlasCustomStates = [];
@@ -1788,8 +1806,9 @@ function atlasStatesList() {
   const known = new Set(ATLAS_STATES.map(s => s.id));
   const extraIds = new Set([
     ...atlasCustomStates,
-    ...Object.keys(atlasStateFrames || {}).filter(k => !known.has(k)),
-    ...Object.keys(atlasStateConfig || {}).filter(k => !known.has(k))
+    ...[...Object.keys(atlasStateFrames), ...Object.keys(atlasStateConfig)]
+      .map(key => key.replace(atlasFacingSuffix, ''))
+      .filter(key => !known.has(key))
   ]);
   const extras = [...extraIds].map((id, i) => ({
     id,
@@ -1810,11 +1829,11 @@ function drawAtlasPreview(now) {
   if (!canvasEl || !img || !img.complete || !img.naturalWidth) return;
   const ctx = canvasEl.getContext('2d');
   ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
-  const frames = atlasStateFrames[atlasActiveState] ?? [];
+  const frames = atlasStateFrames[atlasStateKey(atlasActiveState)] ?? [];
   if (!frames.length) return;
   const cols = Math.max(1, Math.min(64, Number($('atlas-cols').value) || 4));
   const rows = Math.max(1, Math.min(64, Number($('atlas-rows').value) || 6));
-  const cfg = atlasStateConfig[atlasActiveState] ?? {
+  const cfg = atlasStateConfig[atlasStateKey(atlasActiveState)] ?? {
     fps: assetManifest.assets[selectedAssetId]?.spriteSheet?.fps ?? 10,
     loop: atlasActiveState === 'idle' || atlasActiveState === 'walk'
   };
@@ -1847,6 +1866,8 @@ function openMasterSheetPicker() {
   atlasStateConfig = structuredClone(entry.spriteSheet?.stateConfig ?? {});
   atlasCustomStates = [];
   atlasActiveState = 'idle';
+  atlasFacing = '';
+  $('atlas-facing').value = atlasFacing;
   renderMasterSheetGrid();
   $('master-sheet-dialog').showModal();
 }
@@ -1858,15 +1879,18 @@ function renderMasterSheetGrid() {
   const cols = Math.max(1, Math.min(64, Number($('atlas-cols').value) || 4));
   const rows = Math.max(1, Math.min(64, Number($('atlas-rows').value) || 6));
   const states = atlasStatesList();
-  if (!states.some(s => s.id === atlasActiveState)) atlasActiveState = 'idle';
+  if (!states.some(s => s.id === atlasActiveState) || atlasStateKey(atlasActiveState).length > 24) {
+    atlasActiveState = 'idle';
+  }
   const statesWrap = $('atlas-states');
   statesWrap.replaceChildren();
   for (const st of states) {
-    const count = (atlasStateFrames[st.id] ?? []).length;
+    const count = (atlasStateFrames[atlasStateKey(st.id)] ?? []).length;
     const wrap = document.createElement('span');
     wrap.className = 'atlas-state-wrap';
     const btn = document.createElement('button');
     btn.type = 'button';
+    btn.disabled = atlasStateKey(st.id).length > 24;
     btn.className = 'atlas-state-btn';
     btn.style.borderColor = st.color;
     btn.setAttribute('aria-pressed', st.id === atlasActiveState);
@@ -1885,8 +1909,8 @@ function renderMasterSheetGrid() {
       del.title = tr('Remove action', 'حذف الحركة');
       del.onclick = () => {
         atlasCustomStates = atlasCustomStates.filter(k => k !== st.id);
-        delete atlasStateFrames[st.id];
-        delete atlasStateConfig[st.id];
+        delete atlasStateFrames[atlasStateKey(st.id)];
+        delete atlasStateConfig[atlasStateKey(st.id)];
         if (atlasActiveState === st.id) atlasActiveState = 'idle';
         renderMasterSheetGrid();
       };
@@ -1895,7 +1919,7 @@ function renderMasterSheetGrid() {
     statesWrap.append(wrap);
   }
   const activeMeta = states.find(s => s.id === atlasActiveState) ?? states[0];
-  const cfg = atlasStateConfig[atlasActiveState] ?? {
+  const cfg = atlasStateConfig[atlasStateKey(atlasActiveState)] ?? {
     fps: Math.max(1, Number($('asset-fps').value) || 10),
     loop: atlasActiveState === 'idle' || atlasActiveState === 'walk'
   };
@@ -1916,7 +1940,7 @@ function renderMasterSheetGrid() {
     const cell = document.createElement('div');
     cell.className = 'atlas-cell';
     // Show badge for active state or any other assigned state.
-    const activeList = atlasStateFrames[atlasActiveState] ?? [];
+    const activeList = atlasStateFrames[atlasStateKey(atlasActiveState)] ?? [];
     const activePos = activeList.indexOf(i);
     if (activePos >= 0) {
       cell.style.background = activeMeta.color + '40';
@@ -1924,7 +1948,7 @@ function renderMasterSheetGrid() {
       cell.innerHTML = `<span class="atlas-cell-badge" style="background:${activeMeta.color}">${activeMeta.en[0].toUpperCase()}${activePos + 1}</span>`;
     } else {
       for (const st of states) {
-        const list = atlasStateFrames[st.id] ?? [];
+        const list = atlasStateFrames[atlasStateKey(st.id)] ?? [];
         const p = list.indexOf(i);
         if (p >= 0) {
           cell.style.background = st.color + '24';
@@ -1935,7 +1959,7 @@ function renderMasterSheetGrid() {
       }
     }
     cell.onclick = () => {
-      const list = atlasStateFrames[atlasActiveState] ??= [];
+      const list = atlasStateFrames[atlasStateKey(atlasActiveState)] ??= [];
       const existing = list.indexOf(i);
       if (existing >= 0) list.splice(existing, 1);
       else list.push(i);

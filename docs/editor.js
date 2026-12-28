@@ -99,8 +99,12 @@ function outsideMap([x, y]) {
   const [w, h] = active().size;
   return (2 * x / w) ** 2 + (2 * y / h) ** 2 > 1;
 }
-const numericFields = ['x', 'y', 'width', 'height', 'scale', 'object-height', 'radius', 'rotation'];
-const styleFields = {scale: 'scale', 'object-height': 'height', radius: 'radius', rotation: 'rotation'};
+const styleFields = {
+  scale: 'scale', 'object-height': 'height', radius: 'radius',
+  'rotation-x': 'rotationX', 'rotation-y': 'rotationY', rotation: 'rotation',
+};
+const numericFields = ['x', 'y', 'width', 'height', ...Object.keys(styleFields)];
+const rotationFields = ['rotation', 'rotationX', 'rotationY'];
 
 function objectStyle(id, value) {
   if (!Array.isArray(value)) return {rotation: 0, ...value};
@@ -118,7 +122,7 @@ function validate(data) {
         !map.size.every(n => Number.isInteger(n) && n >= 64 && n <= 512)) {
       return tr('Map dimensions must be integers from 64 to 512.', 'الأبعاد أعداد صحيحة بين 64 و512.');
     }
-    if (!map.spawns || Object.keys(map.spawns).length !== Object.keys(templates[id].spawns).length ||
+    if (!map.spawns || typeof map.spawns !== 'object' || Array.isArray(map.spawns) ||
         !Object.keys(templates[id].spawns).every(key => validPair(map.spawns[key])) ||
         !map.objects || typeof map.objects !== 'object' || Array.isArray(map.objects)) return bad;
     for (const [key, value] of Object.entries(map.objects)) {
@@ -127,7 +131,8 @@ function validate(data) {
         if (!Object.hasOwn(templates[id].objects, key) || !validPair(value)) return bad;
       } else if (!value || !validPair(value.position) || !kinds.includes(value.kind) ||
           ![value.radius, value.height, value.scale].every(Number.isFinite) ||
-          (value.rotation !== undefined && (!Number.isFinite(value.rotation) || Math.abs(value.rotation) > 360))) return bad;
+          rotationFields.some(key => value[key] !== undefined &&
+            (!Number.isFinite(value[key]) || Math.abs(value[key]) > 360))) return bad;
     }
     if (!validLayer(map)) return tr('Invalid collision or gameplay data.', 'بيانات التصادم أو اللعب غير صالحة.');
   }
@@ -223,7 +228,7 @@ function updateInputs() {
     $('kind').value = style.kind;
     refreshSkin(style);
     $('scene-asset').hidden = previewingMap();
-    for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key];
+    for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key] ?? 0;
   } else {
     $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
   }
@@ -265,6 +270,23 @@ $('add-object').onclick = () => {
       hasAssetDraft('prop.prop_' + ordinal)) ordinal++;
   selected = mapId + '_prop_' + ordinal;
   active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1, rotation: 0};
+  commit(before);
+};
+$('add-gate-btn').onclick = () => {
+  const before = snapshot();
+  let ordinal = 1;
+  while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal)) ordinal++;
+  const gateId = mapId + '_gate_' + ordinal;
+  active().objects[gateId] = {position: [0, 0], kind: 'gateArch', radius: 2, height: 6, scale: 1, rotation: 0, skin: 'hub_portal'};
+  selected = gateId;
+  commit(before);
+};
+$('add-spawn-btn').onclick = () => {
+  const before = snapshot();
+  let ordinal = 1;
+  while (Object.hasOwn(active().spawns, mapId + '_spawn_' + ordinal)) ordinal++;
+  selected = mapId + '_spawn_' + ordinal;
+  active().spawns[selected] = [0, 0];
   commit(before);
 };
 $('restore-object').onchange = event => {
@@ -366,8 +388,15 @@ function packageText(next) {
     (map.solids ?? []).some(z =>
       z.type === 'ellipse' || z.fill === false || z.side === 'exterior' ||
       z.role !== undefined || z.name !== undefined || z.radiusY !== undefined || z.locked !== undefined));
-  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps};
-  // Keep ordinary edits compatible with build 4. Compact detailed drawings.
+  const pkgMaps = {};
+  for (const [mapId, map] of Object.entries(maps)) {
+    pkgMaps[mapId] = {...map};
+    const doors = preview.doors?.[mapId];
+    if (doors && Object.keys(doors).length > 0) {
+      pkgMaps[mapId].doors = doors;
+    }
+  }
+  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps: pkgMaps};
   const text = JSON.stringify(pkg, null, extended ? 0 : 2) + '\n';
   if (new TextEncoder().encode(text).length <= 65536) return text;
   status(tr('Over 64 KiB. Reduce objects or pen detail.', 'تجاوز الحجم 64 كيلوبايت. قلل العناصر أو تفاصيل الرسم.'), true);
