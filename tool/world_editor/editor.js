@@ -122,7 +122,7 @@ function validate(data) {
         !map.size.every(n => Number.isInteger(n) && n >= 64 && n <= 512)) {
       return tr('Map dimensions must be integers from 64 to 512.', 'الأبعاد أعداد صحيحة بين 64 و512.');
     }
-    if (!map.spawns || Object.keys(map.spawns).length !== Object.keys(templates[id].spawns).length ||
+    if (!map.spawns || typeof map.spawns !== 'object' || Array.isArray(map.spawns) ||
         !Object.keys(templates[id].spawns).every(key => validPair(map.spawns[key])) ||
         !map.objects || typeof map.objects !== 'object' || Array.isArray(map.objects)) return bad;
     for (const [key, value] of Object.entries(map.objects)) {
