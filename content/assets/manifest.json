@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 56,
+  "revision": 57,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -342,6 +342,15 @@
       "scale": 1,
       "sha256": "a6993e530063785e16f2f7077dc746c3b075f1884f00a2019a90adc109030de2",
       "updatedAt": "2026-12-29T17:36:50.173Z"
+    },
+    "world.shadow_forest.bg": {
+      "file": "content/assets/files/world.shadow_forest.bg.bea7c295c6a6c994241ba5bfd10e41dd8ea23708d0fc7389f618e35efa828c23.webp",
+      "bytes": 1348078,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "sha256": "bea7c295c6a6c994241ba5bfd10e41dd8ea23708d0fc7389f618e35efa828c23",
+      "updatedAt": "2026-12-29T18:29:10.623Z"
     }
   }
 }
