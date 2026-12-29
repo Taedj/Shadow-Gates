@@ -173,12 +173,16 @@ let assetCategory = 'all';
 let assetQuery = '';
 const pendingUploads = new Map(); // slotKey -> {file, dataUrl, base64, sha256, bytes, ext}
 const pendingReads = new Map();
+const assetRemovals = new Map();
+const assetTypes = new Set(ASSET_SLOTS.map(slot => slot.cat));
+const assetPrefixes = new Map(ASSET_SLOTS.map(slot => [slot.id.split('.')[0], slot.cat]));
 
 const ANIM_STATES = ['', 'idle', 'walk', 'attack', 'dash', 'hit', 'death'];
-const isActorSlot = slot => slot.id.startsWith('char.hunter.') || slot.cat === 'monsters' || slot.cat === 'shadows';
+const isActorSlot = slot => slot.cat === 'monsters' || slot.cat === 'shadows' ||
+  (slot.cat === 'characters' && !slot.id.startsWith('portrait.'));
 
 function previewOnly(slot, state = '') {
-  if (slot.cat === 'hud') return true;
+  if (slot.unbound || slot.cat === 'hud') return true;
   if (slot.cat === 'vfx') return !['vfx.slash_arc', 'vfx.dagger_storm'].includes(slot.id);
   if (slot.custom && !/\.(armor|weapon)_(common|uncommon|rare|epic|legendary|mythic)$/.test(slot.id)) return true;
   if (!state || !isActorSlot(slot)) return false;
@@ -222,7 +226,7 @@ function arrayBufferToBase64(buf) {
   return btoa(bin);
 }
 
-const BASE_ANIM_SUFFIXES = new Set(['idle', 'walk', 'attack', 'dash', 'hit', 'death', 'cast']);
+const BASE_ANIM_SUFFIXES = new Set([...ANIM_STATES, 'cast', 'skill_slash', 'skill_storm', 'skill_domain', 'arise']);
 
 function studioImageUrl(key) {
   const staged = pendingUploads.get(key);
@@ -251,41 +255,67 @@ function sceneAssetKey(regionId, id, style) {
   return full;
 }
 
+// Keep the card for actors with separate strips even if they have no base file.
+function assetCardId(key) {
+  const parts = key.split('.');
+  if (!ANIM_STATES.includes(parts.at(-1))) return key;
+  const [prefix, type] = parts;
+  const strip = (['enemy', 'shadow'].includes(prefix) && parts.length === 3) ||
+    (prefix === 'char' && type === 'hunter' && [4, 5].includes(parts.length)) ||
+    (prefix === 'library' && ['characters', 'monsters', 'shadows'].includes(type) && parts.length === 4);
+  return strip ? parts.slice(0, -1).join('.') : key;
+}
+
 function allAssetSlots() {
   const known = new Set(ASSET_SLOTS.map(s => s.id));
   const extra = [];
-  const props = new Set([...Object.keys(assetManifest.assets), ...pendingUploads.keys()]);
+  const keys = new Set([...Object.keys(assetManifest.assets), ...pendingUploads.keys()]);
+  const bindings = new Set();
   if (typeof maps !== 'undefined') {
     for (const [regionId, map] of Object.entries(maps)) {
+      const background = 'world.' + regionId + '.bg';
+      keys.add(background);
+      bindings.add(background);
       for (const [id, value] of Object.entries(map.objects)) {
-        props.add(sceneAssetKey(regionId, id, objectStyle(id, value)));
+        const style = objectStyle(id, value);
+        keys.add(sceneAssetKey(regionId, id, style));
+        for (const key of propSlots(regionId, id, style)) bindings.add(key);
       }
     }
   }
-  for (const key of props) {
-    if (known.has(key) || !/^prop\.[a-z0-9_]+$/.test(key)) continue;
-    const id = key.slice(5);
-    const names = typeof labels !== 'undefined' && Object.hasOwn(labels, id) ? labels[id] : [id, id];
-    extra.push({
-      id: key, cat: 'props', type: 'image', size: '512×512',
-      en: names[0], ar: names[1],
-      prompt: '2.5D dark-fantasy ' + names[0] + ', transparent background, no text'
-    });
-  }
-  for (const key of Object.keys(assetManifest.assets || {})) {
-    if (known.has(key)) continue;
-    const parts = key.split('.');
-    if (parts.length === 4 && parts[0] === 'char' && parts[1] === 'hunter' && !BASE_ANIM_SUFFIXES.has(parts[3])) {
+  for (const key of keys) {
+    const id = assetCardId(key);
+    if (known.has(id)) continue;
+    known.add(id);
+    const parts = id.split('.');
+    if (/^world\.[a-z0-9_]+\.bg$/.test(id)) {
+      extra.push({id, cat: 'maps', type: 'image', en: parts[1], ar: parts[1],
+        unbound: !bindings.has(id), prompt: '2.5D dark-fantasy map of ' + parts[1]});
+    } else if (/^prop\.[a-z0-9_]+$/.test(id)) {
+      const names = typeof labels !== 'undefined' && Object.hasOwn(labels, parts[1]) ? labels[parts[1]] : [parts[1], parts[1]];
+      extra.push({id, cat: 'props', type: 'image', size: '512×512', unbound: !bindings.has(id),
+        en: names[0], ar: names[1], prompt: '2.5D dark-fantasy ' + names[0] + ', transparent background, no text'});
+    } else if (parts.length === 4 && parts[0] === 'char' && parts[1] === 'hunter') {
+      if (BASE_ANIM_SUFFIXES.has(parts[3])) continue;
       extra.push({
-        id: key,
+        id,
         cat: 'characters',
         type: 'image',
         size: '256×256',
         en: `Outfit: ${parts[2]} / ${parts[3]}`,
         ar: `زي: ${parts[2]} / ${parts[3]}`,
         prompt: `2.5D dark-fantasy hunter (${parts[2]}) wearing ${parts[3].replace(/_/g, ' ')}, transparent alpha background, no text`,
-        custom: true
+        custom: true,
+        unbound: !ASSET_SLOTS.some(slot => slot.id === 'char.hunter.' + parts[2])
       });
+    } else {
+      // Keep externally authored slots in their original namespace. A matching
+      // prefix alone is not evidence of an Android consumer.
+      const cat = isLibraryKey(id) ? parts[1] : assetPrefixes.get(parts[0]);
+      if (!cat) continue;
+      const name = parts.at(-1).replaceAll('_', ' ');
+      extra.push({id, cat, type: cat === 'audio' ? 'audio' : 'image',
+        en: name, ar: name, unbound: true, prompt: name});
     }
   }
   return [...ASSET_SLOTS, ...extra];
@@ -296,7 +326,8 @@ function slotById(id) {
 }
 
 function slotName(slot) {
-  return arabic ? slot.ar : slot.en;
+  const name = assetManifest.assets[slot.id]?.builderName;
+  return typeof name === 'string' && name ? name : (arabic ? slot.ar : slot.en);
 }
 
 // Authored labels, IDs and translations must round-trip as text, including quotes.
@@ -395,13 +426,77 @@ function bundledPreview(slot) {
   return location.protocol === 'file:' ? '../../assets/' + slot.preview : slot.preview;
 }
 
+function customCategory() {
+  return assetManifest.builderCategories?.find(category => category.id === assetCategory);
+}
+
+function categoriesChanged() {
+  const base = studioBases.get('assets')?.data;
+  return JSON.stringify(assetManifest.builderCategories ?? []) !== JSON.stringify(base?.builderCategories ?? []);
+}
+
+function showAssetCategory(category) {
+  assetCategory = category;
+  assetQuery = $('asset-search').value = '';
+  renderAssetsStudio();
+}
+
+function renderLibraryActions() {
+  for (const button of document.querySelectorAll('[data-asset-cat]')) {
+    button.setAttribute('aria-pressed', button.dataset.assetCat === assetCategory);
+  }
+  const list = $('asset-categories');
+  list.replaceChildren();
+  for (const category of assetManifest.builderCategories ?? []) {
+    const button = document.createElement('button');
+    button.textContent = category.name;
+    button.setAttribute('aria-pressed', category.id === assetCategory);
+    button.onclick = () => showAssetCategory(category.id);
+    list.append(button);
+  }
+  $('category-actions').hidden = !customCategory();
+  $('category-publish').hidden = !gitEnabled || !categoriesChanged();
+  const removals = $('asset-removals');
+  removals.replaceChildren();
+  for (const [key, removal] of assetRemovals) {
+    const row = document.createElement('div');
+    const label = document.createElement('code');
+    label.textContent = tr('Removed · ', 'حُذف · ') + key;
+    row.append(label);
+    const undo = document.createElement('button');
+    undo.textContent = tr('Undo', 'تراجع');
+    undo.onclick = () => {
+      if (removal.entry) assetManifest.assets[key] = removal.entry;
+      if (removal.upload) pendingUploads.set(key, removal.upload);
+      assetRemovals.delete(key);
+      selectAsset(removal.slot.id, removal.slot.cat);
+      selectedAnimState = removal.state;
+      refreshAfterMediaChange();
+    };
+    row.append(undo);
+    if (gitEnabled && studioBases.get('assets')?.data.assets[key]) {
+      const publish = document.createElement('button');
+      publish.textContent = tr('Publish deletion', 'نشر الحذف');
+      publish.className = 'danger';
+      publish.onclick = () => publishStudio('assets', {remove: key});
+      row.append(publish);
+    }
+    removals.append(row);
+  }
+}
+
 function renderAssetsStudio() {
+  renderLibraryActions();
   const grid = $('asset-grid');
   const q = assetQuery.trim().toLowerCase();
+  const category = customCategory();
   const filtered = allAssetSlots().filter(s => {
-    if (assetCategory !== 'all' && s.cat !== assetCategory) return false;
+    if (category) {
+      if (assetManifest.assets[s.id]?.builderCategory !== category.id) return false;
+    } else if (assetCategory !== 'all' && s.cat !== assetCategory) return false;
     if (!q) return true;
     return s.id.toLowerCase().includes(q) ||
+      slotName(s).toLowerCase().includes(q) ||
       s.en.toLowerCase().includes(q) ||
       s.ar.includes(q);
   });
@@ -433,7 +528,8 @@ function renderAssetsStudio() {
       : (thumbSrc
           ? `<img src="${htmlText(thumbSrc)}" alt="" loading="lazy">`
           : `<div class="asset-empty-badge">+</div>`);
-    const badge = pending
+    const edited = JSON.stringify(attached) !== JSON.stringify(studioBases.get('assets')?.data.assets[slot.id]);
+    const badge = pending || (attached && edited)
       ? `<span class="asset-tag pending">${tr('Staged', 'جاهز')}</span>`
       : (hasFile
           ? `<span class="asset-tag live">GitHub</span>`
@@ -622,6 +718,15 @@ function renderAssetInspector() {
   const entry = ensureAssetEntry(slotKey);
   const sheet = entry.spriteSheet ?? {columns: 1, rows: 1, frameCount: 1, fps: 10, loop: true};
   const pending = pendingUploads.get(slotKey);
+  const removed = assetRemovals.has(slotKey);
+  const busy = pendingReads.has(slotKey);
+  $('asset-edit').disabled = removed || !!selectedAnimState;
+  $('asset-duplicate').disabled = removed || busy || !!selectedAnimState || !(pending || entry.bytes);
+  $('asset-delete').disabled = removed || busy || !hasAssetDraft(slotKey) || (!!selectedAnimState && slotKey === slot.id);
+  $('asset-settings').inert = removed;
+  $('asset-publish').textContent = categoriesChanged()
+    ? tr('Publish asset + categories', 'نشر الأصل والتصنيفات')
+    : tr('Attach & Publish to GitHub', 'ربط ونشر على GitHub');
   const supportsAnim = isActorSlot(slot) || slot.cat === 'vfx';
   const bundledGate = slotKey === 'prop.hub_portal' && !studioImageUrl(slotKey);
   const transforms = supportsAnim || (slot.cat === 'props' && !bundledGate);
@@ -638,10 +743,14 @@ function renderAssetInspector() {
       'نقطة ارتكاز البوابة المدمجة (0.5، 0.96). ارفع صورة لتخصيصها.')
     : tr('Preview only. Android has no binding for this slot or action.',
       'للمعاينة فقط. هذه الخانة أو الحركة غير مرتبطة بلعبة أندرويد.');
-  if (pending?.bundleAudio === false) {
+  if (pending?.bundleAudio === false && !slot.unbound) {
     support.hidden = false;
     support.textContent = tr('This WAV cannot be included in a dev bundle. Convert it before publishing.',
       'لا يمكن تضمين هذا الصوت في حزمة التطوير. حوّله إلى التنسيق المطلوب قبل النشر.');
+  }
+  if (removed) {
+    support.hidden = false;
+    support.textContent = tr('Removed. Undo above to edit again.', 'حُذف الأصل. استخدم «تراجع» أعلاه لتعديله مجدداً.');
   }
 
   $('asset-title').textContent = slotName(slot);
@@ -731,7 +840,7 @@ function renderAssetInspector() {
   $('asset-play-btn').hidden = !useAnimCanvas;
   $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
   $('asset-master-open').hidden = !isActorSlot(slot);
-  $('asset-publish').disabled = pendingReads.has(slotKey) || (!pending && !hasFile);
+  $('asset-publish').disabled = removed || busy || (!pending && !hasFile);
   $('asset-export-file').hidden = !pending;
   updateAssetVisualTransform(effectiveEntry);
 }
@@ -821,7 +930,7 @@ function checkBundleWav(buffer) {
 async function stageAssetFile(file, targetKey) {
   const slot = slotById(targetKey ?? selectedAssetId);
   const slotKey = targetKey ?? activeAssetKey();
-  if (!file) return;
+  if (!file || assetRemovals.has(slotKey)) return;
   if (file.size < 1) {
     return status(tr('File is empty.', 'الملف فارغ.'), true);
   }
@@ -911,6 +1020,12 @@ function studioDocumentDirty(kind) {
   if (kind === 'assets' && pendingUploads.size) return true;
   const base = studioBases.get(kind)?.data ??
     (kind === 'engine' && typeof DEFAULT_ENGINE_DATA !== 'undefined' ? DEFAULT_ENGINE_DATA : studioDefaults[kind]);
+  if (kind === 'assets') {
+    // Undo puts a key back at the end of the object. Key order is not an edit.
+    const entries = assetManifest.assets;
+    return categoriesChanged() || Object.keys(entries).length !== Object.keys(base.assets).length ||
+      Object.keys(entries).some(key => JSON.stringify(entries[key]) !== JSON.stringify(base.assets[key]));
+  }
   return JSON.stringify(studioDocument(kind)) !== JSON.stringify(base);
 }
 
@@ -991,6 +1106,19 @@ async function readStudioDocument(kind, sha) {
       invalidShape) {
     throw Error(tr('Unsupported content version.', 'إصدار محتوى غير مدعوم.'));
   }
+  if (kind === 'assets') {
+    const categories = data.builderCategories ?? [];
+    const previews = data.builderPreviews ?? {};
+    if (!Array.isArray(categories) || categories.some(c => !isRecord(c) || typeof c.name !== 'string' ||
+        typeof c.id !== 'string' || !c.id || c.id === 'all' || assetTypes.has(c.id)) ||
+        new Set(categories.map(c => c.id)).size !== categories.length || !isRecord(previews) ||
+        Object.keys(previews).some(key => !isLibraryKey(key) || !isRecord(previews[key]) ||
+          Object.hasOwn(data.assets, key))) {
+      throw Error(tr('Invalid asset library.', 'مكتبة الأصول غير صالحة.'));
+    }
+    Object.assign(data.assets, previews);
+    delete data.builderPreviews;
+  }
   return data;
 }
 
@@ -1026,13 +1154,34 @@ async function loadStudioDocuments() {
   }
 }
 
+function isLibraryKey(key) {
+  const [prefix, type] = key.split('.');
+  return prefix === 'library' && assetTypes.has(type);
+}
+
+// Keep unbound library files in the same versioned document, outside the
+// Android download list. In particular, the game only accepts six WAV cues.
+function manifestForDelivery(draft) {
+  validateAssetDraft(draft);
+  const data = {...draft, assets: {}};
+  for (const [key, entry] of Object.entries(draft.assets)) {
+    if (isLibraryKey(key)) {
+      data.builderPreviews ??= {};
+      data.builderPreviews[key] = entry;
+    } else {
+      data.assets[key] = entry;
+    }
+  }
+  return data;
+}
+
 function validateAssetDraft(data) {
   const fail = key => { throw Error(tr('Check asset settings for ', 'تحقق من إعدادات الأصل ') + key); };
   if (Object.keys(data.assets).length > 256) fail('manifest.json');
   for (const [key, entry] of Object.entries(data.assets)) {
     if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,5}$/.test(key) ||
         !entry.file || !Number.isInteger(entry.bytes) || entry.bytes < 1 ||
-        entry.bytes > (key.startsWith('sfx.') ? STUDIO_WAV_BYTES : STUDIO_ASSET_BYTES)) fail(key);
+        entry.bytes > (key.startsWith('sfx.') || key.startsWith('library.audio.') ? STUDIO_WAV_BYTES : STUDIO_ASSET_BYTES)) fail(key);
     for (const [field, low, high] of [['anchorX', 0, 1], ['anchorY', 0, 1], ['scale', 0.1, 4]]) {
       const value = entry[field];
       if (value != null && (!Number.isFinite(value) || value < low || value > high)) fail(key + '.' + field);
@@ -1065,11 +1214,11 @@ function exportAssetManifest() {
     assignStagedMedia(draft.assets[key], key, upload);
   }
   try {
-    validateAssetDraft(draft);
-    if (new TextEncoder().encode(JSON.stringify(draft, null, 2) + '\n').length > STUDIO_MAX_BYTES) {
+    const manifest = manifestForDelivery(draft);
+    if (new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n').length > STUDIO_MAX_BYTES) {
       throw Error(tr('Manifest exceeds 128 KiB.', 'تجاوز ملف الأصول ١٢٨ كيبيبايت.'));
     }
-    downloadJson('manifest.json', draft);
+    downloadJson('manifest.json', manifest);
   } catch (error) {
     status(error.message, true);
   }
@@ -1078,6 +1227,18 @@ function exportAssetManifest() {
 function assetCandidate(base, slotKey, pending, draft) {
   // Publish only this slot and the strips superseded by its master sheet.
   const data = structuredClone(base.data);
+  if (draft.removal) {
+    delete data.assets[slotKey];
+    return data;
+  }
+  if (draft.categories) {
+    const removed = (data.builderCategories ?? []).filter(old => !draft.categories.some(c => c.id === old.id));
+    data.builderCategories = draft.categories;
+    for (const asset of Object.values(data.assets)) {
+      if (removed.some(category => category.id === asset.builderCategory)) delete asset.builderCategory;
+    }
+  }
+  if (!slotKey) return data;
   const {entry, retiredStrips} = draft;
   if (pending) {
     if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,5}$/.test(slotKey) ||
@@ -1094,7 +1255,6 @@ function assetCandidate(base, slotKey, pending, draft) {
   entry.updatedAt = new Date().toISOString();
   data.assets[slotKey] = entry;
   for (const strip of retiredStrips) delete data.assets[strip];
-  validateAssetDraft(data);
   return data;
 }
 
@@ -1103,13 +1263,22 @@ function acceptStudioCommit(kind, attempt) {
   studioBases.set(kind, {data, files, sha});
   const draft = studioDocument(kind);
   draft.revision = data.revision;
-  if (kind === 'assets') {
+  if (kind === 'assets' && slotKey && !attempt.removal) {
     const entry = data.assets[slotKey];
     // Keep edits made during upload, including a newly staged replacement.
-    const local = draft.assets[slotKey] ??= structuredClone(entry);
-    Object.assign(local, {file: entry.file, bytes: entry.bytes, updatedAt: entry.updatedAt});
+    const removed = assetRemovals.get(slotKey);
+    const local = removed?.entry ?? draft.assets[slotKey] ?? structuredClone(entry);
+    if (removed) removed.entry = local;
+    else draft.assets[slotKey] = local;
+    local.file = entry.file;
+    local.bytes = entry.bytes;
     if (entry.sha256) local.sha256 = entry.sha256;
+    local.updatedAt = entry.updatedAt;
     if (pendingUploads.get(slotKey) === pending) pendingUploads.delete(slotKey);
+    if (removed && removed.upload === pending) delete removed.upload;
+  }
+  if (kind === 'assets') {
+    if (attempt.removal && assetRemovals.get(slotKey) === attempt.removal) assetRemovals.delete(slotKey);
     if (typeof studioImgCache !== 'undefined') studioImgCache.delete(slotKey);
     if (typeof draw === 'function') draw();
     if (mode === 'assets') renderAssetsStudio();
@@ -1205,18 +1374,24 @@ function validateCatalogDraft(data) {
   }
 }
 
-async function commitStudioDocument(kind, base) {
+async function commitStudioDocument(kind, base, action = {}) {
   const path = STUDIO_PATHS[kind];
-  const slotKey = kind === 'assets' ? activeAssetKey() : null;
+  const slotKey = kind === 'assets' && !action.categories ? (action.remove ?? activeAssetKey()) : null;
   const pending = pendingUploads.get(slotKey);
-  let draft = structuredClone(studioDocument(kind));
-  if (slotKey) {
-    const entry = structuredClone(ensureAssetEntry(slotKey));
-    const retiredStrips = Object.keys(entry.spriteSheet?.stateFrames ?? {})
-      .map(state => slotKey + '.' + state)
-      .filter(strip => !Object.hasOwn(assetManifest.assets, strip));
-    draft = {entry, retiredStrips};
-  }
+  let draft;
+  if (kind === 'assets') {
+    draft = {categories: categoriesChanged() ? structuredClone(assetManifest.builderCategories) : null};
+    if (action.remove) {
+      draft.removal = assetRemovals.get(slotKey);
+      if (!draft.removal || !base.data.assets[slotKey]) return;
+    } else if (slotKey) {
+      if (assetRemovals.has(slotKey) || pendingReads.has(slotKey)) return;
+      draft.entry = structuredClone(ensureAssetEntry(slotKey));
+      draft.retiredStrips = Object.keys(draft.entry.spriteSheet?.stateFrames ?? {})
+        .map(state => slotKey + '.' + state)
+        .filter(strip => !hasAssetDraft(strip) && !assetRemovals.has(strip));
+    }
+  } else draft = structuredClone(studioDocument(kind));
 
   const ref = await studioGit('ref/heads/main');
   const parent = gitSha(ref.object?.sha);
@@ -1230,20 +1405,20 @@ async function commitStudioDocument(kind, base) {
     return;
   }
   if (remoteSha !== base.sha) throw studioConflict();
-  if (slotKey) {
+  if (kind === 'assets') {
     // Legacy media paths can be overwritten without touching the manifest.
     for (const {file} of Object.values(base.data.assets)) {
       if (base.files.get(file) !== current.files.get(file)) throw studioConflict();
     }
   }
-  const data = slotKey ? assetCandidate(base, slotKey, pending, draft) : draft;
-  if (slotKey && !pending && !current.files.has(data.assets[slotKey].file)) {
+  const data = kind === 'assets' ? assetCandidate(base, slotKey, pending, draft) : draft;
+  if (slotKey && !draft.removal && !pending && !current.files.has(data.assets[slotKey].file)) {
     throw Error(tr('The media file is missing. Stage a replacement.', 'ملف الوسائط مفقود. اختر ملفًا بديلًا.'));
   }
   data.revision = base.sha ? base.data.revision + 1 : 1;
   if (kind === 'engine') validateEngineDraft(data);
   if (kind === 'catalog') validateCatalogDraft(data);
-  const json = JSON.stringify(data, null, 2) + '\n';
+  const json = JSON.stringify(kind === 'assets' ? manifestForDelivery(data) : data, null, 2) + '\n';
   if (data.revision > 2147483647 || new TextEncoder().encode(json).length > STUDIO_MAX_BYTES) {
     throw Error(tr('Content exceeds the revision or size limit.', 'تجاوز المحتوى حد الإصدار أو الحجم.'));
   }
@@ -1257,19 +1432,19 @@ async function commitStudioDocument(kind, base) {
   }
   const tree = await studioGit('trees', 'POST', {base_tree: current.sha, tree: changes});
   const commit = await studioGit('commits', 'POST', {
-    message: 'Publish ' + (slotKey ?? kind) + ' rev ' + data.revision,
+    message: (action.remove ? 'Remove ' : 'Publish ') + (slotKey ?? kind) + ' rev ' + data.revision,
     tree: gitSha(tree.sha), parents: [parent]
   });
   const sha = gitSha(commit.sha);
   for (const file of changes) current.files.set(file.path, file.sha);
-  base.attempt = {changes, data, files: current.files, sha: manifest.sha, slotKey, pending};
+  base.attempt = {changes, data, files: current.files, sha: manifest.sha, slotKey, pending, removal: draft.removal};
   // Only this fast-forward makes the staged blobs visible to the Android feed.
   const updated = await studioGit('refs/heads/main', 'PATCH', {sha, force: false});
   if (updated.object?.sha !== sha) throw Error(tr('Unconfirmed commit.', 'لم يتم تأكيد الحفظ.'));
   acceptStudioCommit(kind, base.attempt);
 }
 
-async function publishStudio(kind) {
+async function publishStudio(kind, action = {}) {
   if (!gitEnabled) {
     return status(tr('Open the hosted GitHub Game Builder to publish directly.', 'افتح منشئ اللعبة على GitHub للنشر المباشر.'), true);
   }
@@ -1281,11 +1456,11 @@ async function publishStudio(kind) {
     return studioMessage(tr('Source unavailable. Export edits before refreshing.',
       'المصدر غير متاح. صدّر التعديلات قبل تحديث الصفحة.'), true);
   }
-  if (!githubToken) return requestAccess(false, () => publishStudio(kind));
+  if (!githubToken) return requestAccess(false, () => publishStudio(kind, action));
   studioPublishing = true;
   studioMessage(tr('Publishing to GitHub…', 'جارٍ النشر على GitHub…'));
   try {
-    await commitStudioDocument(kind, base);
+    await commitStudioDocument(kind, base, action);
   } catch (err) {
     const retry = err.name === 'StudioConflict' ? '' : tr(' Draft kept. Retry to check GitHub.',
       ' بقيت المسودة. أعد المحاولة للتحقق من GitHub.');
@@ -1401,12 +1576,192 @@ function selectAsset(id, category) {
   animFrame = animLastTime = 0;
   assetQuery = $('asset-search').value = '';
   assetCategory = category;
-  for (const button of document.querySelectorAll('[data-asset-cat]')) {
-    button.setAttribute('aria-pressed', button.dataset.assetCat === category);
+}
+
+function openCategoryDialog(category) {
+  $('category-title').textContent = category ? tr('Edit category', 'تعديل التصنيف') : tr('Add category', 'إضافة تصنيف');
+  $('category-name').value = category?.name ?? '';
+  $('category-error').textContent = '';
+  $('category-form').onsubmit = event => {
+    event.preventDefault();
+    const name = $('category-name').value.trim();
+    const categories = assetManifest.builderCategories ?? [];
+    if (!name || categories.some(c => c !== category && c.name.toLowerCase() === name.toLowerCase())) {
+      $('category-error').textContent = tr('Choose a unique category name.', 'اختر اسماً فريداً للتصنيف.');
+      return;
+    }
+    if (category) category.name = name;
+    else {
+      category = {id: crypto.randomUUID(), name};
+      categories.push(category);
+      assetManifest.builderCategories = categories;
+    }
+    $('category-dialog').close();
+    showAssetCategory(category.id);
+    refreshWorkspaceActions();
+  };
+  $('category-dialog').showModal();
+}
+
+function deleteCategory() {
+  const category = customCategory();
+  if (!category || !confirm(tr(
+    'Delete this category? Its assets will stay under their original types.',
+    'حذف هذا التصنيف؟ ستبقى أصوله ضمن أنواعها الأصلية.') + '\n' + category.name)) return;
+  assetManifest.builderCategories = assetManifest.builderCategories.filter(c => c !== category);
+  const clear = entry => {
+    if (entry?.builderCategory === category.id) delete entry.builderCategory;
+  };
+  Object.values(assetManifest.assets).forEach(clear);
+  for (const removal of assetRemovals.values()) clear(removal.entry);
+  showAssetCategory('all');
+  refreshWorkspaceActions();
+}
+
+function assetDialogKey() {
+  const target = $('asset-target').value;
+  const slug = $('asset-slug').value.trim();
+  if (target === 'library') return 'library.' + $('asset-type').value + '.' + slug;
+  if (target === 'outfit') return $('asset-class').value + '.' + slug;
+  return target;
+}
+
+function describeAssetTarget() {
+  const target = $('asset-target').value;
+  const key = assetDialogKey();
+  $('asset-error').textContent = '';
+  $('asset-class-wrap').hidden = target !== 'outfit';
+  $('asset-slug-wrap').hidden = target !== 'library' && target !== 'outfit';
+  $('asset-key').textContent = key;
+  if (target === 'outfit') {
+    $('asset-binding').textContent = tr(
+      'Android uses armor_<rarity> and weapon_<rarity>, e.g. armor_rare. Other outfits are previews.',
+      'يستخدم أندرويد armor_<rarity> و weapon_<rarity> مثل armor_rare. بقية الأزياء للمعاينة.');
+  } else if (target === 'library' || previewOnly(slotById(key))) {
+    $('asset-binding').textContent = tr(
+      'Preview only. Use Duplicate to copy this file into an available game slot.',
+      'للمعاينة فقط. استخدم «نسخ» لربط نسخة من الملف بخانة متاحة في اللعبة.');
+  } else if ($('asset-type').value === 'maps') {
+    $('asset-binding').textContent = tr(
+      'Check the background in Scene. Publish a new map separately for Android build 14+.',
+      'عاين الخلفية في المشهد. انشر الخريطة الجديدة بشكل منفصل لبناء اللعبة 14 فأحدث.');
+  } else {
+    $('asset-binding').textContent = tr('Android uses the selected game slot.', 'تستخدم اللعبة الخانة المحددة.');
   }
 }
 
+function openAssetDialog(action) {
+  const editing = action === 'edit';
+  const copying = action === 'duplicate';
+  const source = slotById(selectedAssetId);
+  const original = assetManifest.assets[source.id];
+  const type = $('asset-type');
+  const target = $('asset-target');
+  const hunter = $('asset-class');
+  const group = $('asset-group');
+  const slots = allAssetSlots();
+  const title = editing ? tr('Edit asset', 'تعديل الأصل') : copying
+    ? tr('Duplicate asset', 'نسخ الأصل') : tr('Add asset', 'إضافة أصل');
+  $('asset-dialog-title').textContent = title;
+  $('asset-save').textContent = editing ? tr('Save', 'حفظ') : copying ? tr('Duplicate', 'نسخ') : tr('Continue', 'متابعة');
+  type.replaceChildren();
+  for (const button of document.querySelectorAll('[data-asset-cat]')) {
+    if (assetTypes.has(button.dataset.assetCat)) type.add(new Option(button.textContent, button.dataset.assetCat));
+  }
+  type.value = action === 'add' && assetTypes.has(assetCategory) ? assetCategory : source.cat;
+  type.disabled = copying || editing;
+  target.disabled = editing;
+  hunter.replaceChildren();
+  for (const slot of ASSET_SLOTS.filter(slot => slot.id.startsWith('char.hunter.'))) {
+    hunter.add(new Option(slotName(slot), slot.id));
+    if (source.id === slot.id || source.id.startsWith(slot.id + '.')) hunter.value = slot.id;
+  }
+  group.replaceChildren();
+  group.add(new Option(tr('Uncategorized', 'بلا تصنيف'), ''));
+  for (const category of assetManifest.builderCategories ?? []) group.add(new Option(category.name, category.id));
+  group.value = customCategory()?.id ?? (action === 'add' ? '' : original?.builderCategory ?? '');
+  $('asset-name').value = editing ? original?.builderName ?? '' : '';
+  $('asset-slug').value = '';
+
+  function listTargets() {
+    target.replaceChildren();
+    for (const slot of slots) {
+      if (slot.cat !== type.value || (editing && slot.id !== source.id)) continue;
+      if (!editing && (slot.unbound || hasAssetDraft(slot.id) || assetRemovals.has(slot.id))) continue;
+      if (copying && isActorSlot(source) !== isActorSlot(slot)) continue;
+      target.add(new Option(slotName(slot) + ' · ' + slot.id, slot.id));
+    }
+    if (!editing) {
+      if (type.value === 'characters' && (!copying || isActorSlot(source))) {
+        target.add(new Option(tr('Outfit / Variant', 'زي / هيئة'), 'outfit'));
+      }
+      target.add(new Option(tr('New library asset · Preview only', 'أصل جديد في المكتبة · للمعاينة فقط'), 'library'));
+      const background = typeof mapId === 'string' ? 'world.' + mapId + '.bg' : '';
+      const preferred = type.value === 'maps' ? background : source.id;
+      const usePreferred = !copying && [...target.options].some(option => option.value === preferred);
+      target.value = usePreferred ? preferred : 'library';
+    }
+    describeAssetTarget();
+  }
+  type.onchange = listTargets;
+  target.onchange = hunter.onchange = $('asset-slug').oninput = describeAssetTarget;
+  listTargets();
+  $('asset-form').onsubmit = event => {
+    event.preventDefault();
+    const id = assetDialogKey();
+    const slug = $('asset-slug').value.trim();
+    const custom = target.value === 'library' || target.value === 'outfit';
+    const error = $('asset-error');
+    if (custom && (!/^[a-z][a-z0-9_]{0,31}$/.test(slug) ||
+        (target.value === 'outfit' && BASE_ANIM_SUFFIXES.has(slug)))) {
+      error.textContent = tr('Start with a lowercase letter. Avoid action names.', 'ابدأ بحرف إنجليزي صغير وتجنب أسماء الحركات.');
+      return;
+    }
+    if (assetRemovals.has(id) || pendingReads.has(id) || (!editing && hasAssetDraft(id))) {
+      error.textContent = tr('ID in use. Choose another ID or edit the existing asset.', 'المعرّف مستخدم. اختر معرّفاً آخر أو عدّل الأصل الموجود.');
+      return;
+    }
+    const entry = copying ? structuredClone(ensureAssetEntry(source.id)) : ensureAssetEntry(id);
+    const name = $('asset-name').value.trim();
+    if (name) entry.builderName = name;
+    else delete entry.builderName;
+    if (group.value) entry.builderCategory = group.value;
+    else delete entry.builderCategory;
+    if (copying && pendingUploads.has(source.id)) pendingUploads.set(id, pendingUploads.get(source.id));
+    if (custom || copying || name || group.value) assetManifest.assets[id] = entry;
+    $('asset-dialog').close();
+    selectAsset(id, group.value || type.value);
+    refreshAfterMediaChange();
+    if (!editing && !copying) status(tr('Choose a file for ', 'اختر ملفاً لـ ') + id);
+  };
+  $('asset-dialog').showModal();
+}
+
+function removeAsset() {
+  const key = activeAssetKey();
+  if (pendingReads.has(key) || !hasAssetDraft(key) || (selectedAnimState && key === selectedAssetId)) return;
+  const published = studioBases.get('assets')?.data.assets[key];
+  const question = published
+    ? tr('Stage removal? Publish deletion to remove the entry from GitHub. Shared files and other action strips are kept.',
+      'تجهيز الحذف؟ اضغط «نشر الحذف» لإزالة الأصل من GitHub. تبقى الملفات المشتركة وشرائط الحركات الأخرى.')
+    : tr('Remove this draft from the library?', 'إزالة هذه المسودة من المكتبة؟');
+  if (!confirm(question + '\n' + key)) return;
+  assetRemovals.set(key, {slot: slotById(selectedAssetId), state: selectedAnimState,
+    entry: assetManifest.assets[key], upload: pendingUploads.get(key)});
+  pendingUploads.delete(key);
+  delete assetManifest.assets[key];
+  if (typeof studioImgCache !== 'undefined') studioImgCache.delete(key);
+  selectedAnimState = '';
+  refreshAfterMediaChange();
+}
+
 function wireStudioEvents() {
+  $('map-background').onclick = () => {
+    selectAsset('world.' + mapId + '.bg', 'maps');
+    stopWalking();
+    mode = 'assets';
+    refresh();
+  };
   $('scene-asset').onclick = () => {
     if (group() !== 'objects') return;
     selectAsset(sceneAssetKey(mapId, selected, objectStyle(selected, active().objects[selected])), 'props');
@@ -1419,14 +1774,18 @@ function wireStudioEvents() {
     renderAssetsStudio();
   };
   for (const btn of document.querySelectorAll('[data-asset-cat]')) {
-    btn.onclick = () => {
-      assetCategory = btn.dataset.assetCat;
-      for (const b of document.querySelectorAll('[data-asset-cat]')) {
-        b.setAttribute('aria-pressed', b === btn);
-      }
-      renderAssetsStudio();
-    };
+    btn.onclick = () => showAssetCategory(btn.dataset.assetCat);
   }
+  $('asset-add').onclick = () => openAssetDialog('add');
+  $('asset-edit').onclick = () => openAssetDialog('edit');
+  $('asset-duplicate').onclick = () => openAssetDialog('duplicate');
+  $('asset-delete').onclick = removeAsset;
+  $('asset-cancel').onclick = () => $('asset-dialog').close();
+  $('category-add').onclick = () => openCategoryDialog();
+  $('category-edit').onclick = () => openCategoryDialog(customCategory());
+  $('category-delete').onclick = deleteCategory;
+  $('category-cancel').onclick = () => $('category-dialog').close();
+  $('category-publish').onclick = () => publishStudio('assets', {categories: true});
   $('asset-upload-btn').onclick = () => $('asset-file').click();
   $('asset-file').onchange = e => {
     const file = e.target.files?.[0];
@@ -1584,33 +1943,6 @@ function wireStudioEvents() {
     link.href = pending.dataUrl;
     link.click();
   };
-  $('asset-add-variant').onclick = () => {
-    const cur = slotById(selectedAssetId);
-    const cls = cur.id.startsWith('char.hunter.') ? cur.id.split('.')[2] : 'novice';
-    const raw = prompt(
-      tr(
-        `Outfit / variant ID for "${cls}" (lowercase a-z, 0-9, _ — e.g. armor_mythic, weapon_legendary, shadow_suit):`,
-        `معرّف الزي/الهيئة لـ "${cls}" (أحرف إنجليزية صغيرة وشرطة سفلية مثل armor_mythic أو shadow_suit):`
-      ),
-      'armor_rare'
-    );
-    if (!raw) return;
-    const slug = raw.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
-    if (!/^[a-z][a-z0-9_]{1,23}$/.test(slug) || BASE_ANIM_SUFFIXES.has(slug)) {
-      return status(tr('Invalid variant ID. Use 2–24 lowercase letters/numbers/underscore.', 'معرّف غير صالح. استخدم 2–24 حرفاً إنجليزياً صغيراً أو رقماً أو شرطة سفلية.'), true);
-    }
-    const newId = `char.hunter.${cls}.${slug}`;
-    assetManifest.assets[newId] ??= {
-      file: '',
-      bytes: 0,
-      anchorX: 0.5,
-      anchorY: 0.85,
-      scale: 1.0
-    };
-    selectAsset(newId, 'characters');
-    renderAssetsStudio();
-    status(tr(`Created outfit slot ${newId}. Upload its sheet & publish.`, `تم إنشاء خانة الزي ${newId}. ارفع صورته وانشره.`));
-  };
   $('asset-master-open').onclick = openMasterSheetPicker;
   $('atlas-close-btn').onclick = () => $('master-sheet-dialog').close();
   $('atlas-cols').oninput = renderMasterSheetGrid;
@@ -1737,6 +2069,11 @@ function wireStudioEvents() {
       if (Array.isArray(v) && v.length > 0) {
         if (v.some(i => !Number.isInteger(i) || i < 0 || i >= cols * rows)) {
           $('atlas-hint').textContent = tr('Cells outside the grid for ', 'خلايا خارج الشبكة للحركة ') + k;
+          return;
+        }
+        if (assetRemovals.has(baseKey + '.' + k)) {
+          $('atlas-hint').textContent = tr('Publish or undo the strip deletion first: ',
+            'انشر حذف الشريط أو تراجع عنه أولاً: ') + k;
           return;
         }
         if (pendingUploads.has(baseKey + '.' + k) || pendingReads.has(baseKey + '.' + k)) {

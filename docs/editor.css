@@ -145,7 +145,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 }
 #assets-panel, #catalogs-panel, #prefabs-panel, #waves-panel, #quests-panel { padding: 14px }
 .studio-bar { display: flex; gap: 8px; margin-bottom: 12px }
-.studio-bar input[type=search] { flex: 1; padding: 9px 12px; border-radius: 8px }
+.studio-bar input[type=search] { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 8px }
 .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
 .asset-card {
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
@@ -204,6 +204,20 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 #asset-prompt { width: 100%; margin-top: 6px; background: #0f141e; color: #cad5e3; border: 1px solid #364051; border-radius: 7px; padding: 8px; font: 11px/1.45 "Segoe UI", sans-serif; resize: vertical }
 .mono-note { font: 11px Consolas, monospace; color: #8ee4d3; margin: 6px 0 }
 .cat-list button::before { content: none }
+.library-dialog { max-height: 92dvh; overflow: auto }
+.library-dialog form { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
+.library-dialog h3, .library-dialog p { margin: 0 }
+.library-dialog input { width: 100%; margin-top: 6px }
+.library-dialog [role=alert], #workspace button.danger { color: #ffb5ac }
+.library-dialog p:empty, .library-dialog code:empty { display: none }
+.library-dialog footer { position: sticky; bottom: 0; background: #141a25; padding-block: 6px }
+#map-background, #category-add, #category-publish { width: 100%; margin-top: 6px; color: #a3f4e6; border-color: #315d61 }
+#asset-title, #asset-categories button { overflow-wrap: anywhere }
+#asset-settings[inert] { opacity: .5 }
+#asset-settings button { text-align: center }
+#asset-removals > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; padding: 8px; background: #30242c; border-radius: 7px }
+#asset-removals code { flex: 1 1 120px; color: #ffc1b9 }
+#asset-removals button { font-size: 12px; padding: 6px }
 .catalog-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 12px }
 .catalog-table th, .catalog-table td { padding: 6px 8px; border-bottom: 1px solid #252e3d; text-align: start }
 .catalog-table th { color: #95a4ba; font-size: 11px; text-transform: uppercase }
