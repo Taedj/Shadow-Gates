@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 63,
+  "revision": 64,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -447,8 +447,8 @@
       "file": "content/assets/files/enemy.archer.13cfab2a7270664e04b9f61198d4b7f62651eafc87b744c380a3736ce1f0e817.webp",
       "bytes": 1063418,
       "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1,
+      "anchorY": 0.95,
+      "scale": 1.6,
       "spriteSheet": {
         "columns": 10,
         "rows": 6,
@@ -532,7 +532,7 @@
         "stateConfig": {}
       },
       "sha256": "13cfab2a7270664e04b9f61198d4b7f62651eafc87b744c380a3736ce1f0e817",
-      "updatedAt": "2026-12-29T18:43:52.653Z"
+      "updatedAt": "2026-12-29T18:55:35.851Z"
     },
     "enemy.brute": {
       "file": "content/assets/files/enemy.brute.688a6225f87aaec96435a1dbd8fe08dcf10003c6a079e7192fcdee48ddf7bdb6.webp",
