@@ -282,8 +282,13 @@ dialog.atlas-dialog { width: min(920px, 95vw); max-height: 92vh; overflow: auto 
 .eng-msg-body { color: #e2e8f0; margin-bottom: 10px }
 .eng-msg-ok { display: inline-block; padding: 4px 18px; border-radius: 999px; background: #6d28d9; color: #fff; font-weight: 700; font-size: 12px }
 #add-map-btn, #add-door-btn { width: 100%; margin-top: 6px; color: #a3f4e6; border-color: #315d61 }
-.door-row { display: grid; grid-template-columns: auto 1fr 72px auto; gap: 4px; align-items: center; margin-block: 4px }
-.door-row code { font-size: 11px }
+#travel-tools .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0 }
+#travel-tools button { padding: 7px 5px; overflow-wrap: anywhere }
+#door-linker summary { cursor: pointer; color: #a3f4e6; padding: 6px 0 }
+.door-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 0; border-top: 1px solid #364051 }
+.door-row select, .door-row input { width: 100%; min-width: 0 }
+.door-row .gate-name { color: #a3f4e6; text-align: start }
+.door-row .gate-actions { display: flex; gap: 6px; flex-wrap: wrap }
 .merge-row { display: flex; flex-direction: column; gap: 6px; margin-top: 8px }
 #play-sim-canvas { border: 1px solid #364051; border-radius: 8px; max-width: 100%; height: auto }
 #engine-tree > button { width: 100%; margin-bottom: 8px }

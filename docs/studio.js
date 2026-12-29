@@ -1408,7 +1408,7 @@ function selectAsset(id, category) {
 
 function wireStudioEvents() {
   $('scene-asset').onclick = () => {
-    if (previewingMap() || group() !== 'objects') return;
+    if (group() !== 'objects') return;
     selectAsset(sceneAssetKey(mapId, selected, objectStyle(selected, active().objects[selected])), 'props');
     stopWalking();
     mode = 'assets';

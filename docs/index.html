@@ -6,11 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data: blob: https://raw.githubusercontent.com; media-src 'self' file: data: blob: https://raw.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
-  <link rel="stylesheet" href="editor.css?v=13">
-  <script src="builder.js?v=13" defer></script>
-  <script src="studio.js?v=19" defer></script>
-  <script src="editor.js?v=15" defer></script>
-  <script src="engine_studio.js?v=6" defer></script>
+  <link rel="stylesheet" href="editor.css?v=14">
+  <script src="builder.js?v=15" defer></script>
+  <script src="studio.js?v=20" defer></script>
+  <script src="editor.js?v=17" defer></script>
+  <script src="engine_studio.js?v=8" defer></script>
   <script src="play_and_merge.js?v=8" defer></script>
 </head>
 <body>
@@ -60,11 +60,25 @@
         <option value="city_main" data-ar="المدينة الرئيسية">Main City</option>
         <option value="wilderness_north" data-ar="البرية الشمالية">Northern Wilderness</option>
       </select>
-      <button id="add-map-btn" type="button" data-ar="+ خريطة تجريبية لهذه الصفحة">+ New map (tab preview)</button>
+      <button id="add-map-btn" type="button" data-ar="+ خريطة جديدة">+ New map</button>
+      <button id="delete-map-btn" type="button" hidden data-ar="حذف الخريطة">Delete map</button>
+      <small data-ar="تُضاف بوابتان للذهاب والعودة. يتطلب السفر المخصص بناء اللعبة 14 أو أحدث.">New maps include two-way travel. Custom routes require game build 14+.</small>
       <div class="pair">
         <label><span data-ar="العرض">Width</span><input id="width" type="number" min="64" max="512"></label>
         <label><span data-ar="الارتفاع">Height</span><input id="height" type="number" min="64" max="512"></label>
       </div>
+      </section>
+      <section id="travel-tools">
+        <h2 data-ar="بوابات السفر ونقاط الوصول">Travel gates &amp; spawns</h2>
+        <div class="pair">
+          <button id="add-gate-btn" type="button" data-ar="+ بوابة">+ Add gate</button>
+          <button id="add-spawn-btn" type="button" data-ar="+ نقطة وصول">+ Add spawn</button>
+        </div>
+        <p id="door-linker-hint" data-ar="اسحب البوابة ونقطة الوصول في المشهد. اختر الخريطة الحالية أو خريطة أخرى ثم نقطة الوصول. أضف بوابة ثانية للعودة.">Drag gates and spawns in Scene. Choose this map or another map, then an arrival. Add another gate for the return trip.</p>
+        <details id="door-linker">
+          <summary data-ar="ربط الأبواب">Door linker</summary>
+          <div id="door-linker-list"></div>
+        </details>
       </section>
       <div id="scene-tree">
       <h2 data-ar="العناصر">Objects</h2>
@@ -73,7 +87,6 @@
       <div id="objects"></div>
       <h2 data-ar="نقاط الوصول">Spawn points</h2>
       <div id="spawns"></div>
-      <button id="add-spawn-btn" type="button" data-ar="+ إضافة نقطة وصول تجريبية" hidden>+ Add preview spawn</button>
       </div>
       <section id="zone-tree" hidden>
         <h2 data-ar="المناطق الصلبة">Solid zones</h2>
@@ -88,10 +101,6 @@
         <label><span data-ar="مدى التفاعل مع الأبواب">Door interaction radius</span><input id="doorRadius" type="number" min="0.1" max="64" step="any"></label>
         <label><span data-ar="مدى اكتشاف المعالم">Landmark discovery radius</span><input id="discoveryRadius" type="number" min="0" max="512" step="any"></label>
         <button id="reset-rules" data-ar="استعادة قواعد الخريطة">Reset map rules</button>
-        <h2 data-ar="ربط الأبواب للتجربة في هذه الصفحة فقط">Door linker (tab preview only)</h2>
-        <p id="door-linker-hint" data-ar="اختر خريطة تجريبية لتعديل روابط الأبواب. تستخدم الخرائط المنشورة مساراتها الأصلية.">Select a preview map to edit links. Published maps use their original routes.</p>
-        <div id="door-linker-list"></div>
-        <button id="add-gate-btn" type="button" data-ar="+ إضافة بوابة تجريبية" hidden>+ Add preview gate</button>
       </section>
       <section id="assets-tree" hidden>
         <h2 data-ar="تصنيف الأصول">Asset categories</h2>

@@ -8,9 +8,19 @@ import 'world_map.dart';
 import 'world_object.dart';
 
 class WorldMapPatch {
-  const WorldMapPatch._(this.revision, this.maps, this.objects);
+  const WorldMapPatch._(
+    this.schemaVersion,
+    this.revision,
+    this.maps,
+    this.objects,
+  );
 
   static const maxBytes = 65536;
+  static const multiMapSchema = 5;
+  static const multiMapBuild = 14;
+  static final _mapId = RegExp(r'^[a-z][a-z0-9_]{2,28}$');
+  static final _placementId = RegExp(r'^[a-z0-9_]{1,80}$');
+  final int schemaVersion;
   final int revision;
   final Map<String, WorldMap> maps;
   final Map<String, List<WorldObject>> objects;
@@ -18,7 +28,7 @@ class WorldMapPatch {
   // A published revision must stand alone. Editor previews can be partial.
   factory WorldMapPatch.parsePublished(String source) {
     final patch = WorldMapPatch.parse(source);
-    if (patch.maps.length != worldMaps.length) {
+    if (!worldMaps.keys.every(patch.maps.containsKey)) {
       throw const FormatException('Incomplete published world.');
     }
     return patch;
@@ -32,7 +42,7 @@ class WorldMapPatch {
     if (json is! Map<String, dynamic> ||
         json.length != 3 ||
         json['schemaVersion'] is! int ||
-        !const [1, 2, 3, 4].contains(json['schemaVersion']) ||
+        !const [1, 2, 3, 4, multiMapSchema].contains(json['schemaVersion']) ||
         json['revision'] is! int ||
         (json['revision'] as int) < 1 ||
         (json['revision'] as int) > 2147483647 ||
@@ -42,19 +52,27 @@ class WorldMapPatch {
     }
     final maps = <String, WorldMap>{};
     final objects = <String, List<WorldObject>>{};
-    final custom = json['schemaVersion'] != 1;
-    final builder = (json['schemaVersion'] as int) >= 3;
+    final schema = json['schemaVersion'] as int;
+    final custom = schema != 1;
+    final builder = schema >= 3;
+    final multiMap = schema == multiMapSchema;
+    final authoredLinks = <String, List<TravelDoor>>{};
     for (final entry in (json['maps'] as Map<String, dynamic>).entries) {
-      final base = worldMaps[entry.key];
-      final content = WorldCatalog.kInitialWorldContent[entry.key];
+      final bundled = worldMaps[entry.key];
+      final originalObjects =
+          WorldCatalog.kInitialWorldContent[entry.key]?.objects ??
+          const <WorldObject>[];
       final edits = entry.value;
-      if (base == null ||
-          content == null ||
+      if ((bundled == null &&
+              (!multiMap ||
+                  !_mapId.hasMatch(entry.key) ||
+                  entry.key == 'constructor')) ||
           edits is! Map<String, dynamic> ||
           edits.keys.any(
             (key) =>
                 !const {'size', 'objects', 'spawns'}.contains(key) &&
-                !(builder && (key == 'solids' || key == 'rules' || key == 'doors')),
+                !(builder &&
+                    (key == 'solids' || key == 'rules' || key == 'doors')),
           )) {
         throw const FormatException('Invalid map ID or edits.');
       }
@@ -78,8 +96,24 @@ class WorldMapPatch {
         maxX: halfWidth - 2,
         maxY: halfHeight - 2,
       );
+      final base =
+          bundled ??
+          WorldMap(
+            id: entry.key,
+            nameKey: entry.key,
+            bounds: bounds,
+            walkBounds: walk,
+            spawnPoints: const {'start': WorldPosition(0, 0)},
+            travelDoors: const [],
+            landmarks: const [],
+            groundAssetId: 'sg:terrain/moss_ashen_soil',
+            paths: const [],
+            terrain: 'grass',
+            combat: true,
+            weather: 'spores',
+          );
       final original = {
-        for (final object in content.objects)
+        for (final object in originalObjects)
           if (object.kind != WorldObjectKind.road) object.id: object,
       };
       final authored = custom
@@ -95,7 +129,11 @@ class WorldMapPatch {
         edits['spawns'],
         base.spawnPoints.keys.toSet(),
         custom ? null : walk,
+        allowExtra: multiMap,
       );
+      if (multiMap && spawns.keys.any(positions.containsKey)) {
+        throw const FormatException('A spawn and an object share the same ID.');
+      }
       bool insideTerritory(WorldPosition point) {
         final x = point.x / halfWidth;
         final y = point.y / halfHeight;
@@ -140,22 +178,73 @@ class WorldMapPatch {
       }
 
       final doors = <TravelDoor>[];
+      final customDoors = edits['doors'];
       // Base doors (hardcoded in world_map.dart) — resolved against placed objects
       for (final door in base.travelDoors) {
-        if (positions.containsKey(door.objectId)) {
-          doors.add(TravelDoor(
-            door.id,
-            door.objectId,
-            positions[door.objectId] ?? door.position,
-            door.targetMapId,
-            door.targetSpawnId,
-            radius: rule('doorRadius', door.radius, 0.1, 64),
-          ));
+        if (positions.containsKey(door.objectId) &&
+            !(multiMap &&
+                customDoors is Map &&
+                customDoors.containsKey(door.objectId))) {
+          doors.add(
+            TravelDoor(
+              door.id,
+              door.objectId,
+              positions[door.objectId] ?? door.position,
+              door.targetMapId,
+              door.targetSpawnId,
+              radius: rule('doorRadius', door.radius, 0.1, 64),
+            ),
+          );
         }
       }
       // Custom doors from the Game Builder — keyed by gate object id
-      final customDoors = edits['doors'];
-      if (customDoors is Map<String, dynamic>) {
+      if (multiMap && edits.containsKey('doors')) {
+        if (customDoors is! Map<String, dynamic>) {
+          throw const FormatException('Invalid door table.');
+        }
+        final gates = {
+          for (final object in authored!)
+            if (object.kind == WorldObjectKind.gateArch) object.id: object,
+        };
+        for (final entry in customDoors.entries) {
+          final gate = gates[entry.key];
+          final data = entry.value;
+          if (gate == null ||
+              data is! Map<String, dynamic> ||
+              data.keys.any(
+                (key) => !const {
+                  'targetMapId',
+                  'targetSpawnId',
+                  'radius',
+                }.contains(key),
+              ) ||
+              data['targetMapId'] is! String ||
+              data['targetSpawnId'] is! String) {
+            throw const FormatException('Invalid gate or destination.');
+          }
+          final point = positions[entry.key]!;
+          final x = point.x / (halfWidth - 2);
+          final y = point.y / (halfHeight - 2);
+          final radius = data['radius'] ?? 2;
+          if (x * x + y * y > 1 ||
+              radius is! num ||
+              !radius.isFinite ||
+              radius < 0.1 ||
+              radius > 64) {
+            throw const FormatException('Gate position or radius is invalid.');
+          }
+          final door = TravelDoor(
+            entry.key,
+            entry.key,
+            point,
+            data['targetMapId'] as String,
+            data['targetSpawnId'] as String,
+            radius: radius.toDouble(),
+          );
+          doors.add(door);
+          (authoredLinks[base.id] ??= []).add(door);
+        }
+      } else if (customDoors is Map<String, dynamic>) {
         for (final entry in customDoors.entries) {
           final objectId = entry.key;
           final doorData = entry.value;
@@ -165,14 +254,16 @@ class WorldMapPatch {
           final targetSpawnId = doorData['targetSpawnId'] as String?;
           if (targetMapId == null || targetSpawnId == null) continue;
           final radius = (doorData['radius'] as num?)?.toDouble() ?? 2.0;
-          doors.add(TravelDoor(
-            objectId,
-            objectId,
-            positions[objectId]!,
-            targetMapId,
-            targetSpawnId,
-            radius: radius.clamp(0.1, 64.0),
-          ));
+          doors.add(
+            TravelDoor(
+              objectId,
+              objectId,
+              positions[objectId]!,
+              targetMapId,
+              targetSpawnId,
+              radius: radius.clamp(0.1, 64.0),
+            ),
+          );
         }
       }
       // Validate base-map doors (custom maps keep prior behavior)
@@ -196,7 +287,7 @@ class WorldMapPatch {
       // Resolve against the original placement so moving a marker twice
       // cannot also move an unrelated object at its previous destination.
       WorldPosition moveAnchor(WorldPosition point) {
-        for (final object in content.objects) {
+        for (final object in originalObjects) {
           if (object.x == point.x &&
               object.y == point.y &&
               positions.containsKey(object.id)) {
@@ -258,28 +349,108 @@ class WorldMapPatch {
       objects[entry.key] = List.unmodifiable(
         authored ??
             [
-              for (final object in content.objects)
+              for (final object in originalObjects)
                 object.at(positions[object.id]),
             ],
       );
     }
+    if (multiMap) {
+      if (!worldMaps.keys.every(maps.containsKey)) {
+        throw const FormatException('Schema 5 requires both bundled maps.');
+      }
+      _validateRoutes(maps, authoredLinks);
+    }
     return WorldMapPatch._(
+      schema,
       json['revision'] as int,
       Map.unmodifiable(maps),
       Map.unmodifiable(objects),
     );
   }
 
+  static void _validateRoutes(
+    Map<String, WorldMap> maps,
+    Map<String, List<TravelDoor>> authoredLinks,
+  ) {
+    bool safe(WorldMap map, WorldPosition point) {
+      final clamped = map.clampWalkable(point.x, point.y);
+      return clamped.x == point.x &&
+          clamped.y == point.y &&
+          !map.solids.any((zone) => zone.covers(point.x, point.y));
+    }
+
+    for (final entry in authoredLinks.entries) {
+      final source = maps[entry.key]!;
+      for (final door in entry.value) {
+        final target = maps[door.targetMapId];
+        final spawn = target?.spawnPoints[door.targetSpawnId];
+        if (!safe(source, door.position) ||
+            target == null ||
+            spawn == null ||
+            !safe(target, spawn)) {
+          throw FormatException(
+            'Blocked gate or invalid arrival: ${source.id}/${door.id}.',
+          );
+        }
+        for (final other in source.travelDoors) {
+          if (identical(door, other)) continue;
+          final dx = door.position.x - other.position.x;
+          final dy = door.position.y - other.position.y;
+          final radius = door.radius + other.radius;
+          if (dx * dx + dy * dy < radius * radius) {
+            throw FormatException(
+              'Overlapping gates: ${source.id}/${door.id}.',
+            );
+          }
+        }
+      }
+    }
+
+    Set<String> reachable(String start) {
+      final visited = <String>{};
+      final pending = [start];
+      while (pending.isNotEmpty) {
+        final id = pending.removeLast();
+        if (!visited.add(id)) continue;
+        for (final door in maps[id]?.travelDoors ?? const <TravelDoor>[]) {
+          if (maps[door.targetMapId]?.spawnPoints.containsKey(
+                door.targetSpawnId,
+              ) ??
+              false) {
+            pending.add(door.targetMapId);
+          }
+        }
+      }
+      return visited;
+    }
+
+    final fromCity = reachable(cityMapId);
+    for (final map in maps.values.where(
+      (map) => !worldMaps.containsKey(map.id),
+    )) {
+      if (!safe(map, map.spawnPoints['start']!) ||
+          !fromCity.contains(map.id) ||
+          !reachable(map.id).contains(cityMapId)) {
+        throw FormatException(
+          'Map ${map.id} needs a safe start and routes to and from the city.',
+        );
+      }
+    }
+  }
+
   static Map<String, WorldPosition> _positions(
     Object? raw,
     Set<String> knownIds,
-    RegionBounds? bounds,
-  ) {
-    if (raw is! Map<String, dynamic> || raw.length != knownIds.length) {
+    RegionBounds? bounds, {
+    bool allowExtra = false,
+  }) {
+    if (raw is! Map<String, dynamic> ||
+        !knownIds.every(raw.containsKey) ||
+        (!allowExtra && raw.length != knownIds.length)) {
       throw const FormatException('Invalid position table.');
     }
     return raw.map((id, value) {
-      if (!knownIds.contains(id) ||
+      if (!(allowExtra ? _placementId.hasMatch(id) : knownIds.contains(id)) ||
           value is! List ||
           value.length != 2 ||
           value[0] is! num ||
@@ -381,7 +552,9 @@ class WorldMapPatch {
           type,
           transformed,
           radius.toDouble() * scale,
-          radiusY: rawRadiusY != null ? (rawRadiusY as num).toDouble() * scale : null,
+          radiusY: rawRadiusY != null
+              ? (rawRadiusY as num).toDouble() * scale
+              : null,
           fill: rawFill as bool? ?? true,
           side: side,
           role: role,
