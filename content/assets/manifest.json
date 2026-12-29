@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 60,
+  "revision": 61,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -624,6 +624,97 @@
       },
       "sha256": "688a6225f87aaec96435a1dbd8fe08dcf10003c6a079e7192fcdee48ddf7bdb6",
       "updatedAt": "2026-12-29T18:46:31.146Z"
+    },
+    "enemy.boss": {
+      "file": "content/assets/files/enemy.boss.ba698ca10527ff2e139708fdb2810ece51fd1a49f6c749a5a13a97452c8233e7.webp",
+      "bytes": 1313788,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "spriteSheet": {
+        "columns": 10,
+        "rows": 6,
+        "frameCount": 60,
+        "fps": 10,
+        "loop": true,
+        "stateFrames": {
+          "idle": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "walk": [
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19
+          ],
+          "attack": [
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29
+          ],
+          "dash": [
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39
+          ],
+          "hit": [
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49
+          ],
+          "death": [
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59
+          ]
+        },
+        "stateConfig": {}
+      },
+      "sha256": "ba698ca10527ff2e139708fdb2810ece51fd1a49f6c749a5a13a97452c8233e7",
+      "updatedAt": "2026-12-29T18:51:10.328Z"
     }
   }
 }
