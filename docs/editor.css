@@ -1,0 +1,295 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+:root { color-scheme: dark; font: 14px/1.45 "Segoe UI", sans-serif; background: #0d1119; color: #edf1fa }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column }
+header, .brand, .actions, .toolbar, .status { display: flex; align-items: center; gap: 10px }
+header { padding: 0 22px; height: 68px; border-bottom: 1px solid #2a3240; background: #121722 }
+.brand { font: bold 20px Georgia, serif; letter-spacing: .5px }
+.brand i { font: 34px Georgia, serif; color: #d7b879 }
+h1 { border-inline-start: 1px solid #38404e; padding-inline-start: 18px; margin-inline-start: 10px; font-size: 15px; font-weight: 500; color: #a6b5c9 }
+.actions { margin-inline-start: auto }
+button, select, input { color: inherit; background: #1c2330; font: inherit; border: 1px solid #364051; border-radius: 7px; padding: 8px 12px }
+button, select, input[type=checkbox] { cursor: pointer }
+button:hover:not(:disabled), select:hover { background: #2b3547 }
+button:disabled { cursor: default; opacity: .42 }
+button.primary { background: #85dfd6; color: #102723; font-weight: 650; border-color: transparent }
+button.primary:hover:not(:disabled) { background: #a7f3e9 }
+main { display: grid; grid-template-columns: clamp(190px, 18vw, 280px) minmax(0, 1fr) clamp(205px, 19vw, 290px); flex: 1; min-height: 0 }
+main.without-inspector { grid-template-columns: clamp(190px, 18vw, 280px) minmax(0, 1fr) }
+@media (min-width: 761px) { body { height: 100dvh } header, #modes { flex: none } }
+aside { padding: 22px 18px; background: #141a25; overflow: auto }
+aside:first-child { border-inline-end: 1px solid #2a3240 }
+aside:last-child { border-inline-start: 1px solid #2a3240 }
+h2 { color: #95a4ba; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; margin: 24px 0 10px }
+[dir=rtl] h2 { letter-spacing: normal; font-size: 14px }
+h2:first-child { margin-top: 0 }
+h3 { font-size: 21px; margin: 16px 0 3px; font-weight: 600 }
+code, #revision { color: #8e9cb2; font-size: 12px; overflow-wrap: anywhere }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 }
+label { font-size: 13px; color: #afbdd1 }
+input[type=number], select { width: 100%; min-width: 0; display: block; margin-top: 6px; color: #edf1fa }
+input[type=number] { direction: ltr; font: 14px Consolas, monospace; padding-inline: 8px }
+input[type=checkbox] { accent-color: #85dfd6; vertical-align: middle }
+aside div > button { display: block; width: 100%; text-align: start; background: transparent; border-color: transparent; color: #cad5e3; padding: 9px 8px }
+aside div > button::before { content: "◆"; color: #b39cda; margin-inline-end: 10px; font-size: 11px }
+#spawns button::before { content: "✦"; color: #f7cb70 }
+button[aria-pressed=true] { color: #a3f4e6; background: #1b393e; border-color: #315d61 }
+p { color: #abbaCF; line-height: 1.65; font-size: 13px }
+hr { border: 0; border-top: 1px solid #303849; margin: 26px 0 }
+#view { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+#view > #stage, #view > section { flex: 1; min-height: 0; overflow: auto }
+.workspace-guide { padding: 8px 16px; color: #b7cbd4; background: #18242c; font-size: 13px }
+#workspace-source { padding: 4px 16px; background: #141a25; color: #98ded2 }
+#catalog-odds-body [data-valid=true] { color: #85dfd6 }
+#catalog-odds-body [data-valid=false] { color: #ff998e }
+.toolbar, .status { padding: 12px 16px; gap: 8px; background: #111721 }
+.toolbar { border-bottom: 1px solid #262f3b }
+.toolbar button { font-size: 13px; padding: 5px 9px }
+.toolbar label:first-of-type { margin-inline-start: auto }
+canvas { width: 100%; height: 100%; touch-action: none; cursor: crosshair }
+.status { border-top: 1px solid #262f3b; justify-content: space-between; font-size: 12px; color: #a1b1c9; min-height: 44px }
+#pointer { white-space: nowrap; font-family: Consolas, monospace }
+#status { color: #8ee4d3; overflow-wrap: anywhere }
+#status.error { color: #ff998e }
+#github-panel { border-inline-start: 2px solid #315d61; padding-inline-start: 14px }
+#github-panel button { margin-block-end: 8px; font-size: 13px }
+#github-state { color: #8ee4d3; font-weight: 600 }
+#github-state.error { color: #ff998e }
+#delivery-revisions { margin-top: 18px; padding-top: 12px; border-top: 1px solid #303849; font-size: 13px }
+#delivery-revisions summary { cursor: pointer; color: #98ded2; font-weight: 600 }
+#delivery-revisions dt { color: #95a4ba; margin-top: 10px }
+#delivery-revisions dd { margin: 2px 0; overflow-wrap: anywhere }
+#revision-report { width: 100%; margin-top: 6px }
+#revision-device { color: #98ded2 }
+#restore-object[hidden] { display: none }
+#add-object { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61 }
+#object-controls .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; margin: 10px 0 }
+#scene-asset { width: 100%; margin: 8px 0; color: #a3f4e6; border-color: #315d61 }
+#scene-art-source { overflow-wrap: anywhere; margin: 0 0 12px }
+#delete-object { color: #ffb5ac; border-color: #754349; margin-bottom: 8px }
+#reset, #delete-object, #add-body, #trace-body, #delete-zone { width: 100% }
+#objects button.off-map { color: #ecc481 }
+#objects button.off-map::before { content: "◇"; color: #ecc481 }
+#stage { position: relative; min-height: 0; overflow: hidden }
+#stage canvas { position: absolute; inset: 0; outline: none }
+#modes { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 14px; background: #141a25; border-bottom: 1px solid #2a3240 }
+#modes > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px }
+#modes > div > span { color: #95a4ba; font-size: 12px; font-weight: 600; margin-inline-end: 3px }
+#modes button { padding: 5px 8px; font-weight: 600 }
+@media (max-width: 760px) {
+  header { flex-wrap: wrap; height: auto; padding-block: 8px }
+  .actions { flex-wrap: wrap }
+  main { display: flex; flex-direction: column }
+  #view { order: -1; min-height: 52dvh }
+  #view > #stage { min-height: 40dvh }
+  #view > section { max-height: 65dvh }
+  main.without-inspector #view { order: 0 }
+  main.without-inspector aside { padding: 10px 14px }
+  #catalogs-tree .cat-list, #engine-sidebar-list { display: flex; flex-flow: row wrap; gap: 4px }
+  #catalogs-tree .cat-list button, .engine-list button { width: auto; margin: 0 }
+  aside { overflow: visible }
+}
+#modes button[aria-pressed=false] { background: transparent; border-color: transparent; color: #a9b6cb }
+#modes button[aria-pressed=false]:hover { background: #20293a }
+#test-walk { margin-inline-start: auto; color: #eece92; border-color: #79633e }
+#drawing-tools, #walk-hint {
+  display: flex; justify-content: center; gap: 4px; position: absolute;
+  left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content;
+  background: #111724f5; border: 1px solid #415066; box-shadow: 0 5px 22px #02071388;
+  padding: 5px; border-radius: 10px; max-width: 98%; flex-wrap: wrap;
+}
+#drawing-tools button { border-color: transparent; padding: 6px 10px }
+#drawing-tools button[aria-pressed=true] { background: #ffbe8d; color: #301e16 }
+#walk-hint { padding: 9px 14px; color: #f4d696; pointer-events: none }
+#zones button { overflow-wrap: anywhere }
+#zones button::before { color: #ffab80 }
+#zones button.inactive { color: #909eb3; text-decoration: line-through }
+#zone-inspector label, #rules-tree label { display: block; margin-block: 16px }
+#scene-tree { margin-top: 23px }
+#scene-tree > button { background: #1b393e; text-align: center }
+#scene-tree > button::before, #delete-zone::before { content: none }
+#add-body, #trace-body { margin-top: 8px; color: #ffceab; border-color: #835c44 }
+#delete-zone { text-align: center; color: #ffb5ac; border-color: #754349 }
+#delete-object { margin-top: 16px }
+#anchor { text-overflow: ellipsis }
+.toolbar { padding-block: 8px }
+#fit { min-width: 58px }
+#zone-inspector h2, #zone-tree h2 { color: #ffbe8d }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #88dfdb; outline-offset: 1px }
+@media (max-width: 1150px) {
+  .toolbar, #modes { gap: 3px; padding-inline: 6px; flex-wrap: wrap }
+  #modes button, .toolbar button, #drawing-tools button { padding: 5px 6px; font-size: 12px }
+  h1 { margin-inline-start: 0; padding-inline-start: 10px }
+}
+@media (max-width: 1050px) {
+  header { padding-inline: 14px }
+  .actions { gap: 6px }
+  .actions button { padding-inline: 8px }
+  .brand { font-size: 17px }
+}
+dialog { width: min(430px, 95vw); padding: 22px; border: 1px solid #364051; border-radius: 10px; background: #141a25; color: inherit }
+dialog::backdrop { background: #080c14bd }
+dialog a { color: #85dfd6 }
+#github-token { display: block; width: 100%; margin-block: 8px 18px }
+dialog footer { display: flex; justify-content: flex-end; gap: 8px }
+
+/* Assets & Catalogs Studio */
+.checker {
+  background-color: #161c28;
+  background-image: linear-gradient(45deg, #202838 25%, transparent 25%),
+    linear-gradient(-45deg, #202838 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #202838 75%),
+    linear-gradient(-45deg, transparent 75%, #202838 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+#assets-panel, #catalogs-panel, #prefabs-panel, #waves-panel, #quests-panel { padding: 14px }
+.studio-bar { display: flex; gap: 8px; margin-bottom: 12px }
+.studio-bar input[type=search] { flex: 1; padding: 9px 12px; border-radius: 8px }
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
+.asset-card {
+  display: flex; flex-direction: column; padding: 0; overflow: hidden;
+  border-radius: 10px; background: #141a25; border: 1px solid #2b3546; text-align: start;
+}
+.asset-card[aria-pressed=true] { border-color: #85dfd6; box-shadow: 0 0 0 1px #85dfd6 }
+.asset-thumb { position: relative; height: 112px; display: grid; place-items: center; overflow: hidden }
+.asset-thumb img { max-width: 92%; max-height: 92%; object-fit: contain }
+.asset-empty-badge, .asset-audio-badge { font-size: 28px; color: #566781 }
+.asset-audio-badge { color: #85dfd6 }
+.asset-tag {
+  position: absolute; top: 6px; inset-inline-end: 6px;
+  font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+  background: #1b393e; color: #a3f4e6;
+}
+.asset-tag.pending { background: #5a4319; color: #fde68a }
+.asset-tag.built { background: #262f42; color: #b7c6dc }
+.asset-meta { padding: 8px 9px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere }
+.asset-meta strong { font-size: 12px; color: #edf1fa }
+.asset-meta code { font-size: 10px; color: #8394ae }
+.dropzone {
+  position: relative; min-height: 230px; max-height: 340px; padding: 12px 12px 26px;
+  border: 1px dashed #43536d; border-radius: 10px;
+  display: grid; place-items: center; overflow: auto; margin: 12px 0 8px;
+}
+.dropzone.drag { border-color: #85dfd6; background-color: #163036 }
+#asset-frame { position: relative; max-width: 100%; min-width: 0; width: fit-content }
+#asset-frame img, #asset-frame canvas { display: block }
+#asset-frame .crosshair, .scale-handle { touch-action: none }
+#asset-preview-audio { width: 100%; min-width: 0 }
+.dropzone img, .dropzone canvas {
+  max-width: 100%; max-height: 260px; width: auto; height: auto;
+  object-fit: contain; transform-origin: center center;
+}
+.dropzone .drop-hint {
+  position: absolute; bottom: 4px; inset-inline: 0; text-align: center;
+  font-size: 10px; color: #a8b7ce; margin: 0; pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+}
+.crosshair {
+  position: absolute; width: 14px; height: 14px; border: 2px solid #ef4444;
+  border-radius: 50%; transform: translate(-50%, -50%); cursor: move;
+  box-shadow: 0 0 6px #ef4444; z-index: 4;
+}
+.scale-handle {
+  position: absolute; right: 8px; bottom: 22px; width: 13px; height: 13px;
+  background: #38bdf8; border: 2px solid #09111f; border-radius: 3px;
+  cursor: nwse-resize; z-index: 5; box-shadow: 0 0 6px #38bdf8;
+}
+.zone-ref-oval {
+  position: absolute; left: 50%; bottom: 18px; width: 64px; height: 24px;
+  transform: translateX(-50%); border: 1.5px dashed #38bdf888;
+  border-radius: 50%; background: #00000055; pointer-events: none; z-index: 1;
+}
+#assets-inspector button, #catalogs-tree button { width: 100%; margin-top: 8px }
+#asset-prompt { width: 100%; margin-top: 6px; background: #0f141e; color: #cad5e3; border: 1px solid #364051; border-radius: 7px; padding: 8px; font: 11px/1.45 "Segoe UI", sans-serif; resize: vertical }
+.mono-note { font: 11px Consolas, monospace; color: #8ee4d3; margin: 6px 0 }
+.cat-list button::before { content: none }
+.catalog-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 12px }
+.catalog-table th, .catalog-table td { padding: 6px 8px; border-bottom: 1px solid #252e3d; text-align: start }
+.catalog-table th { color: #95a4ba; font-size: 11px; text-transform: uppercase }
+.catalog-table td code { display: block; font-size: 10px; color: #7e90aa }
+.catalog-table input[type=number], .catalog-table select { margin-top: 0; padding: 5px 6px; font-size: 12px }
+.studio-btn-row { display: flex; gap: 6px; margin-block: 6px }
+.studio-btn-row button { flex: 1; padding: 6px 4px; font-size: 11px; text-align: center }
+.studio-btn-row button::before, #asset-tools-wrap button::before { content: none }
+#asset-tools-wrap { gap: 4px; margin-block: 6px 10px }
+#asset-tools-wrap button {
+  padding: 5px 4px; font-size: 10px; white-space: nowrap;
+  background: #1c2330; border: 1px solid #364051; border-radius: 6px; color: #cad5e3;
+}
+#asset-tools-wrap button:hover { background: #2b3547; color: #fff }
+#autofit-city { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61; background: #142a2f }
+#zone-budget { margin-top: 10px; padding-top: 8px; border-top: 1px solid #252e3d }
+
+/* Master Sprite-Sheet Cell Picker */
+dialog.atlas-dialog { width: min(920px, 95vw); max-height: 92vh; overflow: auto }
+.atlas-toolbar, .atlas-states, .atlas-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px }
+.atlas-toolbar label { display: flex; align-items: center; gap: 6px }
+.atlas-toolbar input[type=number] { width: 64px; margin: 0; padding: 4px 6px }
+.atlas-toolbar button:last-child { margin-inline-start: auto }
+.atlas-state-btn { padding: 5px 10px; font-size: 12px; font-weight: 700; border: 2px solid #364051; border-radius: 7px }
+.atlas-state-btn[aria-pressed=true] { background: #1b393e; color: #fff }
+.atlas-stage { display: flex; justify-content: center; padding: 10px; border-radius: 10px; border: 1px solid #364051; overflow: auto }
+.atlas-wrap { position: relative; display: inline-block; max-width: 100% }
+.atlas-wrap img { display: block; max-width: 100%; max-height: 58vh; width: auto; height: auto; user-select: none }
+.atlas-grid { position: absolute; inset: 0; display: grid }
+.atlas-cell {
+  border: 1px dashed #94a3b866; cursor: pointer; position: relative;
+  transition: background 0.08s;
+}
+.atlas-cell:hover { background: #38bdf822 }
+.atlas-cell-badge {
+  position: absolute; top: 3px; left: 3px; padding: 1px 5px; font: bold 10px Consolas, monospace;
+  color: #09111f; border-radius: 4px; pointer-events: none;
+}
+.atlas-state-wrap { display: inline-flex; align-items: center; gap: 2px }
+.atlas-del-btn {
+  padding: 2px 6px; font-size: 11px; line-height: 1; border: 1px solid #475569;
+  background: #1e293b; color: #f87171; border-radius: 5px; cursor: pointer;
+}
+.atlas-cfg-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 6px 10px; margin-block: 6px; border: 1px solid #364051;
+  border-radius: 8px; background: #0f172a;
+}
+.atlas-cfg-bar input[type=number] { width: 58px; margin: 0; padding: 4px 6px }
+.atlas-cfg-bar canvas {
+  width: 68px; height: 68px; border: 1px solid #364051; border-radius: 6px;
+}
+.asset-toolbar { display: flex; gap: 8px; align-items: center }
+.asset-toolbar input[type=search] { flex: 1; min-width: 0 }
+.asset-toolbar button { white-space: nowrap }
+
+/* Engine Studio tabs (Prefabs/Skills, Waves/Bosses, Story/Quests, Door Linker) */
+.engine-list { display: flex; flex-direction: column; gap: 6px; margin-block: 10px }
+.engine-list button { text-align: start; font-size: 13px }
+.eng-card {
+  background: #141a25; border: 1px solid #2f3b4f; border-radius: 10px;
+  padding: 14px; margin-bottom: 12px;
+}
+.eng-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px }
+.eng-card-head h3, .eng-card-head h4 { margin: 0; margin-inline-end: auto }
+.eng-card-head button.danger { color: #ffb5ac; border-color: #754349 }
+.eng-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px }
+.eng-grid label, .eng-card > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #a9b6cb }
+.eng-mobs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.eng-mob-chip { display: inline-flex; align-items: center; gap: 4px; background: #0f172a; border: 1px solid #364051; border-radius: 7px; padding: 4px 6px }
+.eng-msg-preview {
+  margin-top: 12px; padding: 14px; border: 2px solid #8b5cf6; border-radius: 10px;
+  background: linear-gradient(180deg, #1b1633, #0f172a); text-align: center;
+}
+.eng-msg-title { color: #38bdf8; font-weight: 800; letter-spacing: 0.08em; margin-bottom: 6px }
+.eng-msg-body { color: #e2e8f0; margin-bottom: 10px }
+.eng-msg-ok { display: inline-block; padding: 4px 18px; border-radius: 999px; background: #6d28d9; color: #fff; font-weight: 700; font-size: 12px }
+#add-map-btn, #add-door-btn { width: 100%; margin-top: 6px; color: #a3f4e6; border-color: #315d61 }
+#travel-tools .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0 }
+#travel-tools button { padding: 7px 5px; overflow-wrap: anywhere }
+#door-linker summary { cursor: pointer; color: #a3f4e6; padding: 6px 0 }
+.door-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 0; border-top: 1px solid #364051 }
+.door-row select, .door-row input { width: 100%; min-width: 0 }
+.door-row .gate-name { color: #a3f4e6; text-align: start }
+.door-row .gate-actions { display: flex; gap: 6px; flex-wrap: wrap }
+.merge-row { display: flex; flex-direction: column; gap: 6px; margin-top: 8px }
+#play-sim-canvas { border: 1px solid #364051; border-radius: 8px; max-width: 100%; height: auto }
+#engine-tree > button { width: 100%; margin-bottom: 8px }
+#play-sim-btn { color: #86efac; border-color: #2f6f47 }

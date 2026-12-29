@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "capabilities": [
+    {
+      "id": "map.rules.speed",
+      "path": "maps.<mapId>.rules.speed",
+      "type": "number",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0,
+      "support": "live",
+      "minBuild": "1.0.4+5",
+      "helpEn": "Walk and dash speed multiplier for this map (0.1–5.0, default 1.0).",
+      "helpAr": "مضاعف سرعة المشي والاندفاع لهذه الخريطة (0.1–5.0، الافتراضي 1.0)."
+    },
+    {
+      "id": "prop.rotation.x",
+      "path": "maps.<mapId>.objects.<id>.rotationX",
+      "type": "number",
+      "default": 0.0,
+      "min": -360.0,
+      "max": 360.0,
+      "support": "live",
+      "minBuild": "1.0.11+12",
+      "helpEn": "Tilt the artwork about its horizontal axis at the ground anchor.",
+      "helpAr": "أمل الصورة حول محورها الأفقي عند نقطة ارتكازها على الأرض."
+    },
+    {
+      "id": "prop.rotation.y",
+      "path": "maps.<mapId>.objects.<id>.rotationY",
+      "type": "number",
+      "default": 0.0,
+      "min": -360.0,
+      "max": 360.0,
+      "support": "live",
+      "minBuild": "1.0.11+12",
+      "helpEn": "Turn the artwork about its upright axis at the ground anchor.",
+      "helpAr": "أدر الصورة حول محورها الرأسي عند نقطة ارتكازها على الأرض."
+    },
+    {
+      "id": "actor.sprite.facing",
+      "path": "assets.<slotId>.spriteSheet.stateFrames.<action>_<direction>",
+      "type": "frameIndices",
+      "default": [],
+      "support": "live",
+      "minBuild": "1.0.11+12",
+      "helpEn": "Map separate front, back and side frames in the master sheet.",
+      "helpAr": "عيّن إطارات مستقلة للأمام والخلف والجانبين في لوحة الحركات."
+    }
+  ]
+}
