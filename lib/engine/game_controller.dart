@@ -246,6 +246,8 @@ class GameController extends ChangeNotifier {
   }
 
   void send(GameCommand command) {
+    final isTravel = command.type == CommandType.travelDoor;
+    final before = isTravel ? (sim.playerX, sim.playerY) : null;
     transport.send(command);
     if (command.type == CommandType.move) {
       // Flush any pending auto-save without rebuilding the entire HUD widget
@@ -254,6 +256,9 @@ class GameController extends ChangeNotifier {
       return;
     }
     _syncCameraBounds();
+    if (before != null && before != (sim.playerX, sim.playerY)) {
+      _camera.snapTo(sim.playerX, sim.playerY);
+    }
     _autoSaveIfNeeded();
     notifyListeners();
     frameTick.value++;

@@ -18,6 +18,14 @@ class ContentFileDigest {
   );
   static final _shaPattern = RegExp(r'^[a-f0-9]{64}$');
 
+  static void validatePath(String path) {
+    if (path.contains('..') ||
+        !_pathPattern.hasMatch(path) ||
+        path.split('/').contains('.')) {
+      throw FormatException('Invalid bundle file path: $path');
+    }
+  }
+
   Map<String, dynamic> toJson() => {
     'path': path,
     'sha256': sha256,
@@ -28,12 +36,10 @@ class ContentFileDigest {
     final path = json['path'];
     final sha = json['sha256'];
     final bytes = json['bytes'];
-    if (path is! String ||
-        path.contains('..') ||
-        !_pathPattern.hasMatch(path) ||
-        path.split('/').contains('.')) {
+    if (path is! String) {
       throw FormatException('Invalid bundle file path: $path');
     }
+    validatePath(path);
     if (sha is! String || !_shaPattern.hasMatch(sha)) {
       throw FormatException('Invalid SHA-256 digest for $path');
     }

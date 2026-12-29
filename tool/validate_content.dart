@@ -14,7 +14,7 @@ import 'package:shadow_gates/core/models/world_map_patch.dart';
 /// - `content/gameplay/engine.json` (optional, via [EngineConfig.parse])
 /// - `content/locale/strings.json` (optional, via [LocaleDocument.parse])
 void main(List<String> args) {
-  final root = args.isNotEmpty ? args.first : '.publish/Shadow-Gates';
+  final root = args.isNotEmpty ? args.first : '.';
   void check(
     String path,
     int maxBytes,

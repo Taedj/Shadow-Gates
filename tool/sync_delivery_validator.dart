@@ -29,7 +29,7 @@ void main(List<String> args) {
     exitCode = 64;
     return;
   }
-  final root = paths.isEmpty ? '.publish/Shadow-Gates' : paths.single;
+  final root = paths.isEmpty ? '.' : paths.single;
   if (!Directory(root).existsSync()) {
     stderr.writeln('Delivery root does not exist: $root');
     exitCode = 1;

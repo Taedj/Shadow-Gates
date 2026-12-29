@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../../core/i18n/app_locale.dart';
 import '../../core/models/commands.dart';
 import '../../core/models/enums.dart';
-import '../../core/models/world_map.dart';
 import '../../engine/game_controller.dart';
 import '../../engine/sfx_service.dart';
 import '../design_system.dart';
@@ -189,13 +188,13 @@ class HudRadialCluster extends StatelessWidget {
 
   _RadialActionData _hubPrimary() {
     final door = controller.sim.nearbyTravelDoor;
-    final targetMap = worldMaps[door?.targetMapId];
+    final targetMap = door == null ? null : controller.sim.mapForTravel(door.targetMapId);
     if (door != null && targetMap != null) {
       return _RadialActionData(
         actionId: 'travel_door',
-        label: AppLocale.t('map_travel_to', {
-          'map': AppLocale.t(targetMap.nameKey),
-        }),
+        label: targetMap.id == controller.sim.overworldRegionId
+            ? AppLocale.t('map_travel_here', {'spawn': door.targetSpawnId})
+            : AppLocale.t('map_travel_to', {'map': AppLocale.t(targetMap.nameKey)}),
         accent: SgTokens.spectralCyan,
         onTap: () => onTravel(door.id),
         child: const Icon(Icons.door_front_door_outlined),

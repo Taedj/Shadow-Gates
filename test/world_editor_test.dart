@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -56,6 +57,98 @@ const exported = '''
 ''';
 
 void main() {
+  final portals = File('test/fixtures/engine/portal_routes.json').readAsStringSync();
+  test('same-map portal snaps camera, other gates travel and return independently', () async {
+    final cached = <String>[];
+    final sync = WorldMapSync(
+      cached: const [],
+      persist: (values) async => cached.addAll(values),
+      fetch: () async => portals,
+    );
+    await sync.refresh();
+    final offline = WorldMapSync(cached: cached, persist: (_) async {});
+    final world = offline.latest!;
+    expect(world.maps.length, 2);
+    SaveStore.resetForTesting();
+    addTearDown(SaveStore.resetForTesting);
+    final sim = GameSimulation()..applyMapPatch(world);
+    final controller = GameController(simulation: sim);
+    addTearDown(controller.dispose);
+    controller.updateViewport(844, 390, 26);
+    final saved = sim.exportSaveJson();
+    void travel(String gateId, String region, String spawnId) {
+      final gate = sim.overworldMap.travelDoors.singleWhere((d) => d.id == gateId);
+      sim.playerX = gate.position.x;
+      sim.playerY = gate.position.y;
+      expect(sim.nearbyTravelDoor?.id, gateId);
+      controller.send(GameCommand(type: CommandType.travelDoor, doorId: gateId));
+      expect(sim.overworldRegionId, region);
+      final spawn = sim.overworldMap.spawnPoints[spawnId]!;
+      expect((sim.playerX, sim.playerY), (spawn.x, spawn.y));
+      expect(controller.cameraSnapshot.x, closeTo(spawn.x, 0.001));
+      expect(controller.cameraSnapshot.y, closeTo(spawn.y, 0.001));
+    }
+    travel('city_main_gate_1', 'city_main', 'city_main_spawn_2');
+    travel('city_main_gate_2', 'wilderness_north', 'wilderness_north_spawn_1');
+    travel('wilderness_north_gate_1', 'city_main', 'city_main_spawn_1');
+    expect(sim.exportSaveJson(), saved);
+  });
+
+  test('portals reject overlapping gates and missing same-map targets', () {
+    final data = jsonDecode(portals);
+    final map = data['maps']['city_main'];
+    final route = map['doors']['city_main_gate_1'];
+    route['targetSpawnId'] = 'gone';
+    expect(() => WorldMapPatch.parsePublished(jsonEncode(data)), throwsFormatException);
+    route['targetSpawnId'] = 'city_main_spawn_1';
+    map['objects']['city_main_gate_1']['position'] = map['objects']['city_main_gate_2']['position'];
+    expect(() => WorldMapPatch.parsePublished(jsonEncode(data)), throwsFormatException);
+  });
+
+  final threeMaps = File('test/fixtures/engine/three_maps.json').readAsStringSync();
+  test('Builder world travels through both gates and rolls back safely', () {
+    final patch = WorldMapPatch.parsePublished(threeMaps);
+    final sim = GameSimulation();
+    final save = sim.exportSaveJson();
+    sim.applyMapPatch(patch);
+    void travel(String id) {
+      final gate = sim.overworldMap.travelDoors.singleWhere((d) => d.id == id);
+      sim.playerX = gate.position.x;
+      sim.playerY = gate.position.y;
+      expect(sim.nearbyTravelDoor?.id, id);
+      sim.applyCommand(GameCommand(type: CommandType.travelDoor, doorId: id));
+    }
+    travel('to_shadow_forest');
+    expect(sim.overworldRegionId, 'shadow_forest');
+    expect(sim.overworldMap.bounds.maxX, 48);
+    expect(sim.overworldObjects.any((o) => o.id == 'shadow_forest_tree'), isTrue);
+    expect((sim.playerX, sim.playerY), (0, 0));
+    sim.applyMapPatch(patch);
+    travel('shadow_forest_gate');
+    expect(sim.overworldRegionId, 'city_main');
+    final spawn = sim.overworldMap.spawnPoints['from_shadow_forest']!;
+    expect((sim.playerX, sim.playerY), (spawn.x, spawn.y));
+    travel('to_shadow_forest');
+    sim.applyMapPatch(WorldMapPatch.parsePublished(exported));
+    expect(sim.overworldRegionId, 'city_main');
+    expect(sim.exportSaveJson(), save);
+  });
+
+  test('custom routes require compatible schema, safe arrivals and return', () {
+    for (final mutate in <void Function(dynamic)>[
+      (data) => data['schemaVersion'] = 4,
+      (data) => data['maps']['shadow_forest']['doors'] = {},
+      (data) => data['maps']['shadow_forest']['spawns']['start'] = [100, 0],
+      (data) => data['maps']['city_main']['doors']['to_shadow_forest']['radius'] = 0,
+      (data) => data['maps']['shadow_forest']['solids'] = [
+        {'type': 'circle', 'points': [[0, 0]], 'radius': 3},
+      ],
+    ]) {
+      final data = jsonDecode(threeMaps);
+      mutate(data);
+      expect(() => WorldMapPatch.parsePublished(jsonEncode(data)), throwsFormatException);
+    }
+  });
   final revision2 = exported.replaceFirst('"revision": 1', '"revision": 2');
 
   WorldMapPatch builderPatch(
@@ -392,7 +485,7 @@ void main() {
     final sim = GameSimulation()..applyMapPatch(WorldMapPatch.parse(exported));
     final active = sim.overworldMap;
     for (final invalid in [
-      exported.replaceFirst('"schemaVersion": 1', '"schemaVersion": 5'),
+      exported.replaceFirst('"schemaVersion": 1', '"schemaVersion": 6'),
       exported.replaceFirst('north_gate_arrival', 'unknown'),
       exported.replaceFirst('[6, -28]', '[0, -30]'),
       exported.replaceFirst('[8, 53]', '[0, 56]'),

@@ -20,6 +20,22 @@ class SfxService {
     });
   }
 
+  /// Debug snapshots can probe a full set or activate it at cold startup.
+  static Future<void> loadBundle(
+    Map<String, Uint8List> clips, {
+    required bool activate,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('loadBundle', {
+        'clips': clips,
+        'activate': activate,
+      });
+    } on MissingPluginException {
+      // An image-only snapshot is compatible with hosts without bundle audio.
+      if (clips.isNotEmpty) rethrow;
+    }
+  }
+
   static void slash() => play('slash');
   static void crit() => play('crit');
   static void dash() => play('dash');

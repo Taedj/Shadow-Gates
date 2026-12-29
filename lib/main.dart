@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'core/i18n/app_locale.dart';
 import 'engine/asset_sync.dart';
 import 'engine/catalog_sync.dart';
+import 'engine/dev_bundle_sync.dart';
 import 'engine/engine_sync.dart';
 import 'engine/locale_sync.dart';
 import 'engine/save_store.dart';
@@ -26,16 +27,25 @@ Future<void> main() async {
   WorldMapSync? worldSync;
   AssetSync? assetSync;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    worldSync = await WorldMapSync.open();
-    unawaited(worldSync.refresh());
-    assetSync = await AssetSync.open();
-    unawaited(assetSync.refresh());
-    final catalogSync = await CatalogSync.open();
-    unawaited(catalogSync.refresh());
-    final localeSync = await LocaleSync.open();
-    unawaited(localeSync.refresh());
-    final engineSync = await EngineSync.open();
-    unawaited(engineSync.refresh());
+    if (kDebugMode && const bool.fromEnvironment('SG_DEV_BUNDLES')) {
+      try {
+        worldSync = await DevBundleSync.openAndroid();
+        unawaited(worldSync.refresh());
+      } catch (error) {
+        debugPrint('Using built-in content after bundle startup failed: $error');
+      }
+    } else {
+      worldSync = await WorldMapSync.open();
+      unawaited(worldSync.refresh());
+      assetSync = await AssetSync.open();
+      unawaited(assetSync.refresh());
+      final catalogSync = await CatalogSync.open();
+      unawaited(catalogSync.refresh());
+      final localeSync = await LocaleSync.open();
+      unawaited(localeSync.refresh());
+      final engineSync = await EngineSync.open();
+      unawaited(engineSync.refresh());
+    }
   }
   runApp(ShadowGatesApp(worldSync: worldSync, assetSync: assetSync));
 }

@@ -1,7 +1,13 @@
 # Shadow Gates (بوابات الظل) — Codebase-Exact Game Design Document
 
 > **Source of Truth:** Extracted directly from the live verified codebase in `d:\work\Dev\Game\` (`lib/`, `server/`, `assets/`, `tool/`, `test/`).  
-> **GitHub delivery** · [Android debug 1.0.7+8](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.7) · [snapshot 804988a](https://github.com/Taedj/Shadow-Gates/tree/804988a3e575c2a05406f7161feb6524789d619d) contains world revision 13 (schema 4) and asset manifest revision 17. Android pickup `Pending`.
+> **Map support** · The hosted Builder and Android build 14 support same-map travel and cross-map gates. Phone checks are `Pending`. [Create and link travel gates](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5)
+>
+> **Asset library** · The local update covers custom map backgrounds, all eight asset types, categories and reversible deletion. `Unit-Tested` against a copy of world 74 and manifest 53. [Workflow and evidence](../audit/BUILDER_ASSET_REVIEW.md#asset-library)
+>
+> **One-click release** · Work on `main`. Double-click [publish_github.bat](../publish_github.bat) when ready to publish the game source, hosted Builder and Android debug APK. [Release workflow](GITHUB_CONTENT_DELIVERY_PLAN.md#publish-the-apk-and-builder-together)
+>
+> **GitHub delivery** · [Android debug 1.0.13+14](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.13) is the latest `Build-Verified` APK. Builder commit `e1f9292` deployed with world 68, manifest 51 and dev revision 1 preserved. [Delivery evidence](../audit/GITHUB_DELIVERY.md)
 >
 > **[Hosted Game Builder](https://taedj.github.io/Shadow-Gates/)** · [Quick guide and current limits](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) · [Setup](GITHUB_CONTENT_DELIVERY_PLAN.md#github-publishing-workflow) · [Cross-model workflow](GAME_ENGINE_MASTER_PLAN.md#assistant-workflow)
 >
@@ -19,7 +25,7 @@
 | **[GAME_ENGINE_MASTER_PLAN.md](GAME_ENGINE_MASTER_PLAN.md)** | Builder coverage, code and content ownership, synchronization, no-code workflows, staged rollout and acceptance tests |
 | **[task.md](../task.md)** | Builder wiring review, current tests, delivery baseline, open Android integration work and model handoff. |
 | **[WORLD_MAP_CONTRACT.md](WORLD_MAP_CONTRACT.md)** | M2.6 prototype data and acceptance criteria for independent maps, travel doors and minimaps |
-| **[GITHUB_CONTENT_DELIVERY_PLAN.md](GITHUB_CONTENT_DELIVERY_PLAN.md)** | GitHub APK release instructions and proposed data delivery roadmap |
+| **[GITHUB_CONTENT_DELIVERY_PLAN.md](GITHUB_CONTENT_DELIVERY_PLAN.md)** | Local bundle packaging, offline image and WAV recovery, reviewed promotion, Builder and Android revision comparison, release instructions and rollout plan |
 | **[01_WORLD_STORY_AND_CODEX.md](01_WORLD_STORY_AND_CODEX.md)** | Initial regions and static objects, world lore, factions, one-time System story dialog cards, Hub story progression hints, Boss names, and full Codex catalog (World Lore & Bestiary) |
 | **[02_CLASSES_STATS_AND_SKILLS.md](02_CLASSES_STATS_AND_SKILLS.md)** | `Lv.0` start, XP curve, 5 base stats, exact `DerivedStats` & combat damage pipeline, 4 Classes, 6 Sub-Evolutions, 4 Active Skills, 6 Passive Skill Tree nodes, Stat Respec, Combo Crit Streak, Auto-Aim & Auto-Battle AI |
 | **[03_GATES_TOWER_AND_BESTIARY.md](03_GATES_TOWER_AND_BESTIARY.md)** | All 7 Gate Ranks (`E` → `RED`), biome palettes & weather particles, dungeon generator layout, hazards, 3 Weekly Red Gate Affixes, Infinite Abyss Tower scaling, all 5 enemy archetypes, and Boss Phase 1/2 AI |

@@ -21,7 +21,7 @@ class AssetSync extends ChangeNotifier {
     String? cachedManifest,
     required this._persistManifest,
     this._fetchText = _downloadText,
-    this._fetchBytes = _downloadBytes,
+    this._fetchBytes = downloadBytes,
     this._decodeImage = _defaultDecode,
   }) {
     if (cachedManifest != null && cachedManifest.isNotEmpty) {
@@ -171,11 +171,11 @@ class AssetSync extends ChangeNotifier {
   }
 
   static Future<String> _downloadText(Uri url) async {
-    final bytes = await _downloadBytes(url, AssetManifest.maxManifestBytes);
+    final bytes = await downloadBytes(url, AssetManifest.maxManifestBytes);
     return utf8.decode(bytes);
   }
 
-  static Future<Uint8List> _downloadBytes(Uri url, int maxBytes) async {
+  static Future<Uint8List> downloadBytes(Uri url, int maxBytes) async {
     final client = HttpClient();
     try {
       final request = await client.getUrl(url).timeout(const Duration(seconds: 8));

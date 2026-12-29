@@ -359,6 +359,20 @@ class _MapUpdates extends StatelessWidget {
   final WorldMapSync sync;
   final GameController controller;
 
+  Future<void> _copyReport(BuildContext context, String report) async {
+    var message = 'bundle_copied';
+    try {
+      await Clipboard.setData(ClipboardData(text: report));
+    } on PlatformException {
+      message = 'bundle_copy_failed';
+    }
+    if (context.mounted && Scaffold.maybeOf(context) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocale.t(message))),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -367,17 +381,31 @@ class _MapUpdates extends StatelessWidget {
         final revision = controller.sim.mapRevision;
         final latestPatch = sync.latest;
         final latest = latestPatch?.revision;
-        final queued = latest != null && latest != revision;
-        final label = revision == null
+        final queued = !sync.usesBundles && latest != null && latest != revision;
+        final bundle = sync.activeBundleRevision;
+        final manifest = sync.activeManifestRevision;
+        final preview = sync.usesBundles && controller.previewRevision != null;
+        final report = preview ? null : sync.activeBundleReport;
+        final next = sync.queuedBundleRevision;
+        final mapLabel = revision == null
             ? AppLocale.t('world_bundled')
             : AppLocale.t('world_published', {'revision': '$revision'});
+        final label = switch (bundle) {
+          _ when preview => AppLocale.t('editor_applied', {'revision': '$revision'}),
+          null => mapLabel,
+          _ => AppLocale.t('bundle_active', {'bundle': '$bundle', 'map': '$revision'}),
+        };
         final status = switch (sync.status) {
           MapSyncStatus.idle => '',
           MapSyncStatus.checking => AppLocale.t('world_checking'),
-          MapSyncStatus.current => queued ? '' : AppLocale.t('world_current'),
-          MapSyncStatus.failed => AppLocale.t('world_failed'),
+          MapSyncStatus.current when queued || next != null => '',
+          MapSyncStatus.current => AppLocale.t(sync.usesBundles ? 'bundle_current' : 'world_current'),
+          MapSyncStatus.failed => AppLocale.t(sync.usesBundles ? 'bundle_failed' : 'world_failed'),
         };
         final details = [
+          if (manifest != null)
+            AppLocale.t('bundle_assets', {'revision': '$manifest'}),
+          if (next != null) AppLocale.t('world_next', {'revision': '$next'}),
           if (status.isNotEmpty) status,
           if (queued) AppLocale.t('world_next', {'revision': '$latest'}),
         ];
@@ -409,6 +437,12 @@ class _MapUpdates extends StatelessWidget {
                   ],
                 ),
               ),
+              if (report != null)
+                IconButton(
+                  tooltip: AppLocale.t('bundle_copy'),
+                  onPressed: () => _copyReport(context, report),
+                  icon: const Icon(Icons.copy_outlined, size: 16),
+                ),
               if (queued && latestPatch != null)
                 IconButton(
                   visualDensity: VisualDensity.compact,
@@ -422,7 +456,7 @@ class _MapUpdates extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 padding: EdgeInsets.zero,
-                tooltip: AppLocale.t('world_refresh'),
+                tooltip: AppLocale.t(sync.usesBundles ? 'bundle_refresh' : 'world_refresh'),
                 onPressed: sync.status == MapSyncStatus.checking ? null : sync.refresh,
                 icon: const Icon(Icons.refresh, size: 16),
               ),

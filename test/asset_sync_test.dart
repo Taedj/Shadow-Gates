@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import 'package:shadow_gates/core/models/entity.dart';
 import 'package:shadow_gates/core/models/enums.dart';
 import 'package:shadow_gates/core/models/shadow_unit.dart';
 import 'package:shadow_gates/core/models/world_map.dart';
+import 'package:shadow_gates/core/models/world_map_patch.dart';
 import 'package:shadow_gates/core/models/world_object.dart';
 import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/asset_sync.dart';
@@ -324,6 +326,68 @@ void main() {
     expect(WorldArtAssets.dungeonGate, same(bundled));
     expect(WorldArtAssets.resolve('prop.hub_portal'), same(bundled));
     expect(WorldArtAssets.transformFor('world.city_main.bg').anchorY, 0.85);
+  });
+
+  test('custom map uses its own published background and drops the removed override', () async {
+    final patch = WorldMapPatch.parsePublished(
+      File('test/fixtures/engine/three_maps.json').readAsStringSync(),
+    );
+    final map = patch.maps['shadow_forest']!;
+    const key = 'world.shadow_forest.bg';
+    final manifest = {
+      'schemaVersion': 1,
+      'revision': 54,
+      'builderCategories': [
+        {'id': 'forest', 'name': 'Forest'},
+      ],
+      'builderPreviews': {
+        'library.audio.birds': {'file': 'content/assets/files/birds.wav', 'bytes': 128},
+      },
+      'assets': {
+        key: {
+          'file': 'content/assets/files/forest.png',
+          'bytes': 1,
+          'builderName': 'Forest at night',
+          'builderCategory': 'forest',
+        },
+      },
+    };
+    final requests = <String>[];
+    final sync = AssetSync(
+      persistManifest: (_) async {},
+      fetchText: (_) async => jsonEncode(manifest),
+      fetchBytes: (uri, _) async {
+        requests.add(uri.pathSegments.last);
+        return Uint8List(1);
+      },
+      decodeImage: (_) => _makeTestImage(0xFFFF0000),
+    );
+    await sync.refresh();
+    expect(sync.status, AssetSyncStatus.current);
+    expect(requests, ['forest.png']);
+    final recorder = ui.PictureRecorder();
+    OverworldRenderer().paintGround(
+      ui.Canvas(recorder),
+      const ui.Size(100, 100),
+      IsoProjection(
+        center: const ui.Offset(50, 50),
+        scale: 2,
+        cameraX: map.centerX,
+        cameraY: map.centerY,
+      ),
+      map.id,
+      map: map,
+    );
+    final image = await recorder.endRecording().toImage(100, 100);
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    expect(data!.getUint8((50 * 100 + 50) * 4), greaterThan(240));
+    image.dispose();
+    manifest['revision'] = 55;
+    manifest['assets'] = {};
+    await sync.refresh();
+    expect(sync.status, AssetSyncStatus.current);
+    expect(WorldArtAssets.resolve(key), isNull);
+    expect(requests, ['forest.png']);
   });
 
   test('painted city ground uses the remote background before bundled art', () async {

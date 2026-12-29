@@ -63,9 +63,13 @@ const styleDefaults = {
 const kinds = ['building', 'tree', 'rock', 'gateArch', 'banner'];
 const past = [], future = [];
 let maps = structuredClone(templates);
-// Schemas 1–4 only support the bundled maps and their original travel links.
-// Keep route experiments in tab memory, outside both templates and the feed.
-let preview = {maps: {}, doors: {}};
+const hasCustomMaps = data => Object.keys(data).some(id => !Object.hasOwn(templates, id));
+const completeWorld = data => Object.keys(templates).every(id => Object.hasOwn(data, id));
+const hasRouteData = data => Object.entries(data).some(([id, map]) =>
+  Object.hasOwn(map, 'doors') || Object.keys(map.spawns).some(spawn => !Object.hasOwn(templates[id].spawns, spawn)));
+let authorRoutes = false;
+const routesFrom = data => data.schemaVersion === 5;
+const needsSchema5 = (data, authored) => hasCustomMaps(data) || (authored && hasRouteData(data));
 let revision = 1;
 let mapId = 'city_main';
 let selected = 'city_main_north_gate';
@@ -86,8 +90,7 @@ let publishTimer;
 let gitIssue = '';
 const tr = (en, ar) => arabic ? ar : en;
 const nameOf = id => Object.hasOwn(labels, id) ? labels[id][arabic ? 1 : 0] : id;
-const previewingMap = () => Object.hasOwn(preview.maps, mapId);
-const active = () => previewingMap() ? preview.maps[mapId] : maps[mapId];
+const active = () => maps[mapId];
 const group = () => Object.hasOwn(active().objects, selected) ? 'objects' : 'spawns';
 const coordinates = value => Array.isArray(value) ? value : value.position;
 const position = () => coordinates(active()[group()][selected]);
@@ -116,19 +119,24 @@ function validate(data) {
   const bad = tr('Invalid world package.', 'ملف عالم غير صالح.');
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) return bad;
   for (const [id, map] of Object.entries(data)) {
-    if (!Object.hasOwn(templates, id) || !map || Object.keys(map).some(key =>
-        !['size', 'spawns', 'objects', 'rules', 'solids'].includes(key))) return bad;
+    const template = Object.hasOwn(templates, id) ? templates[id] : {spawns: {start: [0, 0]}, objects: {}};
+    if (!/^[a-z][a-z0-9_]{2,28}$/.test(id) || id === 'constructor' || !map || Object.keys(map).some(key =>
+        !['size', 'spawns', 'objects', 'rules', 'solids', 'doors'].includes(key))) return bad;
+    // Preserve old linker records for manual recovery, even incomplete routes.
+    if (Object.hasOwn(map, 'doors') &&
+        (!map.doors || typeof map.doors !== 'object' || Array.isArray(map.doors))) return bad;
     if (!Array.isArray(map.size) || map.size.length !== 2 ||
         !map.size.every(n => Number.isInteger(n) && n >= 64 && n <= 512)) {
       return tr('Map dimensions must be integers from 64 to 512.', 'الأبعاد أعداد صحيحة بين 64 و512.');
     }
     if (!map.spawns || typeof map.spawns !== 'object' || Array.isArray(map.spawns) ||
-        !Object.keys(templates[id].spawns).every(key => validPair(map.spawns[key])) ||
+        !Object.keys(template.spawns).every(key => validPair(map.spawns[key])) ||
+        !Object.entries(map.spawns).every(([key, point]) => /^[a-z0-9_]{1,80}$/.test(key) && validPair(point)) ||
         !map.objects || typeof map.objects !== 'object' || Array.isArray(map.objects)) return bad;
     for (const [key, value] of Object.entries(map.objects)) {
       if (!/^[a-z0-9_]{1,80}$/.test(key) || Object.hasOwn(map.spawns, key)) return bad;
       if (Array.isArray(value)) {
-        if (!Object.hasOwn(templates[id].objects, key) || !validPair(value)) return bad;
+        if (!Object.hasOwn(template.objects, key) || !validPair(value)) return bad;
       } else if (!value || !validPair(value.position) || !kinds.includes(value.kind) ||
           ![value.radius, value.height, value.scale].every(Number.isFinite) ||
           rotationFields.some(key => value[key] !== undefined &&
@@ -139,13 +147,39 @@ function validate(data) {
   return '';
 }
 
+function validateDelivery(data, authored = authorRoutes) {
+  const error = validate(data);
+  if (error) return error;
+  if (!completeWorld(data)) return tr('Both original maps are required.', 'الخريطتان الأصليتان مطلوبتان.');
+  if (needsSchema5(data, authored)) return validateRoutes(data);
+  for (const [id, map] of Object.entries(data)) {
+    if (Object.hasOwn(map, 'doors')) {
+      return tr(`${id} · Review old links in Map rules → Door linker before delivery.`,
+        `${id} · راجع الروابط القديمة في قواعد الخريطة ← ربط الأبواب قبل النشر.`);
+    }
+    for (const spawnId of Object.keys(map.spawns)) {
+      if (!Object.hasOwn(templates[id].spawns, spawnId)) {
+        return tr(`Select and remove the unsupported spawn ${spawnId} before exporting or publishing.`,
+          `حدد نقطة الوصول غير المدعومة ${spawnId} واحذفها قبل التصدير أو النشر.`);
+      }
+    }
+  }
+  return '';
+}
+
+function prepareRouteEdit() {
+  if (authorRoutes || hasCustomMaps(maps) || !hasRouteData(maps)) return true;
+  status(validateDelivery(maps), true);
+  return false;
+}
+
 function snapshot() {
-  return structuredClone({maps, preview, mapId, selected, zoneIndex});
+  return structuredClone({maps, authorRoutes, mapId, selected, zoneIndex});
 }
 
 function commit(before) {
   const worldChanged = JSON.stringify(before.maps) !== JSON.stringify(maps);
-  if (worldChanged || JSON.stringify(before.preview) !== JSON.stringify(preview)) {
+  if (worldChanged) {
     stopWalking();
     past.push(before);
     if (past.length > 100) past.shift();
@@ -162,7 +196,7 @@ function restore(from, to) {
   if (!from.length || drag) return;
   to.push(snapshot());
   const previousMap = mapId;
-  ({maps, preview, mapId, selected, zoneIndex} = from.pop());
+  ({maps, authorRoutes, mapId, selected, zoneIndex} = from.pop());
   if (previousMap !== mapId) resetView();
   stopWalking();
   refresh();
@@ -176,14 +210,15 @@ function status(message, error = false) {
 }
 
 function refresh() {
+  if (!Object.hasOwn(maps, mapId)) mapId = 'city_main';
   if (!Object.hasOwn(active().objects, selected) && !Object.hasOwn(active().spawns, selected)) {
     selected = firstPlacement();
   }
   const menu = $('map');
   for (const option of [...menu.options]) {
-    if (!Object.hasOwn(maps, option.value) && !Object.hasOwn(preview.maps, option.value)) option.remove();
+    if (!Object.hasOwn(maps, option.value)) option.remove();
   }
-  for (const id of Object.keys(preview.maps)) {
+  for (const id of Object.keys(maps)) {
     if (![...menu.options].some(option => option.value === id)) menu.add(new Option(id, id));
   }
   menu.value = mapId;
@@ -209,6 +244,10 @@ function refresh() {
   $('name').textContent = nameOf(selected);
   $('id').textContent = selected;
   $('object-controls').hidden = group() !== 'objects';
+  $('delete-map-btn').hidden = Object.hasOwn(templates, mapId);
+  $('delete-spawn-btn').hidden = group() !== 'spawns' ||
+    Object.hasOwn(templates[mapId]?.spawns ?? {}, selected) ||
+    (!Object.hasOwn(templates, mapId) && selected === 'start');
   $('reset').disabled = !Object.hasOwn((templates[mapId]?.[group()]) ?? {}, selected);
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
@@ -227,19 +266,19 @@ function updateInputs() {
     const style = objectStyle(selected, active().objects[selected]);
     $('kind').value = style.kind;
     refreshSkin(style);
-    $('scene-asset').hidden = previewingMap();
+    $('scene-asset').hidden = false;
     for (const [field, key] of Object.entries(styleFields)) $(field).value = style[key] ?? 0;
   } else {
     $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
   }
-  const error = validate(maps);
-  $('export').disabled = previewingMap() || Boolean(error);
+  const error = validateDelivery(maps);
+  $('export').disabled = Boolean(error);
   if (gitEnabled) updateGitControls();
   const ready = gitEnabled ? tr('Map valid', 'الخريطة صالحة') : tr('Ready to export', 'جاهز للتصدير');
   if (typeof isStudioMode === 'function' && isStudioMode()) {
     status(studioNotice.text, studioNotice.error);
-  } else if (previewingMap()) {
-    status(tr('Preview map · kept in this tab only', 'خريطة تجريبية · محفوظة في هذه الصفحة فقط'));
+  } else if (!error && needsSchema5(maps, authorRoutes)) {
+    status(tr('Map valid · Requires game build 14 or later', 'الخريطة صالحة · تتطلب بناء اللعبة 14 أو أحدث'));
   } else {
     status(error || ready, Boolean(error));
   }
@@ -272,21 +311,29 @@ $('add-object').onclick = () => {
   active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1, rotation: 0};
   commit(before);
 };
-$('add-gate-btn').onclick = () => {
+$('add-spawn-btn').onclick = () => {
+  if (!prepareRouteEdit()) return;
+  const point = freeGatePosition(active());
+  if (!point) return status(tr('Clear space for a spawn point.', 'أخلِ مساحة لنقطة وصول.'), true);
   const before = snapshot();
+  authorRoutes = true;
   let ordinal = 1;
-  while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal)) ordinal++;
-  const gateId = mapId + '_gate_' + ordinal;
-  active().objects[gateId] = {position: [0, 0], kind: 'gateArch', radius: 2, height: 6, scale: 1, rotation: 0, skin: 'hub_portal'};
-  selected = gateId;
+  while (Object.hasOwn(active().spawns, mapId + '_spawn_' + ordinal) ||
+      Object.hasOwn(active().objects, mapId + '_spawn_' + ordinal)) ordinal++;
+  selected = mapId + '_spawn_' + ordinal;
+  active().spawns[selected] = point;
+  mode = 'scene';
   commit(before);
 };
-$('add-spawn-btn').onclick = () => {
+$('delete-spawn-btn').onclick = () => {
+  if ($('delete-spawn-btn').hidden) return;
+  for (const map of Object.values(maps)) {
+    const gate = Object.entries(map.doors ?? {}).find(([, door]) =>
+      door?.targetMapId === mapId && door.targetSpawnId === selected);
+    if (gate) return status(tr('Relink gate first: ', 'غيّر رابط البوابة أولاً: ') + gate[0], true);
+  }
   const before = snapshot();
-  let ordinal = 1;
-  while (Object.hasOwn(active().spawns, mapId + '_spawn_' + ordinal)) ordinal++;
-  selected = mapId + '_spawn_' + ordinal;
-  active().spawns[selected] = [0, 0];
+  delete active().spawns[selected];
   commit(before);
 };
 $('restore-object').onchange = event => {
@@ -302,6 +349,10 @@ $('restore-object').onchange = event => {
 $('delete-object').onclick = () => {
   const before = snapshot();
   delete active().objects[selected];
+  if (active().doors) {
+    delete active().doors[selected];
+    if (!Object.keys(active().doors).length) delete active().doors;
+  }
   if (active().solids) {
     active().solids = zones().filter(zone => zone.objectId !== selected);
     if (!active().solids.length) delete active().solids;
@@ -359,20 +410,22 @@ $('file').onchange = async () => {
   try {
     if (file.size > 65536) throw Error();
     const data = JSON.parse(await file.text());
-    if (Object.keys(data).length !== 3 || ![1, 2, 3, 4].includes(data.schemaVersion) ||
+    if (Object.keys(data).length !== 3 || ![1, 2, 3, 4, 5].includes(data.schemaVersion) ||
         !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647) throw Error();
     const error = validate(data.maps);
     if (error) return status(error, true);
     const incoming = {...structuredClone(templates), ...data.maps};
-    const source = {revision: data.revision, maps: JSON.stringify(incoming)};
+    if (hasCustomMaps(incoming) && !routesFrom(data)) throw Error();
+    const source = {revision: data.revision, schemaVersion: data.schemaVersion, maps: JSON.stringify(incoming)};
     if (hasEdits() && !deepEq(maps, incoming)) {
       stopAutoPublish();
       return reviewWorldConflict(remoteWorld ?? importedWorld, source);
     }
     const before = snapshot();
     maps = incoming;
+    authorRoutes = routesFrom(source);
     if (!gitEnabled && !remoteWorld) importedWorld = source;
-    if (previewingMap()) mapId = 'city_main';
+    if (!Object.hasOwn(maps, mapId)) mapId = 'city_main';
     resetView();
     revision = Math.max(revision, data.revision + 1);
     commit(before);
@@ -382,29 +435,22 @@ $('file').onchange = async () => {
   }
 };
 function packageText(next) {
+  if (validateDelivery(maps)) return null;
   const extended = Object.values(maps).some(map =>
     map.rules || map.solids || Object.values(map.objects).some(obj => obj.skin !== undefined));
   const v4 = Object.values(maps).some(map =>
     (map.solids ?? []).some(z =>
       z.type === 'ellipse' || z.fill === false || z.side === 'exterior' ||
       z.role !== undefined || z.name !== undefined || z.radiusY !== undefined || z.locked !== undefined));
-  const pkgMaps = {};
-  for (const [mapId, map] of Object.entries(maps)) {
-    pkgMaps[mapId] = {...map};
-    const doors = preview.doors?.[mapId];
-    if (doors && Object.keys(doors).length > 0) {
-      pkgMaps[mapId].doors = doors;
-    }
-  }
-  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps: pkgMaps};
-  const text = JSON.stringify(pkg, null, extended ? 0 : 2) + '\n';
+  const pkg = {schemaVersion: needsSchema5(maps, authorRoutes) ? 5 : v4 ? 4 : (extended ? 3 : 2), revision: next, maps};
+  const text = JSON.stringify(pkg, null, extended || pkg.schemaVersion === 5 ? 0 : 2) + '\n';
   if (new TextEncoder().encode(text).length <= 65536) return text;
   status(tr('Over 64 KiB. Reduce objects or pen detail.', 'تجاوز الحجم 64 كيلوبايت. قلل العناصر أو تفاصيل الرسم.'), true);
   return null;
 }
 
 $('export').onclick = () => {
-  if (previewingMap() || validate(maps) || drag) return;
+  if (drag) return;
   const data = packageText(revision);
   if (!data) return;
   const link = document.createElement('a');
@@ -430,8 +476,8 @@ function saveWorldDraft() {
     } else if (!validate(maps)) {
       const base = remoteWorld ?? importedWorld ?? {revision: 0, maps: JSON.stringify(templates)};
       const draft = {
-        base, maps, revision, savedAt: Date.now(),
-        mapId: previewingMap() ? 'city_main' : mapId
+        base, maps, revision, authorRoutes, savedAt: Date.now(),
+        mapId
       };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
     }
@@ -452,7 +498,7 @@ function listWorldDrafts() {
       if (!key?.startsWith(draftPrefix) || key === draftKey) continue;
       try {
         const draft = JSON.parse(storage.getItem(key));
-        if (Number.isFinite(draft?.savedAt) && Object.hasOwn(templates, draft.mapId)) {
+        if (Number.isFinite(draft?.savedAt) && Object.hasOwn(draft.maps, draft.mapId)) {
           drafts.push({key, draft});
         }
       } catch {
@@ -485,8 +531,8 @@ function restoreWorldDraft() {
   try {
     draft = JSON.parse(window.localStorage.getItem(key));
     baseMaps = JSON.parse(draft.base.maps);
-    const complete = data => !validate(data) && Object.keys(data).length === Object.keys(templates).length;
-    if (!complete(draft.maps) || !complete(baseMaps) || !Object.hasOwn(templates, draft.mapId) ||
+    const complete = data => !validate(data) && completeWorld(data);
+    if (!complete(draft.maps) || !complete(baseMaps) || !Object.hasOwn(draft.maps, draft.mapId) ||
         !Number.isInteger(draft.revision) || draft.revision < 1 ||
         !Number.isInteger(draft.base.revision) || draft.base.revision < 0) throw Error();
   } catch {
@@ -501,12 +547,16 @@ function restoreWorldDraft() {
     }
     // Recovery can supply an offline baseline, never a GitHub write SHA.
     if (!current) {
-      importedWorld = {revision: draft.base.revision, maps: draft.base.maps};
+      importedWorld = {...draft.base};
+      delete importedWorld.sha;
       maps = baseMaps;
+      authorRoutes = routesFrom(importedWorld);
     }
     const before = snapshot();
     maps = deepEq(candidate.maps, maps) ? maps : candidate.maps;
-    mapId = draft.mapId;
+    authorRoutes = draft.authorRoutes === true || hasCustomMaps(draft.maps) ||
+      (current && routesFrom(current)) || false;
+    mapId = Object.hasOwn(maps, draft.mapId) ? draft.mapId : 'city_main';
     selected = firstPlacement();
     revision = Math.max(revision, draft.revision);
     resetView();
@@ -534,10 +584,101 @@ function discardWorldDraft() {
   }
 }
 
+let checkedRevisions = null;
+let checkFailed = false;
+
+const validRevision = value => Number.isSafeInteger(value) && value > 0;
+const validBundleId = value => typeof value === 'string' && /^[a-zA-Z0-9._-]{3,64}$/.test(value);
+
+async function checkRevisions() {
+  const button = $('revision-check');
+  if (button.disabled) return;
+  button.disabled = true;
+  checkedRevisions = null;
+  checkFailed = false;
+  renderRevisions();
+  try {
+    // Read a single immutable tree. Checking never replaces an editor base.
+    const {files, devSha} = await readStudioTree('main');
+    const [world, assets, dev] = await Promise.all([
+      readStudioJson(gitSha(files.get('content/maps/world.json'))),
+      readStudioDocument('assets', gitSha(files.get(STUDIO_PATHS.assets))),
+      devSha ? readStudioJson(devSha) : null,
+    ]);
+    if (!validRevision(world.revision)) throw Error();
+    if (devSha && (dev?.channel !== 'dev' || dev.schemaVersion !== 1 ||
+        !validRevision(dev.revision) || !validRevision(dev.minBuildCode) ||
+        !validBundleId(dev.bundleId) || !Array.isArray(dev.files) ||
+        !dev.files.some(file => file.path === 'content/maps/world.json') ||
+        !dev.files.some(file => file.path === STUDIO_PATHS.assets))) throw Error();
+    checkedRevisions = {world: world.revision, assets: assets.revision, dev};
+  } catch {
+    checkFailed = true;
+  } finally {
+    button.disabled = false;
+    renderRevisions();
+  }
+}
+
+function renderRevisions() {
+  const unknown = tr('Unknown', 'غير معروف');
+  const pair = (world, assets) =>
+    tr('Map ', 'الخريطة ') + (validRevision(world) ? world : '—') +
+    tr(' · Assets ', ' · الأصول ') + (validRevision(assets) ? assets : '—');
+  const assetBase = studioBases.get('assets');
+  const draft = pair((remoteWorld ?? importedWorld)?.revision, assetBase?.sha ? assetBase.data.revision : null);
+  $('revision-draft').textContent = draft +
+    (hasEdits() ? tr(' · Map edited', ' · تعديل الخريطة') : '') +
+    (studioDocumentDirty('assets') ? tr(' · Assets edited', ' · تعديل الأصول') : '');
+  const state = $('revision-check').disabled ? tr('Checking…', 'جارٍ التحقق…')
+    : checkFailed ? tr('Check failed. Retry.', 'تعذّر التحقق. أعد المحاولة.') : unknown;
+  const dev = checkedRevisions?.dev;
+  $('revision-published').textContent = checkedRevisions
+    ? pair(checkedRevisions.world, checkedRevisions.assets) : state;
+  const devLine = $('revision-dev');
+  devLine.textContent = checkedRevisions ? tr('No dev index', 'لا يوجد فهرس تطوير') : state;
+  devLine.title = '';
+  if (dev) {
+    const sha = /^[a-f0-9]{40}$/.test(dev.sourceCommit ?? '') ? dev.sourceCommit : '';
+    devLine.title = sha;
+    devLine.textContent = '#' + dev.revision + ' · ' + pair(dev.worldRevision, dev.manifestRevision) +
+      tr(' · Build ≥ ', ' · البناء ≥ ') + dev.minBuildCode +
+      tr(' · Schema ', ' · المخطط ') + dev.schemaVersion +
+      (sha ? tr(' · Source ', ' · المصدر ') + sha.slice(0, 8) : '');
+  }
+
+  const device = $('revision-device');
+  const input = $('revision-report').value?.trim();
+  device.textContent = tr('Active on Android · ', 'النشط على أندرويد · ') + unknown;
+  if (!input) return;
+  try {
+    const report = JSON.parse(input);
+    if (report.report !== 'sg-dev-v1' || !validBundleId(report.bundleId) ||
+        ![report.buildCode, report.revision, report.worldRevision, report.manifestRevision]
+          .every(validRevision)) throw Error();
+    device.textContent = tr('Reported by Android · Build ', 'تقرير أندرويد · البناء ') +
+      report.buildCode + ' · #' + report.revision + ' · ' +
+      pair(report.worldRevision, report.manifestRevision);
+    if (dev && validRevision(dev.worldRevision) && validRevision(dev.manifestRevision)) {
+      const matches = report.buildCode >= dev.minBuildCode && report.bundleId === dev.bundleId &&
+        report.revision === dev.revision && report.worldRevision === dev.worldRevision &&
+        report.manifestRevision === dev.manifestRevision;
+      device.textContent += matches ? tr(' · Matches dev', ' · يطابق التطوير')
+        : tr(' · Differs from dev', ' · يختلف عن التطوير');
+    }
+  } catch {
+    device.textContent = tr('Invalid Android report', 'تقرير أندرويد غير صالح');
+  }
+}
+
+$('delivery-revisions').ontoggle = renderRevisions;
+$('revision-report').oninput = renderRevisions;
+$('revision-check').onclick = checkRevisions;
+
 function updateGitControls() {
   const dirty = hasEdits();
-  const unavailable = previewingMap() || githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647;
-  $('github-publish').disabled = unavailable || !dirty || Boolean(validate(maps));
+  const unavailable = githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647;
+  $('github-publish').disabled = unavailable || !dirty || Boolean(validateDelivery(maps));
   $('github-auto').disabled = unavailable;
   $('github-disconnect').hidden = !githubToken;
   const state = $('github-state');
@@ -567,7 +708,7 @@ function stopAutoPublish() {
 
 function schedulePublish(numberField) {
   clearPublishTimer();
-  if (previewingMap() || !$('github-auto').checked || githubBusy ||
+  if (!$('github-auto').checked || githubBusy ||
       (!numberField && $('github-publish').disabled)) {
     if (gitEnabled) updateGitControls();
     return;
@@ -629,10 +770,12 @@ async function readPublishedWorld() {
   const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
   if (bytes.length !== file.size) throw Error();
   const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
-  if (Object.keys(data).length !== 3 || ![1, 2, 3, 4].includes(data.schemaVersion) ||
+  if (Object.keys(data).length !== 3 || ![1, 2, 3, 4, 5].includes(data.schemaVersion) ||
       !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647 ||
-      validate(data.maps) || Object.keys(data.maps).length !== Object.keys(templates).length) throw Error();
-  return {revision: data.revision, sha: file.sha, maps: JSON.stringify(data.maps)};
+      validate(data.maps) || !completeWorld(data.maps) ||
+      (hasCustomMaps(data.maps) && !routesFrom(data)) ||
+      (routesFrom(data) && validateDelivery(data.maps, true))) throw Error();
+  return {revision: data.revision, schemaVersion: data.schemaVersion, sha: file.sha, maps: JSON.stringify(data.maps)};
 }
 
 async function loadPublishedWorld() {
@@ -647,7 +790,8 @@ async function loadPublishedWorld() {
   try {
     remoteWorld = await readPublishedWorld();
     maps = JSON.parse(remoteWorld.maps);
-    if (previewingMap()) mapId = 'city_main';
+    authorRoutes = routesFrom(remoteWorld);
+    if (!Object.hasOwn(maps, mapId)) mapId = 'city_main';
     resetView();
     revision = remoteWorld.revision + 1;
     past.length = future.length = 0;
@@ -666,10 +810,12 @@ async function loadPublishedWorld() {
 
 function reviewWorldConflict(base, incoming) {
   const local = structuredClone(maps);
+  const localAuthored = authorRoutes;
   const remote = JSON.parse(incoming.maps);
   const original = base ? JSON.parse(base.maps) : templates;
   openMergeDialog({maps: original}, {maps: local}, {maps: remote}, merged => {
-    if (githubBusy || (remoteWorld ?? importedWorld) !== base || !deepEq(maps, local) || validate(merged.maps)) {
+    if (githubBusy || (remoteWorld ?? importedWorld) !== base || !deepEq(maps, local) ||
+        authorRoutes !== localAuthored || validate(merged.maps)) {
       status(tr('Draft changed or merge invalid. Review your edits and retry.',
         'تغيّرت المسودة أو تعذّر الدمج. راجع التعديلات وحاول من جديد.'), true);
       return;
@@ -681,11 +827,13 @@ function reviewWorldConflict(base, incoming) {
     revision = Math.max(revision, incoming.revision + 1);
     past.length = future.length = 0;
     gitIssue = '';
-    if (previewingMap()) mapId = 'city_main';
+    if (!Object.hasOwn(maps, mapId)) mapId = 'city_main';
     resetView();
     maps = remote;
+    authorRoutes = routesFrom(incoming);
     const before = snapshot();
     maps = deepEq(merged.maps, remote) ? remote : merged.maps;
+    authorRoutes = routesFrom(incoming) || localAuthored;
     commit(before);
     if (maps === remote) saveWorldDraft();
     if (hasEdits()) status(tr('Merged draft ready for review.', 'المسودة المدمجة جاهزة للمراجعة.'));
@@ -693,7 +841,7 @@ function reviewWorldConflict(base, incoming) {
 }
 
 async function publishWorld() {
-  if (drag || previewingMap() || $('github-publish').disabled) return;
+  if (drag || $('github-publish').disabled) return;
   if (studioPublishing) {
     if ($('github-auto').checked) schedulePublish();
     else status(tr('A GitHub operation is in progress.', 'المزامنة مع GitHub قيد التنفيذ.'), true);
@@ -708,6 +856,7 @@ async function publishWorld() {
   const data = packageText(next);
   if (!data) return;
   const submitted = JSON.stringify(maps);
+  const {schemaVersion} = JSON.parse(data);
   const bytes = new TextEncoder().encode(data);
   githubBusyState(true);
   status(tr('Publishing to GitHub…', 'جارٍ النشر على GitHub…'));
@@ -723,7 +872,7 @@ async function publishWorld() {
       message = tr('GitHub denied access. Check the token’s repository and Contents write permission.', 'رفض GitHub الوصول. تحقق من المستودع وصلاحية الكتابة للمحتويات.');
     } else if (response.status === 409 || response.status === 422) {
       const incoming = await readPublishedWorld();
-      if (incoming.revision === next && incoming.maps === submitted) {
+      if (incoming.revision === next && incoming.schemaVersion === schemaVersion && incoming.maps === submitted) {
         remoteWorld = incoming;
         revision = Math.max(revision, next + 1);
         failed = false;
@@ -739,7 +888,7 @@ async function publishWorld() {
       if (!response.ok) throw Error();
       const result = await response.json();
       if (!/^[0-9a-f]{40}$/.test(result.content?.sha)) throw Error();
-      remoteWorld = {revision: next, sha: result.content.sha, maps: submitted};
+      remoteWorld = {revision: next, schemaVersion, sha: result.content.sha, maps: submitted};
       revision = Math.max(revision, next + 1);
       failed = false;
       message = tr('Published revision ', 'تم نشر الإصدار ') + next;
@@ -784,7 +933,7 @@ function line(points, color, width = 1) {
 
 function marker(id, center, scale) {
   const spawn = Object.hasOwn(active().spawns, id);
-  const door = id.endsWith('_gate');
+  const door = !spawn && (id.endsWith('_gate') || Object.hasOwn(active().doors ?? {}, id));
   const style = spawn ? null : objectStyle(id, active().objects[id]);
   const color = spawn || outsideMap(style.position) ? '#f4c775' : door ? '#72eedb' : '#c6aafa';
   const icons = {tree: '♠', building: '⌂', gateArch: '⋂', rock: '♦', banner: '⚑'};
@@ -793,7 +942,7 @@ function marker(id, center, scale) {
   ctx.translate(...center);
   if (door) {
     ctx.beginPath();
-    const r = scale * rules().doorRadius;
+    const r = scale * (active().doors?.[id]?.radius ?? rules().doorRadius);
     ctx.ellipse(0, 0, r, r * 0.66, 0, 0, 2 * Math.PI);
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = color;
@@ -878,6 +1027,14 @@ function draw() {
   }
   drawArtAndZones(screen, scale, painted);
   if (mode !== 'scene' || walker) return;
+  for (const [gate, route] of Object.entries(map.doors ?? {})) {
+    if (route?.targetMapId !== mapId || !Object.hasOwn(map.objects, gate) ||
+        !Object.hasOwn(map.spawns, route.targetSpawnId) ||
+        (selected !== gate && selected !== route.targetSpawnId)) continue;
+    ctx.setLineDash([6, 5]);
+    line([screen(coordinates(map.objects[gate])), screen(map.spawns[route.targetSpawnId])], '#72eedb', 2);
+    ctx.setLineDash([]);
+  }
   for (const [id, p] of placements()) {
     const center = screen(p);
     if (id !== selected && center[0] >= -32 && center[0] <= width + 32 &&
@@ -931,7 +1088,7 @@ canvas.onpointerup = event => {
 };
 canvas.onpointercancel = () => {
   if (!drag) return;
-  if (drag.before) ({maps, preview} = drag.before);
+  if (drag.before) ({maps, authorRoutes} = drag.before);
   draftZone = null;
   drag = null;
   refresh();

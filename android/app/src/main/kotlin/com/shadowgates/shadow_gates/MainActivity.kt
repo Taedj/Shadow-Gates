@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var apkUpdater: GitHubApkUpdater? = null
     private var soundPool: SoundPool? = null
+    private var bundleSounds: BundleSounds? = null
     private val soundIds = mutableMapOf<String, Int>()
     private val loadingClips = mutableMapOf<Int, Pair<String, MethodChannel.Result>>()
     private val soundTimeouts = Handler(Looper.getMainLooper())
@@ -28,7 +29,16 @@ class MainActivity : FlutterActivity() {
         apkUpdater = GitHubApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shadow_gates/maps")
             .setMethodCallHandler { call, result ->
-                if (call.method != "pick") {
+                if (call.method == "bundleStorage") {
+                    @Suppress("DEPRECATION")
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    @Suppress("DEPRECATION")
+                    val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                    result.success(mapOf(
+                        "directory" to java.io.File(noBackupFilesDir, "dev-bundles").absolutePath,
+                        "versionCode" to code,
+                    ))
+                } else if (call.method != "pick") {
                     result.notImplemented()
                 } else if (pending != null) {
                     result.error("busy", "A picker is already open", null)
@@ -55,7 +65,13 @@ class MainActivity : FlutterActivity() {
             .build()
         val pool = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attrs).build()
         soundPool = pool
+        val bundles = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            BundleSounds(pool, cacheDir)
+        } else null
+        bundleSounds = bundles
         pool.setOnLoadCompleteListener { loadedPool, id, status ->
+            if (loadedPool !== soundPool) return@setOnLoadCompleteListener
+            bundles?.onLoaded(id, status)
             val (clip, reply) = loadingClips.remove(id) ?: return@setOnLoadCompleteListener
             if (status == 0) {
                 soundIds.put(clip, id)?.let { previous -> loadedPool.unload(previous) }
@@ -77,11 +93,24 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "play" -> {
                         val clip = call.argument<String>("clip")
-                        val id = if (clip != null) soundIds[clip] else null
+                        val id = clip?.let { bundles?.get(it) ?: soundIds[it] }
                         if (id != null) {
                             pool.play(id, 0.85f, 0.85f, 1, 0, 1.0f)
                         }
                         result.success(null)
+                    }
+                    "loadBundle" -> {
+                        val clips = call.argument<Map<String, ByteArray>>("clips")
+                        val activate = call.argument<Boolean>("activate")
+                        if (bundles == null) {
+                            result.notImplemented()
+                        } else if (activate == null || clips == null || clips.any { (clip, bytes) ->
+                            clip !in allowedClips || bytes.size !in 44..2_000_000
+                        }) {
+                            result.error("invalid_clip", "Invalid sound bundle", null)
+                        } else {
+                            bundles.load(clips, activate, result)
+                        }
                     }
                     "loadOverride" -> {
                         val clip = call.argument<String>("clip")
@@ -118,6 +147,8 @@ class MainActivity : FlutterActivity() {
         soundTimeouts.removeCallbacksAndMessages(null)
         loadingClips.values.forEach { it.second.error("closed", "Audio stopped", null) }
         loadingClips.clear()
+        bundleSounds?.close()
+        bundleSounds = null
         soundPool?.release()
         soundPool = null
         soundIds.clear()

@@ -6,11 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data: blob: https://raw.githubusercontent.com; media-src 'self' file: data: blob: https://raw.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
-  <link rel="stylesheet" href="editor.css?v=12">
-  <script src="builder.js?v=13" defer></script>
-  <script src="studio.js?v=16" defer></script>
-  <script src="editor.js?v=14" defer></script>
-  <script src="engine_studio.js?v=6" defer></script>
+  <link rel="stylesheet" href="editor.css?v=15">
+  <script src="builder.js?v=15" defer></script>
+  <script src="studio.js?v=21" defer></script>
+  <script src="editor.js?v=17" defer></script>
+  <script src="engine_studio.js?v=8" defer></script>
   <script src="play_and_merge.js?v=8" defer></script>
 </head>
 <body>
@@ -60,11 +60,26 @@
         <option value="city_main" data-ar="المدينة الرئيسية">Main City</option>
         <option value="wilderness_north" data-ar="البرية الشمالية">Northern Wilderness</option>
       </select>
-      <button id="add-map-btn" type="button" data-ar="+ خريطة تجريبية لهذه الصفحة">+ New map (tab preview)</button>
+      <button id="add-map-btn" type="button" data-ar="+ خريطة جديدة">+ New map</button>
+      <button id="map-background" type="button" data-ar="خلفية الخريطة في الأصول">Map background in Assets</button>
+      <button id="delete-map-btn" type="button" hidden data-ar="حذف الخريطة">Delete map</button>
+      <small data-ar="تُضاف بوابتان للذهاب والعودة. يتطلب السفر المخصص بناء اللعبة 14 أو أحدث.">New maps include two-way travel. Custom routes require game build 14+.</small>
       <div class="pair">
         <label><span data-ar="العرض">Width</span><input id="width" type="number" min="64" max="512"></label>
         <label><span data-ar="الارتفاع">Height</span><input id="height" type="number" min="64" max="512"></label>
       </div>
+      </section>
+      <section id="travel-tools">
+        <h2 data-ar="بوابات السفر ونقاط الوصول">Travel gates &amp; spawns</h2>
+        <div class="pair">
+          <button id="add-gate-btn" type="button" data-ar="+ بوابة">+ Add gate</button>
+          <button id="add-spawn-btn" type="button" data-ar="+ نقطة وصول">+ Add spawn</button>
+        </div>
+        <p id="door-linker-hint" data-ar="اسحب البوابة ونقطة الوصول في المشهد. اختر الخريطة الحالية أو خريطة أخرى ثم نقطة الوصول. أضف بوابة ثانية للعودة.">Drag gates and spawns in Scene. Choose this map or another map, then an arrival. Add another gate for the return trip.</p>
+        <details id="door-linker">
+          <summary data-ar="ربط الأبواب">Door linker</summary>
+          <div id="door-linker-list"></div>
+        </details>
       </section>
       <div id="scene-tree">
       <h2 data-ar="العناصر">Objects</h2>
@@ -73,7 +88,6 @@
       <div id="objects"></div>
       <h2 data-ar="نقاط الوصول">Spawn points</h2>
       <div id="spawns"></div>
-      <button id="add-spawn-btn" type="button" data-ar="+ إضافة نقطة وصول">+ Add Spawn</button>
       </div>
       <section id="zone-tree" hidden>
         <h2 data-ar="المناطق الصلبة">Solid zones</h2>
@@ -88,12 +102,9 @@
         <label><span data-ar="مدى التفاعل مع الأبواب">Door interaction radius</span><input id="doorRadius" type="number" min="0.1" max="64" step="any"></label>
         <label><span data-ar="مدى اكتشاف المعالم">Landmark discovery radius</span><input id="discoveryRadius" type="number" min="0" max="512" step="any"></label>
         <button id="reset-rules" data-ar="استعادة قواعد الخريطة">Reset map rules</button>
-        <h2 data-ar="ربط الأبواب للتجربة في هذه الصفحة فقط">Door linker (tab preview only)</h2>
-        <div id="door-linker-list"></div>
-        <button id="add-gate-btn" type="button" data-ar="+ إضافة بوابة">+ Add Gate</button>
       </section>
       <section id="assets-tree" hidden>
-        <h2 data-ar="تصنيف الأصول">Asset categories</h2>
+        <h2 data-ar="أنواع الأصول">Asset types</h2>
         <div class="cat-list">
           <button type="button" data-asset-cat="all" aria-pressed="true" data-ar="الكل">All</button>
           <button type="button" data-asset-cat="maps" aria-pressed="false" data-ar="الخرائط">Maps</button>
@@ -106,6 +117,14 @@
           <button type="button" data-asset-cat="audio" aria-pressed="false" data-ar="الأصوات">Audio</button>
         </div>
 
+        <h2 data-ar="تصنيفاتي">My categories</h2>
+        <div id="asset-categories" class="cat-list"></div>
+        <button id="category-add" type="button" data-ar="+ تصنيف جديد">+ Add category</button>
+        <div class="studio-btn-row" id="category-actions" hidden>
+          <button id="category-edit" type="button" data-ar="تعديل">Edit</button>
+          <button id="category-delete" class="danger" type="button" data-ar="حذف">Delete</button>
+        </div>
+        <button id="category-publish" type="button" hidden data-ar="نشر التصنيفات">Publish categories</button>
         <button id="asset-export-file" type="button" hidden data-ar="حفظ الملف المجهّز ↓">Save staged file ↓</button>
       </section>
       <section id="catalogs-tree" hidden>
@@ -153,8 +172,9 @@
       <section id="assets-panel" hidden>
         <div class="studio-bar">
           <input id="asset-search" type="search" placeholder="Search assets / ابحث عن أصل…" autocomplete="off">
-          <button id="asset-add-variant" type="button" data-ar="+ زي / هيئة">+ Outfit / Variant</button>
+          <button id="asset-add" class="primary" type="button" data-ar="+ إضافة أصل">+ Add asset</button>
         </div>
+        <div id="asset-removals"></div>
         <div id="asset-grid" class="asset-grid"></div>
       </section>
       <section id="catalogs-panel" hidden>
@@ -255,6 +275,7 @@
         <label>Y<input id="y" type="number" step="any"></label>
       </div>
       <p id="hint"></p>
+      <button id="delete-spawn-btn" type="button" data-ar="حذف نقطة الوصول" hidden>Remove spawn</button>
       <section id="object-controls" hidden>
         <label><span data-ar="النوع">Type</span>
           <select id="kind">
@@ -359,7 +380,24 @@
         <h2 data-ar="تعديل الأصل">Asset Inspector</h2>
         <h3 id="asset-title"></h3>
         <code id="asset-id"></code>
+        <div class="studio-btn-row">
+          <button id="asset-edit" type="button" data-ar="تعديل">Edit</button>
+          <button id="asset-duplicate" type="button" data-ar="نسخ">Duplicate</button>
+          <button id="asset-delete" type="button" class="danger" data-ar="حذف">Delete</button>
+        </div>
         <p id="asset-support" hidden></p>
+        <label id="asset-anim-wrap" hidden><span data-ar="حالة الحركة">Animation state</span>
+          <select id="asset-anim-state">
+            <option value="" data-ar="ثابت (افتراضي)">Static (base)</option>
+            <option value="idle" data-ar="سكون (Idle)">Idle</option>
+            <option value="walk" data-ar="مشي (Walk)">Walk</option>
+            <option value="attack" data-ar="هجوم (Attack)">Attack</option>
+            <option value="dash" data-ar="اندفاع (Dash)">Dash</option>
+            <option value="hit" data-ar="إصابة (Hit)">Hit</option>
+            <option value="death" data-ar="موت (Death)">Death</option>
+          </select>
+        </label>
+        <section id="asset-settings">
         <div id="asset-dropzone" class="dropzone checker">
           <div id="asset-zone-ref" class="zone-ref-oval" hidden title="Reference ground shadow"></div>
           <div id="asset-frame">
@@ -379,17 +417,6 @@
           <button id="asset-clean-black" type="button" data-ar="إزالة أسود">No Black BG</button>
           <button id="asset-opt-webp" type="button" data-ar="ضغط WebP">WebP</button>
         </div>
-        <label id="asset-anim-wrap" hidden><span data-ar="حالة الحركة">Animation state</span>
-          <select id="asset-anim-state">
-            <option value="" data-ar="ثابت (افتراضي)">Static (base)</option>
-            <option value="idle" data-ar="سكون (Idle)">Idle</option>
-            <option value="walk" data-ar="مشي (Walk)">Walk</option>
-            <option value="attack" data-ar="هجوم (Attack)">Attack</option>
-            <option value="dash" data-ar="اندفاع (Dash)">Dash</option>
-            <option value="hit" data-ar="إصابة (Hit)">Hit</option>
-            <option value="death" data-ar="موت (Death)">Death</option>
-          </select>
-        </label>
         <div id="asset-sheet-wrap" hidden>
           <div class="pair">
             <label>Cols<input id="asset-cols" type="number" min="1" max="64" value="1"></label>
@@ -407,12 +434,13 @@
         </div>
         <label id="asset-scale-wrap"><span data-ar="المقياس">Scale</span><input id="asset-scale" type="number" min="0.1" max="4" step="0.05" value="1"></label>
         <p id="asset-sha" class="mono-note"></p>
-        <label><span data-ar="وصف توليد الصورة (AI)">AI generation prompt</span>
+        <label><span data-ar="وصف التوليد بالذكاء الاصطناعي">AI generation prompt</span>
           <textarea id="asset-prompt" rows="4" readonly></textarea>
         </label>
-        <label class="toggle"><input id="asset-style-lock" type="checkbox" checked> <span data-ar="تثبيت أسلوب الرسم الموحد">Style Lock prefix</span></label>
-        <button id="asset-copy-prompt" type="button" data-ar="نسخ وصف الصورة">Copy AI prompt</button>
+        <label id="asset-style-lock-wrap" class="toggle"><input id="asset-style-lock" type="checkbox" checked> <span data-ar="تثبيت أسلوب الرسم الموحد">Style Lock prefix</span></label>
+        <button id="asset-copy-prompt" type="button" data-ar="نسخ وصف التوليد">Copy AI prompt</button>
         <button id="asset-master-open" type="button" hidden data-ar="⊞ ربط الحركات من صورة واحدة (Atlas)">⊞ Map Master Sheet Cells</button>
+        </section>
 
       </section>
       <hr>
@@ -444,8 +472,60 @@
         <div id="revision"></div>
       </section>
       </section>
+      <details id="delivery-revisions">
+        <summary data-ar="إصدارات المحتوى">Content revisions</summary>
+        <dl>
+          <dt data-ar="أساس المسودة">Draft base</dt>
+          <dd id="revision-draft"></dd>
+          <dt data-ar="المنشور على GitHub عند آخر تحقق">GitHub at last check</dt>
+          <dd id="revision-published"></dd>
+          <dt data-ar="حزمة التطوير">Development bundle</dt>
+          <dd id="revision-dev"></dd>
+        </dl>
+        <button type="button" id="revision-check" data-ar="تحقق من GitHub">Check GitHub</button>
+        <p data-ar="في إعدادات نسخة التطوير على أندرويد، انسخ الإصدارات النشطة والصق التقرير هنا للمقارنة داخل هذه الصفحة.">In Android debug Settings, copy active revisions. Paste the report here to compare in this tab.</p>
+        <label><span data-ar="تقرير أندرويد">Android report</span>
+          <input type="text" id="revision-report" dir="ltr" autocomplete="off" spellcheck="false" maxlength="512">
+        </label>
+        <p id="revision-device" role="status"></p>
+      </details>
     </aside>
   </main>
+  <dialog id="asset-dialog" class="library-dialog" aria-labelledby="asset-dialog-title">
+    <form id="asset-form">
+      <h3 id="asset-dialog-title"></h3>
+      <label><span data-ar="نوع الأصل">Asset type</span><select id="asset-type"></select></label>
+      <label><span data-ar="مكان الاستخدام">Use for</span><select id="asset-target"></select></label>
+      <label id="asset-class-wrap"><span data-ar="فئة الصياد">Hunter class</span><select id="asset-class"></select></label>
+      <label id="asset-slug-wrap"><span data-ar="معرّف ثابت (a–z، 0–9، _)">Stable ID (a–z, 0–9, _)</span>
+        <input id="asset-slug" dir="ltr" maxlength="32" autocomplete="off">
+      </label>
+      <code id="asset-key" dir="ltr"></code>
+      <p id="asset-binding"></p>
+      <label><span data-ar="اسم العرض (اختياري)">Display name (optional)</span>
+        <input id="asset-name" dir="auto" maxlength="64">
+      </label>
+      <label><span data-ar="التصنيف">Category</span><select id="asset-group"></select></label>
+      <p id="asset-error" role="alert"></p>
+      <footer>
+        <button id="asset-cancel" type="button" data-ar="إلغاء">Cancel</button>
+        <button id="asset-save" type="submit" class="primary"></button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="category-dialog" class="library-dialog" aria-labelledby="category-title">
+    <form id="category-form">
+      <h3 id="category-title"></h3>
+      <label><span data-ar="اسم التصنيف">Category name</span>
+        <input id="category-name" dir="auto" required maxlength="48">
+      </label>
+      <p id="category-error" role="alert"></p>
+      <footer>
+        <button id="category-cancel" type="button" data-ar="إلغاء">Cancel</button>
+        <button type="submit" class="primary" data-ar="حفظ">Save</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="github-auth">
     <form method="dialog" autocomplete="off">
       <h2 data-ar="صلاحية النشر على GitHub">GitHub publishing access</h2>

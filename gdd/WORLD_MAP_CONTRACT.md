@@ -95,6 +95,19 @@ The sample sizes are starting values for playtesting. The city is 64 × 64 units
 }
 ```
 
+## Game Builder exchange v5
+
+Build 14 (1.0.13) supports independent travel gates and arrivals on the two original maps and any additional maps. Build 13 supported custom maps with travel between maps only.
+
+1. In **Scene** or **Map rules**, select the destination map. Use **+ Add spawn** for each arrival. Drag each point or edit its X and Y. The Builder assigns a distinct ID.
+2. Select the source map and choose **+ Add gate**. Move the gate in Scene. In **Door linker**, choose **This map** or another map and select an **Arrival spawn**. Set the interaction radius if needed. A new manual gate starts unlinked. Each gate has one destination and several gates can share an arrival.
+3. Use **Show arrival** to select the destination in Scene. A dashed line connects the selected gate or spawn to its links on this map. Travel requires an explicit action in the game. Add another gate for a return trip. **Unlink** keeps the arch. **Restore route** reverses an override on an original gate. Reassign incoming gates before deleting a spawn.
+4. **+ New map** still adds a 96 × 96 map with automatic entrance and return gates. Review links before **Publish map** on the hosted Builder or **Export for Android** locally. Verify the world revision on Android build 14 or later and use the travel button near each gate.
+
+Both bundled maps are required. Additional maps are optional. Each custom map has a `start` spawn and explicit styled objects. Each `doors` entry uses its gate object ID as the key and stores `targetMapId`, `targetSpawnId` and an optional `radius` from 0.1 to 64 (default 2). A route on a bundled travel gate replaces the default. Clearing that override restores the default. Custom gates and referenced arrivals must be on clear walkable ground. New maps require a directed path from and back to the city. Graph checks cannot prove that every route is walkable around obstacles. Use Test walk to check the approach.
+
+The existing 64 KiB world limit applies. Worlds with authored routes, extra arrivals or new maps use schema 5. Basic edits retain schemas 2–4. Build 12 rejects schema 5 and falls back to cached or bundled maps. Dev packages with schema 5 require minimum build 14. Reverting to an earlier world requires a higher revision. If the active map disappears, the hunter returns to the city. [Shared fixture](../test/fixtures/engine/three_maps.json)
+
 ## Game Builder exchange v4
 
 The [current reader](../lib/core/models/world_map_patch.dart) accepts schemas 1–4. The editor chooses schema 4 for extended zone metadata or geometry such as an ellipse, hollow shape or exterior boundary. The [reviewed delivery snapshot](https://github.com/Taedj/Shadow-Gates/blob/804988a3e575c2a05406f7161feb6524789d619d/content/maps/world.json) contains schema 4, revision 13. Both existing maps still share a 64 KiB UTF-8 limit. Build 5 supports up to schema 3.
@@ -102,6 +115,8 @@ The [current reader](../lib/core/models/world_map_patch.dart) accepts schemas 1�
 Use **Collision → Circle / Box / Chain Line / Pen** and **Attach to** for fixed or object-local bodies. For circles and ellipses, use **Radius X** and **Radius Y**. Editing Y converts a circle into an ellipse. **Wall width** applies to walls and hollow polygons. The runtime transforms points by anchor position and scale. Only `solid` and `boundary` block movement. The editor stores `no_combat`, `trigger` and `spawn_zone` as metadata pending gameplay handlers. [SolidZone](../lib/core/models/solid_zone.dart) · [Engine plan](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
 
 ### Scene and Assets
+
+The local asset library derives one background slot per authored map. **Scene → Map background in Assets → Choose file** selects `world.<mapId>.bg`. For example, `shadow_forest` uses `world.shadow_forest.bg`. Check the framing in Scene. Publish the map and the asset separately. Build 14 supports custom maps. Removing the image restores the terrain fallback after a complete asset refresh. Removing a map keeps its artwork in the library for review.
 
 In the local Builder, use **Scene → Objects → select an object → Open object slot in Assets**. Choose an image, set the ground anchor and return to **Scene** to check the displayed slot. Select a spawn from the list first to drag it independently when it shares a position with a gate.
 
@@ -125,8 +140,8 @@ Android debug build 5 reads schemas 1, 2 and 3. The [Game Builder](https://taedj
 - **Scene** · Add a circular body matching the prop footprint or draw a custom hitbox. Select a pine, stone fountain or dungeon portal appearance on the matching object type. A visual portal has no travel link of its own.
 - **Collision** · Use Circle, Box, Line or Pen. A filled pen stroke closes into a polygon. An open stroke becomes a wall. Select to drag the shape or its handles. Change attachment and size, disable a body, delete it, undo or redo. The wheel zooms and right-drag pans.
 - **Gameplay** · Set `rules.speed` (0.1–5, default 1), `combat` (boolean), `doorRadius` (0.1–64, default 2), `discoveryRadius` (0–512, default 5) `terrain` (city, stone or grass), `weather` (preset ID) and `weatherDensity` (0–1). Defaults use the original scene behavior. Movement speed affects overworld walking and dashes.
-- **Preview routes** · Local **New map** drafts use `size` and live only in the current tab. **Door linker** targets an existing spawn. Export and auto-publish use only the two bundled maps and their original travel contract.
-- **Map recovery** · The local Builder saves valid edits and the original two-map base in local storage per tab. Open a clean tab at the same location, choose **Map drafts from other tabs → Restore copy**, review any conflicts and publish manually. The original draft remains available until deleted. If storage is unavailable, use **Export for Android**. Recovery covers map JSON only.
+- **Legacy maps** · Use **Scene → Spawn points → Remove spawn** or **Map rules → Door linker → Remove old link** to repair unsupported legacy two-map drafts. For new routes use [schema 5](#game-builder-exchange-v5).
+- **Map recovery** · The local Builder saves valid edits and the original loaded base in local storage per tab. Open a clean tab at the same location, choose **Map drafts from other tabs → Restore copy**, review any conflicts and publish manually. The original draft remains available until deleted. If storage is unavailable, use **Export for Android**. Recovery covers map JSON only.
 - **Test walk** · Drag or use arrows to check clearance. The preview samples small steps. Android sweeps a 0.36-unit player radius along each movement and slides along edges. **Show Hitboxes** reveals the active shapes. A blocked arrival searches nearby walkable space. If the search finds no free point, movement stays blocked until the map is corrected or restored.
 
 Each map can have a `solids` array. Circles use one center point, walls use at least two vertices and a half-width radius, and polygons use at least three points and zero radius. The builder stores boxes as polygons. The following two entries illustrate a fixed wall and an object-local circle.

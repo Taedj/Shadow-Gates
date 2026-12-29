@@ -14,7 +14,11 @@ enum BundleStageStatus {
 }
 
 class ContentSnapshot {
-  const ContentSnapshot({required this.bundle, required this.files});
+  ContentSnapshot({required this.bundle, required Map<String, Uint8List> files})
+    : files = Map.unmodifiable({
+        for (final file in files.entries)
+          file.key: Uint8List.fromList(file.value).asUnmodifiableView(),
+      });
 
   final ContentBundle bundle;
   final Map<String, Uint8List> files;
@@ -104,33 +108,43 @@ class ContentBundleManager {
     for (final file in candidate.files) {
       final Uint8List bytes;
       try {
-        bytes = await fetchFile(file.path);
+        final downloaded = await fetchFile(file.path);
+        if (downloaded.length != file.bytes) {
+          return BundleStageResult(
+            status: BundleStageStatus.failedDigest,
+            error:
+                'Size mismatch for ${file.path}: got ${downloaded.length}, expected ${file.bytes}.',
+          );
+        }
+        bytes = Uint8List.fromList(downloaded);
       } catch (e) {
         return BundleStageResult(
           status: BundleStageStatus.failedDownload,
           error: 'Download failed for ${file.path}: $e',
         );
       }
-      if (bytes.length != file.bytes) {
+      final String actualSha;
+      try {
+        actualSha = (await computeSha256(bytes.asUnmodifiableView()))
+            .toLowerCase();
+      } catch (e) {
         return BundleStageResult(
           status: BundleStageStatus.failedDigest,
-          error:
-              'Size mismatch for ${file.path}: got ${bytes.length}, expected ${file.bytes}.',
+          error: 'Digest verification failed for ${file.path}: $e',
         );
       }
-      final actualSha = (await computeSha256(bytes)).toLowerCase();
       if (actualSha != file.sha256) {
         return BundleStageResult(
           status: BundleStageStatus.failedDigest,
           error: 'Digest mismatch for ${file.path}.',
         );
       }
-      stagedFiles[file.path] = Uint8List.fromList(bytes);
+      stagedFiles[file.path] = bytes;
     }
 
     final nextSnapshot = ContentSnapshot(
       bundle: candidate,
-      files: Map.unmodifiable(stagedFiles),
+      files: stagedFiles,
     );
     final result = _commitTail.then((_) => _commit(nextSnapshot));
     _commitTail = result.then<void>((_) {});

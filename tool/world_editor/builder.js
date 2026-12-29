@@ -86,14 +86,14 @@ function validLayer(map) {
 
 // Attached vertices use object-local ground units. Scaling and moving a prop
 // therefore moves its collision without rewriting the original drawing.
-function anchorTransform(id) {
+function anchorTransform(id, map = active()) {
   if (!id) return {position: [0, 0], scale: 1};
-  const style = objectStyle(id, active().objects[id]);
+  const style = objectStyle(id, map.objects[id]);
   return {position: style.position, scale: clampMetric(style.scale, 8)};
 }
 
-function worldZone(zone) {
-  const {position, scale} = anchorTransform(zone.objectId);
+function worldZone(zone, map = active()) {
+  const {position, scale} = anchorTransform(zone.objectId, map);
   return {
     ...zone,
     radius: zone.radius * scale,
@@ -139,6 +139,7 @@ function refreshBuilder() {
   $('scene-tree').hidden = $('scene-inspector').hidden = mode !== 'scene';
   $('zone-tree').hidden = $('zone-inspector').hidden = mode !== 'collision';
   $('rules-tree').hidden = $('game-inspector').hidden = mode !== 'gameplay';
+  $('travel-tools').hidden = mode !== 'scene' && mode !== 'gameplay';
   $('drawing-tools').hidden = mode !== 'collision' || !!walker;
   $('walk-hint').hidden = !walker;
   $('test-walk').textContent = walker ? tr('■ Stop', '■ إيقاف') : tr('▷ Test walk', '▷ تجربة المشي');
@@ -146,7 +147,7 @@ function refreshBuilder() {
   $('fit').textContent = Math.round(viewZoom * 100) + '%';
   if (typeof refreshStudio === 'function') refreshStudio();
   if (['assets', 'catalogs', 'prefabs', 'waves', 'quests'].includes(mode)) return;
-  if (mode === 'gameplay' && typeof renderDoorLinker === 'function') renderDoorLinker();
+  if (!$('travel-tools').hidden && typeof renderDoorLinker === 'function') renderDoorLinker();
   const config = rules();
   const speed = $('speed');
   speed.title = tr(speed.dataset.helpEn, speed.dataset.helpAr);
@@ -943,7 +944,7 @@ function toggleWalking() {
   if (drag) return;
   if (walker) stopWalking();
   else {
-    walker = {solids: zones().filter(enabled).map(worldZone), point: null};
+    walker = {solids: zones().filter(enabled).map(zone => worldZone(zone)), point: null};
     const spawnId = Object.keys(templates[mapId]?.spawns ?? active().spawns)[0];
     walker.point = previewArrival(clampPoint(active().spawns[spawnId]));
     canvas.focus({preventScroll: true});

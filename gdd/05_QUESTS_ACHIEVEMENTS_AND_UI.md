@@ -48,6 +48,7 @@
 | `QuestPanel` | 3 Tabs: **Quests** (Daily Trial/Streak + Silver→Gold + `Q0.1–Q3.1`), **Achievements** (7 milestones), **Codex** (World Lore & Bestiary) |
 | `ShopPanel` | Fair-Play guarantee banner, Daily Gift, Hunter Pass card + horizontal **Free Rewards Track (Lv.1–5)**, Relic Altar (pity counter), 4 Prestige Auras |
 | `SettingsPanel` | Language switch, Smart Auto-Aim, Haptic Vibration, Sound Effects, Show Hitboxes (player footprint and active map solids in the overworld), Reset Progress. Android debug hub sessions show the active world source and revision, a refresh icon, next-launch updates, JSON import and a preview restore icon. |
+| [Development bundle Settings](GITHUB_CONTENT_DELIVERY_PLAN.md#compare-revisions-in-the-builder) | In opt-in debug builds the AR/EN panel shows the active bundle, map, assets and any revision queued for the next launch. Copy the active report to compare with the Builder. Copy is available after bundle activation and outside a private map preview. In-session map Apply belongs to the independent loader path. |
 | `StoryDialogCard` | Slim translucent top-edge one-time narrative card |
 | `DebugOverlay` (`F9`) | Entity counts, **Mobile 19.5:9 Frame Preview**, Hitboxes, `+Resources`, `Level Up`, `Spawn Boss`, `Clear Wave`, `Drop ARISE`, `Epic Loot`, **Co-op connect/room/shared Boss HP** |
 
@@ -61,11 +62,13 @@
 
 The portrait widget reads the current class portrait with a monarch fallback. The fourteen Builder HUD frame, equipment and currency slots are preview-only. [Asset coverage](../audit/BUILDER_ASSET_REVIEW.md)
 
+In the local Builder, **Assets → + Add asset → Characters** offers available portraits, hunter sprites and **Outfit / Variant**. Custom categories organize cards across types. Choose **HUD** to preview interface art. [Library workflow](../audit/BUILDER_ASSET_REVIEW.md#asset-library)
+
 The HUD uses responsive geometry in `lib/ui/hud/hud_layout_spec.dart`, `hud_layout_metrics.dart` and `hud_layout.dart`. Safe-area padding and height-driven scaling preserve thumb positions in RTL and LTR. The layout targets disjoint hit areas of at least 48 dp independently of visual size. The palette lives in `lib/ui/design_system.dart` and HUD identifiers in `lib/ui/hud/hud_assets.dart`.
 
 - **Zones** · Status sits at top left, region or encounter at top center and minimap, Settings, quick menu and currency at top right. The quest pill sits between the left joystick and right actions. The projected nameplate ignores touches.
 - **State bindings:** HP/MP/XP bars, level/rank/CP, currencies, minimap, quest state, skill cooldowns, `ARISE` availability (`sim.canAriseNearby`), `AUTO` selected state (`sim.autoBattleEnabled`), potion counts, and Pause availability all read live `GameSimulation` state.
-- **Overworld actions** · Peaceful maps show a travel action only within an active door's radius. Combat maps replace the primary attack with travel near a door. The quick menu provides access to panels.
+- **Overworld actions** · Peaceful maps show a travel action only within an active door's radius. Combat maps replace the primary attack with travel near a door. Build 14 labels same-map travel with the arrival ID in AR/EN and snaps the camera to the destination. The quick menu provides access to panels.
 - **Overworld minimap** · Tap to enlarge the current map and see the names of visible landmarks. Cyan rings mark doors, gold diamonds mark landmarks, and the player arrow follows facing direction. Opening the panel clears joystick movement.
 - **Dungeon radial actions:** primary Slash (mana + cooldown); secondaries Dash, Storm, Domain, Arise (disabled without extractable corpses), Auto, HP Potion, MP Potion (disabled at zero stock).
 - **Performance posture:** world canvas wrapped in `RepaintBoundary`, HUD rebuilds throttled by controller ticks, per-zone painters isolated. On-device performance profiling remains `Pending` (no performance claim made).

@@ -127,6 +127,7 @@ function editor(git, {world = false, storage = draftStorage()} = {}) {
     replaceChildren() { this.children = []; this.options = []; },
     append(child) { this.children.push(child); },
     querySelectorAll() { return [element(), element(), element()]; },
+    pause() {},
     showModal() { this.open = true; },
     close() { this.open = false; }
   });
@@ -136,6 +137,9 @@ function editor(git, {world = false, storage = draftStorage()} = {}) {
   }));
   const catalogTabs = [...html.matchAll(/data-cat-tab="([^"]+)"/g)].map(([, catTab]) => ({
     ...element(), dataset: {catTab}
+  }));
+  const assetTypes = [...html.matchAll(/data-asset-cat="([^"]+)"[^>]*>([^<]+)/g)].map(([, assetCat, label]) => ({
+    ...element(), dataset: {assetCat}, textContent: label
   }));
   for (const [, tag] of html.matchAll(/<(input\b[^>]+)>/g)) {
     const input = elements.get(tag.match(/\bid="([^"]+)"/)?.[1]);
@@ -153,6 +157,7 @@ function editor(git, {world = false, storage = draftStorage()} = {}) {
       querySelectorAll(selector) {
         if (selector === '[data-mode]') return modes;
         if (selector === '[data-cat-tab]') return catalogTabs;
+        if (selector === '[data-asset-cat]') return assetTypes;
         return [];
       }
     },
@@ -166,7 +171,7 @@ function editor(git, {world = false, storage = draftStorage()} = {}) {
       }
     },
     ResizeObserver: class { observe() {} },
-    Option: class { constructor(text, value) { this.text = text; this.value = value; } },
+    Option: class { constructor(text, value) { this.text = text; this.value = value; } remove() {} },
     prompt: () => 'shadow_forest'
   });
   if (!world) Object.assign(ctx, {
@@ -226,7 +231,16 @@ test('all mode buttons open without editing documents and a new outfit selects t
     assert.equal(ui.run('hasEdits() || hasStudioEdits()'), false);
   }
   ui.run('mode = "assets"; selectedAnimState = "walk"');
-  ui.element('asset-add-variant').onclick();
+  ui.element('asset-add').onclick();
+  ui.element('asset-type').value = 'characters';
+  ui.element('asset-type').onchange();
+  ui.element('asset-target').value = 'outfit';
+  ui.element('asset-target').onchange();
+  ui.element('asset-slug').value = 'walk';
+  ui.element('asset-form').onsubmit({preventDefault() {}});
+  assert.ok(ui.element('asset-error').textContent);
+  ui.element('asset-slug').value = 'shadow_forest';
+  ui.element('asset-form').onsubmit({preventDefault() {}});
   assert.equal(ui.run('activeSlotKey()'), 'char.hunter.novice.shadow_forest');
 });
 
@@ -484,25 +498,244 @@ test('Scene opens object art in Assets and preserves object, image and collision
   assert.equal(ui.run('pendingUploads.size'), 1);
 });
 
-test('door and custom map previews stay outside ordinary world exports and history restores', () => {
-  const ui = editor(fakeGit(), {world: true});
+test('revision comparison preserves drafts and requires an Android report', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
+  const git = fakeGit({world, assets: {schemaVersion: 1, revision: 7, assets: {}}});
+  const ui = editor(git, {world: true});
   ui.wire();
-  ui.run('mode = "gameplay"; refresh()');
-  ui.element('add-gate-btn').onclick();
-  assert.equal(ui.element('door-linker-list').children.length, 3);
+  await ui.run('loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('maps.city_main.objects.city_main_north_gate[0] = 2');
+  const panel = ui.element('delivery-revisions');
+  panel.open = true;
+  panel.ontoggle();
+  const line = id => ui.element('revision-' + id).textContent;
+  assert.match(line('draft'), /Map 13 · Assets 7 · Map edited/);
+  assert.match(line('device'), /Unknown/);
+  const check = ui.element('revision-check');
+  await check.onclick();
+  assert.match(line('dev'), /No dev index/);
+  const dev = {schemaVersion: 1, channel: 'dev', revision: 2, bundleId: 'sample-2',
+    worldRevision: 13, manifestRevision: 7, minBuildCode: 12, sourceCommit: git.head,
+    files: [{path: paths.world}, {path: paths.assets}]};
+  git.put('channels/dev.json', dev);
+  git.put(paths.world, {...world, revision: 14});
+  await check.onclick();
+  assert.match(line('published'), /Map 14 · Assets 7/);
+  assert.match(line('draft'), /Map 13/);
+  assert.match(line('dev'), /#2 · Map 13 · Assets 7 · Build ≥ 12 · Schema 1/);
+  assert.equal(ui.element('revision-dev').title, dev.sourceCommit);
+  assert.match(line('device'), /Unknown/);
+  const input = ui.element('revision-report');
+  const report = {report: 'sg-dev-v1', buildCode: 12, bundleId: 'sample-2',
+    revision: 2, worldRevision: 13, manifestRevision: 7};
+  for (const change of [{revision: 1}, {manifestRevision: 6}, {worldRevision: 14},
+                        {buildCode: 11}, {bundleId: 'sample-1'}]) {
+    input.value = JSON.stringify({...report, ...change});
+    input.oninput();
+    assert.match(line('device'), /Differs from dev/);
+  }
+  input.value = JSON.stringify(dev);
+  input.oninput();
+  assert.match(line('device'), /Invalid Android report/);
+  input.value = JSON.stringify(report);
+  input.oninput();
+  assert.match(line('device'), /Matches dev/);
+  git.put('channels/dev.json', {...dev, worldRevision: undefined, manifestRevision: undefined});
+  await check.onclick();
+  assert.doesNotMatch(line('device'), /Matches dev|Differs from dev/);
+  git.put('channels/dev.json', dev);
+  await check.onclick();
+  ui.run('arabic = true; refresh()');
+  assert.match(line('device'), /يطابق التطوير/);
+  git.put('channels/dev.json', {...dev, channel: 'prod'});
+  await check.onclick();
+  assert.match(line('dev'), /تعذّر التحقق/);
+  assert.doesNotMatch(line('device'), /يطابق التطوير/);
+  input.value = '';
+  input.oninput();
+  assert.match(line('device'), /غير معروف/);
+  assert.equal(ui.run('remoteWorld.revision'), 13);
+  assert.equal(ui.run('maps.city_main.objects.city_main_north_gate[0]'), 2);
+  assert.equal(git.writes.length, 0);
+});
+
+function routeFields(ui, id) {
+  const row = ui.element('door-linker-list').children.find(item => item.children[0]?.textContent === id);
+  assert.ok(row, 'missing gate ' + id);
+  const [gate, map, spawn, radius, actions] = row.children;
+  return {gate, map: map.children[0], spawn: spawn.children[0], radius: radius.children[0],
+    preview: actions.children[0], unlink: actions.children[1]};
+}
+
+function changeField(field, value) {
+  field.value = value;
+  field.onchange();
+}
+
+test('multiple portals on bundled maps support same-map and cross-map travel without a third map', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
+  const git = fakeGit({world});
+  const storage = draftStorage();
+  const ui = editor(git, {world: true, storage});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  const selectMap = id => ui.element('map').onchange({target: {value: id}});
+  const add = kind => ui.element('add-' + kind + '-btn').onclick();
+  add('spawn');
+  add('spawn');
+  const local = 'city_main_gate_1';
+  const remote = 'city_main_gate_2';
+  add('gate');
+  changeField(routeFields(ui, local).map, 'city_main');
+  changeField(routeFields(ui, local).spawn, 'city_main_spawn_2');
+  const fields = routeFields(ui, local);
+  fields.radius.valueAsNumber = 1.25;
+  fields.radius.onchange();
+  routeFields(ui, local).preview.onclick();
+  assert.equal(ui.run('selected'), 'city_main_spawn_2');
+  ui.element('delete-spawn-btn').onclick();
+  assert.match(ui.element('status').textContent, /Relink gate first/);
+  assert.notDeepEqual(ui.run('active().spawns.city_main_spawn_1'), ui.run('active().spawns.city_main_spawn_2'));
+  selectMap('wilderness_north');
+  add('spawn');
+  selectMap('city_main');
+  add('gate');
+  changeField(routeFields(ui, remote).map, 'wilderness_north');
+  changeField(routeFields(ui, remote).spawn, 'wilderness_north_spawn_1');
+  routeFields(ui, remote).preview.onclick();
+  assert.equal(ui.run('mapId'), 'wilderness_north');
+  assert.equal(ui.run('selected'), 'wilderness_north_spawn_1');
+  add('gate');
+  changeField(routeFields(ui, 'wilderness_north_gate_1').map, 'city_main');
+  changeField(routeFields(ui, 'wilderness_north_gate_1').spawn, 'city_main_spawn_1');
+  assert.equal(ui.run('validateDelivery(maps)'), '');
+  const recovered = editor(git, {world: true, storage});
+  recovered.wire();
+  await recovered.run('loadPublishedWorld()');
+  recovered.run('listWorldDrafts(); restoreWorldDraft()');
+  assert.equal(recovered.run('JSON.parse(packageText(99)).schemaVersion'), 5);
+  await ui.run('updateGitControls(); publishWorld()');
+  const published = git.read('world');
+  assert.equal(published.schemaVersion, 5);
+  assert.equal(Object.keys(published.maps).length, 2);
+  assert.deepEqual(published.maps.city_main.doors[local],
+    {targetMapId: 'city_main', targetSpawnId: 'city_main_spawn_2', radius: 1.25});
+  assert.equal(published.maps.city_main.doors[remote].targetSpawnId, 'wilderness_north_spawn_1');
+  assert.deepEqual(published, JSON.parse(fs.readFileSync('test/fixtures/engine/portal_routes.json', 'utf8')));
+  const fresh = editor(git, {world: true});
+  fresh.wire();
+  await fresh.run('loadPublishedWorld()');
+  assert.equal(routeFields(fresh, local).spawn.value, 'city_main_spawn_2');
+  routeFields(fresh, local).unlink.onclick();
+  assert.equal(fresh.run('active().doors.city_main_gate_1'), undefined);
+  fresh.element('undo').onclick();
+  assert.equal(routeFields(fresh, local).map.value, 'city_main');
+});
+
+test('new maps publish with round-trip gates, survive reload and reject blocked routes', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
+  const git = fakeGit({world});
+  const storage = draftStorage();
+  const ui = editor(git, {world: true, storage});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
   ui.element('add-map-btn').onclick();
   assert.equal(ui.run('mapId'), 'shadow_forest');
-  assert.equal(ui.run('JSON.stringify(active().size)'), '[96,96]');
-  assert.equal(ui.element('export').disabled, true);
-  ui.element('add-object').onclick();
-  ui.element('undo').onclick();
-  ui.element('map').onchange({target: {value: 'wilderness_north'}});
-  ui.run('mode = "gameplay"; refresh()');
-  assert.equal(ui.element('door-linker-list').children.length, 1);
-  assert.ok(ui.run('packageText(4)').includes('"doors"'), 'gates exported as doors');
-  assert.equal(ui.run('hasEdits()'), true);
-  assert.equal(ui.run('validate(maps)'), '');
+  assert.equal(ui.run('validateDelivery(maps)'), '');
   assert.equal(ui.element('export').disabled, false);
+  ui.run('updateGitControls()');
+  assert.equal(ui.element('github-publish').disabled, false);
+  assert.equal(storage.length, 1);
+  const recovered = editor(git, {world: true, storage});
+  recovered.wire();
+  await recovered.run('loadPublishedWorld()');
+  recovered.run('listWorldDrafts(); restoreWorldDraft()');
+  assert.equal(recovered.run('mapId'), 'shadow_forest');
+  assert.equal(recovered.run('active().doors.shadow_forest_gate.targetMapId'), 'city_main');
+  ui.element('add-spawn-btn').onclick();
+  ui.run('mode = "gameplay"; refresh()');
+  ui.element('add-gate-btn').onclick();
+  changeField(routeFields(ui, 'shadow_forest_gate_1').map, 'city_main');
+  assert.ok(ui.run('active().doors.shadow_forest_gate_1'));
+  ui.element('undo').onclick();
+  assert.equal(ui.run('active().doors.shadow_forest_gate_1'), undefined);
+  ui.element('redo').onclick();
+  ui.run('active().doors.shadow_forest_gate_1.radius = 100');
+  assert.equal(ui.run('packageText(99)'), null);
+  ui.run('active().doors.shadow_forest_gate_1.radius = 2; active().solids = [{type:"circle", points:[[0,0]],radius:2}]');
+  assert.equal(ui.run('packageText(99)'), null);
+  ui.run('active().solids = []; updateGitControls()');
+  await ui.run('publishWorld()');
+  const published = git.read('world');
+  assert.equal(published.schemaVersion, 5);
+  assert.equal(published.revision, world.revision + 1);
+  assert.equal(published.maps.city_main.doors.to_shadow_forest.targetMapId, 'shadow_forest');
+  assert.equal(published.maps.shadow_forest.doors.shadow_forest_gate.targetSpawnId, 'from_shadow_forest');
+  assert.deepEqual(published.maps.wilderness_north, world.maps.wilderness_north);
+  assert.ok(published.maps.shadow_forest.spawns.shadow_forest_spawn_1);
+  assert.deepEqual(published, JSON.parse(fs.readFileSync('test/fixtures/engine/three_maps.json', 'utf8')));
+  const reopened = editor(git, {world: true});
+  reopened.wire();
+  await reopened.run('loadPublishedWorld()');
+  assert.equal(reopened.run('remoteWorld.revision'), published.revision);
+  reopened.element('map').onchange({target: {value: 'shadow_forest'}});
+  assert.equal(reopened.run('active().doors.shadow_forest_gate.targetMapId'), 'city_main');
+  reopened.run('globalThis.confirm = () => true; deleteCustomMap()');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(maps)')), world.maps);
+  reopened.element('undo').onclick();
+  assert.equal(reopened.run('mapId'), 'shadow_forest');
+});
+
+test('a legacy extra spawn stays in the draft until removed and blocks both delivery paths', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
+  const git = fakeGit({world});
+  const storage = draftStorage();
+  const ui = editor(git, {world: true, storage});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  ui.run('const previous = snapshot(); maps.city_main.spawns.city_main_spawn_1 = [4, 5]; selected = "city_main_spawn_1"; commit(previous)');
+  assert.equal(storage.length, 1);
+  assert.equal(ui.element('export').disabled, true);
+  assert.equal(ui.run('packageText(99)'), null);
+  await ui.run('updateGitControls(); publishWorld()');
+  assert.deepEqual(git.read('world'), world);
+  ui.element('delete-spawn-btn').onclick();
+  assert.equal(ui.element('export').disabled, false);
+  assert.equal(ui.run('validateDelivery(maps)'), '');
+  ui.element('undo').onclick();
+  assert.equal(ui.element('export').disabled, true);
+});
+
+test('legacy door files reopen for explicit correction and preserve the reviewed GitHub base', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
+  world.maps.city_main.doors = {
+    city_main_north_gate: {targetMapId: 'shadow_forest', targetSpawnId: 'start', radius: 2},
+    orphan: {radius: 4},
+  };
+  const git = fakeGit({world});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  assert.equal(ui.run('remoteWorld.revision'), world.revision);
+  ui.run('mode = "gameplay"; refresh()');
+  const panel = ui.element('door-linker-list');
+  assert.equal(panel.children.length, 2);
+  panel.children[0].onclick();
+  await ui.run('updateGitControls(); publishWorld()');
+  assert.deepEqual(git.read('world'), world);
+  assert.equal(ui.run('packageText(99)'), null);
+  ui.element('undo').onclick();
+  assert.deepEqual(JSON.parse(ui.run('JSON.stringify(maps.city_main.doors)')), world.maps.city_main.doors);
+  ui.element('redo').onclick();
+  panel.children[0].onclick();
+  git.afterPatch = () => { throw Error('Response lost'); };
+  await ui.run('updateGitControls(); publishWorld()');
+  await ui.run('updateGitControls(); publishWorld()');
+  assert.equal(ui.run('remoteWorld.revision'), world.revision + 1);
+  assert.equal(ui.run('hasEdits()'), false);
+  delete world.maps.city_main.doors;
+  assert.deepEqual(git.read('world').maps, world.maps);
 });
 
 test('gameplay controls serialize weather and speed and reopen a project edit', async () => {
@@ -775,6 +1008,224 @@ test('manifest and staged media appear together, including after a lost response
   assert.equal(git.read('assets').revision, 10);
 });
 
+const submitForm = {preventDefault() {}};
+
+async function openAssets(git) {
+  const ui = editor(git);
+  ui.run('globalThis.arabic = false; globalThis.confirm = () => true; wireStudioEvents(); mode = "assets"');
+  await ui.run('loadStudioDocuments()');
+  return ui;
+}
+
+function stageLibraryFile(ui, audio = false) {
+  const bytes = audio ? fs.readFileSync('assets/sfx/slash.wav') : Buffer.from('89504e470d0a1a0a', 'hex');
+  const file = Object.assign(new Blob([bytes]), {name: audio ? 'test.wav' : 'test.png'});
+  return ui.element('asset-file').onchange({target: {files: [file]}});
+}
+
+test('a new map exposes its own background in Scene and Assets through publish and reopen', async () => {
+  const git = fakeGit({assets: {schemaVersion: 1, revision: 53, assets: {}}});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadStudioDocuments()');
+  ui.element('add-map-btn').onclick();
+  ui.element('map-background').onclick();
+  const key = 'world.shadow_forest.bg';
+  assert.equal(ui.run('activeAssetKey()'), key);
+  assert.equal(ui.run('hasStudioEdits()'), false);
+  assert.equal(ui.element('asset-anchors').hidden, true);
+  ui.element('asset-add').onclick();
+  assert.equal(ui.element('asset-target').value, key);
+  assert.match(ui.element('asset-binding').textContent, /14/);
+  ui.element('asset-name').value = 'Night forest';
+  ui.element('asset-form').onsubmit(submitForm);
+  await stageLibraryFile(ui);
+  assert.ok(ui.run('sceneBackground() === studioImgCache.get(activeAssetKey()).img'));
+  await ui.run('commitStudioDocument("assets", studioBases.get("assets"))');
+  assert.equal(git.read('assets').revision, 54);
+  assert.deepEqual(Object.keys(git.read('assets').assets), [key]);
+  assert.equal(git.read('assets').assets[key].builderName, 'Night forest');
+  assert.equal(git.files().has(paths.world), false);
+  const reopened = editor(git, {world: true});
+  reopened.wire();
+  reopened.element('file').files = [new Blob([ui.run('packageText(74)')])];
+  await reopened.element('file').onchange();
+  await reopened.run('loadStudioDocuments()');
+  reopened.element('map').onchange({target: {value: 'shadow_forest'}});
+  reopened.element('map-background').onclick();
+  assert.equal(reopened.element('asset-title').textContent, 'Night forest');
+  assert.equal(reopened.element('asset-support').hidden, true);
+  assert.equal(reopened.run('hasStudioEdits()'), false);
+});
+
+test('all eight types support library add, edit, export, publish, reopen and delete', async () => {
+  const git = fakeGit({assets: {schemaVersion: 1, revision: 8, assets: {}, future: true}});
+  const ui = await openAssets(git);
+  const types = ['maps', 'props', 'monsters', 'characters', 'shadows', 'vfx', 'hud', 'audio'];
+  for (const type of types) {
+    ui.element('asset-add').onclick();
+    assert.equal(ui.element('asset-type').options.length, 8);
+    ui.element('asset-type').value = type;
+    ui.element('asset-type').onchange();
+    ui.element('asset-target').value = 'library';
+    ui.element('asset-target').onchange();
+    ui.element('asset-slug').value = 'forest';
+    ui.element('asset-form').onsubmit(submitForm);
+    assert.equal(ui.run('activeAssetKey()'), 'library.' + type + '.forest');
+    assert.equal(ui.element('asset-support').hidden, false);
+    assert.equal(ui.element('asset-file').accept === '.wav', type === 'audio');
+    await stageLibraryFile(ui, type === 'audio');
+    ui.element('asset-edit').onclick();
+    assert.equal(ui.element('asset-type').disabled, true);
+    assert.equal(ui.element('asset-target').disabled, true);
+    ui.element('asset-name').value = 'غابة <' + type + '>';
+    ui.element('asset-form').onsubmit(submitForm);
+    assert.ok(ui.element('asset-grid').children.some(card => card.markup.includes('&lt;' + type + '&gt;')));
+    await ui.element('asset-publish').onclick();
+    assert.equal(ui.run('hasStudioEdits()'), false);
+  }
+  ui.run('let exported; downloadJson = (_, data) => exported = data');
+  ui.element('asset-export-manifest').onclick();
+  assert.deepEqual(JSON.parse(ui.run('JSON.stringify(exported)')), git.read('assets'));
+  assert.equal(Object.keys(git.read('assets').builderPreviews).length, 8);
+  assert.deepEqual(git.read('assets').assets, {});
+  const fresh = await openAssets(git);
+  for (const type of types) {
+    const key = 'library.' + type + '.forest';
+    fresh.run(`selectAsset("${key}", "${type}"); renderAssetsStudio()`);
+    assert.equal(fresh.element('asset-title').textContent, 'غابة <' + type + '>');
+    fresh.element('asset-delete').onclick();
+    await fresh.element('asset-removals').children[0].children[2].onclick();
+    assert.equal(fresh.run(`allAssetSlots().some(slot => slot.id === "${key}")`), false);
+  }
+  assert.equal(git.read('assets').builderPreviews, undefined);
+  assert.equal(git.read('assets').future, true);
+});
+
+test('adding an asset protects existing IDs and independent actor strips survive base deletion', async () => {
+  const key = 'char.hunter.assassin.armor_rare';
+  const file = 'content/assets/files/armor.png';
+  const strip = key + '.walk';
+  const git = fakeGit({assets: {schemaVersion: 1, revision: 3, assets: {
+    [key]: {file, bytes: 4}, [strip]: {file, bytes: 4}
+  }}});
+  git.put(file, Buffer.alloc(4));
+  const ui = await openAssets(git);
+  ui.run(`selectAsset("${key}", "characters"); renderAssetsStudio()`);
+  assert.equal(ui.element('asset-support').hidden, true);
+  ui.element('asset-add').onclick();
+  assert.equal(ui.element('asset-class').value, 'char.hunter.assassin');
+  ui.element('asset-target').value = 'outfit';
+  ui.element('asset-slug').value = 'armor_rare';
+  ui.element('asset-form').onsubmit(submitForm);
+  assert.match(ui.element('asset-error').textContent, /ID in use/);
+  ui.element('asset-cancel').onclick();
+  ui.run('confirm = () => false');
+  ui.element('asset-delete').onclick();
+  assert.equal(ui.run('hasStudioEdits()'), false);
+  ui.run('confirm = () => true');
+  ui.element('asset-delete').onclick();
+  await ui.element('asset-removals').children[0].children[2].onclick();
+  assert.deepEqual(Object.keys(git.read('assets').assets), [strip]);
+  const fresh = await openAssets(git);
+  fresh.run(`selectAsset("${key}", "characters"); renderAssetsStudio()`);
+  fresh.element('asset-anim-state').onchange({target: {value: 'walk'}});
+  assert.equal(fresh.run('activeAssetKey()'), strip);
+  assert.equal(fresh.element('asset-delete').disabled, false);
+});
+
+test('categories keep stable membership across edits and ungroup without removing media', async () => {
+  const file = 'content/assets/files/tree.png';
+  const git = fakeGit({assets: {schemaVersion: 1, revision: 4, assets: {
+    'prop.tree': {file, bytes: 4, extension: 'keep'}
+  }}});
+  git.put(file, Buffer.alloc(4));
+  const ui = await openAssets(git);
+  ui.element('category-add').onclick();
+  ui.element('category-name').value = 'Forest';
+  ui.element('category-form').onsubmit(submitForm);
+  const id = ui.run('customCategory().id');
+  assert.equal(ui.element('assets-inspector').hidden, true);
+  await ui.element('category-publish').onclick();
+  ui.run('selectAsset("prop.tree", "props"); renderAssetsStudio()');
+  ui.element('asset-edit').onclick();
+  ui.element('asset-group').value = id;
+  ui.element('asset-name').value = 'Oak';
+  ui.element('asset-form').onsubmit(submitForm);
+  assert.equal(ui.element('asset-grid').children.length, 1);
+  ui.element('category-edit').onclick();
+  ui.element('category-name').value = 'Dark forest';
+  ui.element('category-form').onsubmit(submitForm);
+  await ui.element('asset-publish').onclick();
+  assert.deepEqual(git.read('assets').builderCategories, [{id, name: 'Dark forest'}]);
+  assert.equal(git.read('assets').assets['prop.tree'].builderCategory, id);
+  const fresh = await openAssets(git);
+  fresh.element('asset-categories').children[0].onclick();
+  assert.equal(fresh.element('asset-title').textContent, 'Oak');
+  fresh.element('category-delete').onclick();
+  await fresh.element('category-publish').onclick();
+  const tree = git.read('assets').assets['prop.tree'];
+  assert.equal(tree.builderCategory, undefined);
+  assert.equal(tree.builderName, 'Oak');
+  assert.equal(tree.extension, 'keep');
+  assert.equal(tree.file, file);
+  assert.equal(fresh.run('hasStudioEdits()'), false);
+});
+
+test('duplicate a preview into a game cue, undo removal, retry a lost deletion and keep shared media', async () => {
+  const key = 'library.audio.sword';
+  const file = 'content/assets/files/sword.wav';
+  const git = fakeGit({assets: {schemaVersion: 1, revision: 4, assets: {},
+    builderPreviews: {[key]: {file, bytes: 50}}}});
+  git.put(file, Buffer.alloc(50));
+  const ui = await openAssets(git);
+  ui.run('selectAsset("library.audio.sword", "audio"); renderAssetsStudio()');
+  ui.element('asset-duplicate').onclick();
+  assert.ok(ui.element('asset-target').options.some(option => option.value === 'sfx.slash'));
+  ui.element('asset-target').value = 'sfx.slash';
+  ui.element('asset-form').onsubmit(submitForm);
+  await ui.element('asset-publish').onclick();
+  assert.equal(git.read('assets').assets['sfx.slash'].file, file);
+  ui.element('asset-delete').onclick();
+  ui.element('asset-removals').children[0].children[1].onclick();
+  assert.equal(ui.run('hasStudioEdits()'), false);
+  ui.element('asset-delete').onclick();
+  git.afterPatch = () => { throw Error('lost response'); };
+  await ui.element('asset-removals').children[0].children[2].onclick();
+  git.afterPatch = null;
+  assert.equal(git.read('assets').assets['sfx.slash'], undefined);
+  assert.equal(git.read('assets').builderPreviews[key].file, file);
+  assert.equal(git.files().has(file), true);
+  await ui.element('asset-removals').children[0].children[2].onclick();
+  assert.equal(ui.element('asset-removals').children.length, 0);
+  assert.equal(git.read('assets').revision, 6);
+  assert.equal(ui.run('hasStudioEdits()'), false);
+  assert.equal(ui.run('slotById("sfx.slash").id'), 'sfx.slash');
+});
+
+test('deleting a slot checks the loaded revision and keeps unrelated drafts and the undo file', async () => {
+  const file = 'content/assets/files/tree.png';
+  const assets = {schemaVersion: 1, revision: 7, assets: {'prop.tree': {file, bytes: 4}}};
+  const git = fakeGit({assets});
+  git.put(file, Buffer.alloc(4));
+  const ui = await openAssets(git);
+  ui.run('selectAsset("prop.rock", "props"); renderAssetsStudio()');
+  await stageLibraryFile(ui);
+  ui.run('selectAsset("prop.tree", "props"); renderAssetsStudio()');
+  await stageLibraryFile(ui);
+  ui.element('asset-delete').onclick();
+  ui.run('let exported; downloadJson = (_, data) => exported = data');
+  ui.element('asset-export-manifest').onclick();
+  assert.deepEqual(Object.keys(ui.run('exported.assets')), ['prop.rock']);
+  git.put(paths.assets, {...assets, revision: 8});
+  await ui.element('asset-removals').children[0].children[2].onclick();
+  assert.equal(git.writes.length, 0);
+  assert.match(ui.run('studioNotice.text'), /GitHub changed/);
+  ui.element('asset-removals').children[0].children[1].onclick();
+  assert.equal(ui.run('pendingUploads.size'), 2);
+  assert.equal(ui.run('activeAssetKey()'), 'prop.tree');
+});
+
 test('asset controls match manifest IDs, separate portraits and label unused slots', () => {
   const ui = editor(fakeGit(), {world: true});
   ui.wire();
@@ -814,6 +1265,53 @@ test('staging validates media, keeps a good upload and exports matching file met
   await stage(Object.assign(new Blob(['invalid wave']), {name: 'dash.wav'}));
   await stage({name: 'dash.wav', size: 2000001});
   assert.equal(ui.run('pendingUploads.size'), 1);
+});
+
+test('WAV slots stage and publish exact bytes, preserve a good draft and flag dev limits', async () => {
+  const git = fakeGit({assets: {schemaVersion: 1, revision: 7, assets: {}}});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('loadStudioDocuments()');
+  ui.element('asset-preview-audio').pause = () => {};
+  ui.element('asset-style-lock').checked = true;
+  ui.run('mode = "assets"; githubToken = "fake-token"; refresh()');
+  const stage = bytes => ui.element('asset-file').onchange({
+    target: {files: [Object.assign(new Blob([bytes]), {name: 'effect.wav'})]}
+  });
+  for (const clip of ['arise', 'crit', 'dash', 'domain', 'level_up', 'slash']) {
+    ui.run(`selectedAssetId = 'sfx.${clip}'; renderAssetInspector()`);
+    const bytes = fs.readFileSync('assets/sfx/' + clip + '.wav');
+    await stage(bytes);
+    const staged = ui.run('pendingUploads.get(activeAssetKey())');
+    assert.equal(staged.bundleAudio, true);
+    assert.equal(ui.element('asset-id').textContent, 'sfx.' + clip);
+    assert.match(ui.element('asset-drop-hint').textContent, /2 MB.*PCM.*1 MiB/);
+    assert.equal(ui.element('asset-style-lock-wrap').hidden, true);
+    assert.equal(ui.element('asset-prompt').value, ui.run('slotById(selectedAssetId).prompt'));
+    assert.equal(staged.sha256, createHash('sha256').update(bytes).digest('hex'));
+    assert.equal(ui.element('asset-preview-audio').hidden, false);
+  }
+  const prior = ui.run('pendingUploads.get("sfx.slash")');
+  const slash = fs.readFileSync('assets/sfx/slash.wav');
+  await stage(slash.subarray(0, slash.length - 2));
+  assert.equal(ui.run('pendingUploads.get("sfx.slash")'), prior);
+  await ui.run('commitStudioDocument("assets", studioBases.get("assets"))');
+  const entry = git.read('assets').assets['sfx.slash'];
+  assert.equal(entry.sha256, prior.sha256);
+  assert.equal(entry.bytes, slash.length);
+  assert.equal(git.files().get(entry.file), createHash('sha1').update(slash).digest('hex'));
+  const long = Buffer.alloc(44 + 1024 * 1024 + 2);
+  slash.copy(long, 0, 0, 44);
+  long.writeUInt32LE(long.length - 8, 4);
+  long.writeUInt32LE(long.length - 44, 40);
+  await stage(long);
+  assert.match(ui.element('asset-support').textContent, /cannot be included/);
+  ui.run('arabic = true; renderAssetInspector()');
+  assert.match(ui.element('asset-support').textContent, /حزمة التطوير/);
+  assert.match(ui.element('asset-drop-hint').textContent, /٢ ميغابايت.*PCM.*١ ميبيبايت/);
+  ui.run('selectedAssetId = "portrait.assassin"; renderAssetInspector()');
+  assert.equal(ui.element('asset-style-lock-wrap').hidden, false);
+  assert.ok(ui.element('asset-prompt').value.startsWith(ui.run('STYLE_LOCK_PREFIX')));
 });
 
 test('the latest upload wins when decoding finishes out of order', async () => {

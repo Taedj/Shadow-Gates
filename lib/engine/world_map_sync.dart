@@ -13,9 +13,12 @@ enum MapSyncStatus { idle, checking, current, failed }
 class WorldMapSync extends ChangeNotifier {
   WorldMapSync({
     required List<String> cached,
-    required this._persist,
-    this._fetch = _download,
-  }) {
+    required Future<void> Function(List<String>) this._persist,
+    Future<String> Function() this._fetch = _download,
+  }) : _checkBundle = null,
+       activeBundleRevision = null,
+       activeManifestRevision = null,
+       activeBundleReport = null {
     for (final source in cached.take(2)) {
       try {
         _latest = WorldMapPatch.parsePublished(source);
@@ -27,14 +30,34 @@ class WorldMapSync extends ChangeNotifier {
     }
   }
 
+  /// Bundle checks stage the entire next launch. Applying a map by itself
+  /// would mix revisions of the world, catalog and art.
+  WorldMapSync.pinned({
+    required WorldMapPatch? world,
+    required this.activeBundleRevision,
+    this.activeManifestRevision,
+    this.activeBundleReport,
+    required Future<int?> Function() this._checkBundle,
+  }) : _fetch = null,
+       _persist = null,
+       _latest = world;
+
+  final Future<int?> Function()? _checkBundle;
+  final int? activeBundleRevision;
+  final int? activeManifestRevision;
+  final String? activeBundleReport;
+  bool get usesBundles => _checkBundle != null;
+  int? _queuedBundleRevision;
+  int? get queuedBundleRevision => _queuedBundleRevision;
+
   static const _cacheKey = 'shadow_gates_world_v1';
   static final _url = Uri.https(
     'raw.githubusercontent.com',
     '/Taedj/Shadow-Gates/main/content/maps/world.json',
   );
 
-  final Future<void> Function(List<String>) _persist;
-  final Future<String> Function() _fetch;
+  final Future<void> Function(List<String>)? _persist;
+  final Future<String> Function()? _fetch;
   String? _source;
   WorldMapPatch? _latest;
   WorldMapPatch? get latest => _latest;
@@ -60,22 +83,29 @@ class WorldMapSync extends ChangeNotifier {
     _status = MapSyncStatus.checking;
     notifyListeners();
     try {
-      final source = await _fetch();
+      if (_checkBundle != null) {
+        _queuedBundleRevision = await _checkBundle();
+        _status = MapSyncStatus.current;
+        return;
+      }
+      final source = await _fetch!();
       final candidate = WorldMapPatch.parsePublished(source);
       final revision = _latest?.revision ?? 0;
       if (candidate.revision > revision) {
         // Store both versions in one write before exposing the new snapshot.
-        await _persist([source, ?_source]);
+        await _persist!([source, ?_source]);
         _source = source;
         _latest = candidate;
       }
       _status = candidate.revision < revision
           ? MapSyncStatus.failed
           : MapSyncStatus.current;
-    } on Exception {
+    } catch (error) {
+      debugPrint('Content refresh failed: $error');
       _status = MapSyncStatus.failed;
+    } finally {
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   static Future<String> _download() async {

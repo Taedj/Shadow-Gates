@@ -535,34 +535,199 @@ function renderQuestsStudio() {
   }
 }
 
-function addCustomMapFromEngine() {
-  const raw = prompt(
-    tr('New map ID (lowercase a-z, 0-9, _ — e.g. shadow_forest):', 'معرّف الخريطة الجديدة (مثل shadow_forest):'),
-    'shadow_forest'
-  );
-  if (!raw) return;
-  const id = raw.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
-  if (!/^[a-z][a-z0-9_]{2,28}$/.test(id) || Object.hasOwn(maps, id) || Object.hasOwn(preview.maps, id)) {
-    return status(tr('Invalid or duplicate map ID.', 'معرّف خريطة غير صالح أو مكرر.'), true);
+const originalDoors = {
+  city_main: {gate: 'city_main_north_gate', target: 'wilderness_north'},
+  wilderness_north: {gate: 'wilderness_north_south_gate', target: 'city_main'}
+};
+
+function mapClearance(map) {
+  const [width, height] = map.size;
+  const inside = ([x, y], inset) => (x / (width / 2 - inset)) ** 2 + (y / (height / 2 - inset)) ** 2 <= 1;
+  const solids = (map.solids ?? []).filter(zone => zone.enabled !== false &&
+    (!zone.objectId || inside(coordinates(map.objects[zone.objectId]), 0)))
+    .map(zone => worldZone(zone, map));
+  return point => inside(point, 2) && !solids.some(zone => covers(zone, point, 0.36));
+}
+
+function validateRoutes(data) {
+  const clear = new Map(Object.entries(data).map(([id, map]) => [id, mapClearance(map)]));
+  const routes = new Map();
+  for (const [id, map] of Object.entries(data)) {
+    const gates = [];
+    const destinations = [];
+    routes.set(id, destinations);
+    const base = originalDoors[id];
+    if (base && map.objects[base.gate] && !Object.hasOwn(map.doors ?? {}, base.gate)) {
+      const point = coordinates(map.objects[base.gate]);
+      const [w, h] = map.size;
+      if ((2 * point[0] / w) ** 2 + (2 * point[1] / h) ** 2 <= 1) {
+        destinations.push(base.target);
+        gates.push({point, radius: map.rules?.doorRadius ?? 2});
+      }
+    }
+    for (const [gate, door] of Object.entries(map.doors ?? {})) {
+      const object = Object.hasOwn(map.objects, gate) && map.objects[gate];
+      const target = door?.targetMapId;
+      const spawn = door?.targetSpawnId;
+      const radius = door?.radius ?? 2;
+      if (!object || objectStyle(gate, object).kind !== 'gateArch' ||
+          !clear.has(target) || typeof spawn !== 'string' || !Object.hasOwn(data[target].spawns, spawn) ||
+          !Number.isFinite(radius) || radius < 0.1 || radius > 64 ||
+          Object.keys(door).some(key => !['targetMapId', 'targetSpawnId', 'radius'].includes(key))) {
+        return tr('Review Map rules → Door linker: ', 'راجع قواعد الخريطة ← ربط الأبواب: ') + id + '/' + gate;
+      }
+      const point = coordinates(object);
+      if (!clear.get(id)(point) || !clear.get(target)(data[target].spawns[spawn])) {
+        return tr('Move the gate or arrival to clear ground: ', 'انقل البوابة أو نقطة الوصول إلى أرض سالكة: ') + id + '/' + gate;
+      }
+      if (gates.some(other => Math.hypot(point[0] - other.point[0], point[1] - other.point[1]) < radius + other.radius)) {
+        return tr('Separate overlapping gates: ', 'أبعد البوابات المتداخلة: ') + id + '/' + gate;
+      }
+      gates.push({point, radius});
+      destinations.push(target);
+    }
   }
-  const starterPortalId = id + '_gate';
-  const starterTreeId = id + '_tree';
+  function reachable(start) {
+    const seen = new Set([start]);
+    for (const id of seen) for (const target of routes.get(id)) seen.add(target);
+    return seen;
+  }
+  const fromCity = reachable('city_main');
+  for (const [id, map] of Object.entries(data)) {
+    if (Object.hasOwn(templates, id)) continue;
+    if (!clear.get(id)(map.spawns.start)) return tr('Move start to clear ground: ', 'انقل البداية إلى أرض سالكة: ') + id;
+    if (!fromCity.has(id) || !reachable(id).has('city_main')) {
+      return tr('Connect a route to and from the city: ', 'اربط مسارًا من المدينة وإليها: ') + id;
+    }
+  }
+  return '';
+}
+
+function freeGatePosition(map) {
+  const clear = mapClearance(map);
+  const gates = Object.entries(map.objects).filter(([id, obj]) => objectStyle(id, obj).kind === 'gateArch');
+  const points = [...Object.values(map.objects).map(coordinates), ...Object.values(map.spawns)];
+  for (let r = 6; r <= Math.max(...map.size) / 2; r += 4) {
+    for (let i = 0; i < 24; i++) {
+      const point = [Math.round(r * Math.cos(i * Math.PI / 12)), Math.round(r * Math.sin(i * Math.PI / 12))];
+      const distance = ([x, y]) => Math.hypot(x - point[0], y - point[1]);
+      if (clear(point) && points.every(p => distance(p) > 3) &&
+          gates.every(([id, obj]) => distance(coordinates(obj)) > 2 + (map.doors?.[id]?.radius ?? map.rules?.doorRadius ?? 2))) return point;
+    }
+  }
+  return null;
+}
+
+function placeGate(map, id, position, targetMapId, targetSpawnId) {
+  map.objects[id] = {position, kind: 'gateArch', radius: 2, height: 6, scale: 1, rotation: 0, skin: 'hub_portal'};
+  if (targetMapId) {
+    map.doors ??= {};
+    map.doors[id] = {targetMapId, targetSpawnId, radius: 2};
+  }
+}
+
+function addCustomMapFromEngine() {
+  if (!prepareRouteEdit()) return;
+  const raw = prompt(tr('New map ID (a–z, 0–9, _)', 'معرّف الخريطة الجديدة (مثل shadow_forest)'), 'shadow_forest');
+  if (!raw) return;
+  const id = raw.trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_]{2,28}$/.test(id) || id === 'constructor' || Object.hasOwn(maps, id)) {
+    return status(tr('Use a unique ID of 3–29 characters starting with a letter.', 'استخدم معرّفًا فريدًا من 3 إلى 29 رمزًا يبدأ بحرف.'), true);
+  }
+  const source = active();
+  const point = freeGatePosition(source);
+  if (!point) return status(tr('Clear space for a new gate first.', 'أخلِ مساحة لبوابة جديدة أولاً.'), true);
   const before = snapshot();
-  preview.maps[id] = {
+  const gate = 'to_' + id;
+  const arrival = 'from_' + id;
+  if ([gate, arrival].some(key => Object.hasOwn(source.objects, key) || Object.hasOwn(source.spawns, key))) {
+    return status(tr('Gate ID already used. Choose another map ID.', 'معرّف البوابة مستخدم. اختر معرّف خريطة آخر.'), true);
+  }
+  authorRoutes = true;
+  const clear = mapClearance(source);
+  source.spawns[arrival] = [[0, 3], [0, -3], [3, 0], [-3, 0]]
+    .map(([dx, dy]) => [point[0] + dx, point[1] + dy]).find(clear) ?? [...point];
+  placeGate(source, gate, point, id, 'start');
+  maps[id] = {
     size: [96, 96],
     objects: {
-      [starterPortalId]: {position: [0, -18], kind: 'gateArch', skin: 'hub_portal', radius: 2.5, height: 6, scale: 1},
-      [starterTreeId]: {position: [-14, -6], kind: 'tree', skin: 'pine', radius: 2.2, height: 5.5, scale: 1}
+      [id + '_tree']: {position: [-14, -6], kind: 'tree', skin: 'pine', radius: 2.2, height: 5.5, scale: 1}
     },
     spawns: {start: [0, 0]},
     solids: [],
     rules: {speed: 1, doorRadius: 2, discoveryRadius: 5, combat: true, terrain: 'grass', weather: 'spores', weatherDensity: 0.6}
   };
+  placeGate(maps[id], id + '_gate', [0, -6], mapId, arrival);
   mapId = id;
-  selected = starterPortalId;
+  selected = id + '_gate';
   mode = 'scene';
   resetView();
   commit(before);
+}
+
+function deleteCustomMap() {
+  if (Object.hasOwn(templates, mapId)) return;
+  const candidate = structuredClone(maps);
+  delete candidate[mapId];
+  for (const [sourceId, map] of Object.entries(candidate)) {
+    for (const [gate, door] of Object.entries(map.doors ?? {})) {
+      if (door?.targetMapId !== mapId) continue;
+      if (gate !== 'to_' + mapId || map.solids?.some(zone => zone.objectId === gate)) {
+        return status(tr('Relink or remove gate first: ', 'غيّر رابط البوابة أو احذفها أولاً: ') + gate, true);
+      }
+      delete map.doors[gate];
+      delete map.objects[gate];
+      if (!Object.keys(map.doors).length) delete map.doors;
+    }
+    const returnGate = active().doors?.[mapId + '_gate'];
+    if (returnGate?.targetMapId === sourceId && returnGate.targetSpawnId === 'from_' + mapId) {
+      delete map.spawns[returnGate.targetSpawnId];
+    }
+  }
+  const error = validateDelivery(candidate);
+  if (error) return status(error, true);
+  if (!confirm(tr('Delete this map and its automatic travel connections?', 'حذف الخريطة وروابط السفر التلقائية؟'))) return;
+  const before = snapshot();
+  maps = candidate;
+  mapId = 'city_main';
+  selected = firstPlacement();
+  resetView();
+  commit(before);
+}
+
+function showLegacyLinks(wrap, links) {
+  const ids = Object.keys(links);
+  // Even an empty table is an unknown field to older Android builds.
+  if (!ids.length) ids.push(null);
+  for (const id of ids) {
+    const link = links[id];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = id === null
+      ? tr('Remove empty link table', 'حذف جدول الروابط الفارغ')
+      : tr('Remove old link', 'حذف الرابط القديم') +
+        ` · ${id} → ${link?.targetMapId ?? '?'}/${link?.targetSpawnId ?? '?'}`;
+    button.onclick = () => {
+      if (active().doors !== links) return;
+      const before = snapshot();
+      if (id !== null) delete links[id];
+      if (!Object.keys(links).length) delete active().doors;
+      commit(before);
+    };
+    wrap.append(button);
+  }
+}
+
+function showTravelPlacement(region, placement) {
+  if (!Object.hasOwn(maps, region)) return;
+  const target = maps[region];
+  if (!Object.hasOwn(target.objects, placement) && !Object.hasOwn(target.spawns, placement)) return;
+  stopWalking();
+  mode = 'scene';
+  mapId = region;
+  selected = placement;
+  resetView();
+  refresh();
 }
 
 function renderDoorLinker() {
@@ -570,74 +735,108 @@ function renderDoorLinker() {
   if (!wrap) return;
   wrap.replaceChildren();
   if (!active()) return;
-
-  const allMaps = {...maps, ...preview.maps};
-  const gateEntries = Object.entries(active().objects).filter(([id, obj]) => {
-    const style = objectStyle(id, obj);
-    return style.kind === 'gateArch';
-  });
-
-  const doors = preview.doors[mapId] ?? {};
-
-  if (gateEntries.length === 0) {
-    wrap.innerHTML = '<p style="color:#888">No gate objects on this map. Use "Add object" to place gateArch gates, then wire them here.</p>';
+  const map = active();
+  const sourceId = mapId;
+  if (!authorRoutes && !hasCustomMaps(maps) && map.doors) {
+    showLegacyLinks(wrap, map.doors);
+    return;
+  }
+  const doors = map.doors ?? {};
+  const gates = Object.keys(map.objects).filter(id => objectStyle(id, map.objects[id]).kind === 'gateArch');
+  const orphaned = Object.keys(doors).filter(id => !gates.includes(id));
+  if (!gates.length && !orphaned.length) {
+    wrap.textContent = tr('Add a gate to link this map.', 'أضف بوابة لربط هذه الخريطة.');
     return;
   }
 
-  for (const [objectId, gateObj] of gateEntries) {
-    const door = doors[objectId] || {targetMapId: '', targetSpawnId: '', radius: 2};
-    const targetMap = door.targetMapId || Object.keys(allMaps).find(id => id !== mapId) || mapId;
-    const targetSpawns = Object.keys(allMaps[targetMap]?.spawns ?? {});
-    const targetSpawn = door.targetSpawnId || targetSpawns[0] || '';
-
-    const row = document.createElement('div');
-    row.className = 'door-row';
-    row.innerHTML = `
-      <code>${objectId}</code>
-      <select data-oid="${objectId}" data-df="targetMapId">
-        ${Object.keys(allMaps).map(id => `<option value="${id}" ${targetMap === id ? 'selected' : ''}>${id}</option>`).join('')}
-      </select>
-      <select data-oid="${objectId}" data-df="targetSpawnId">
-        ${targetSpawns.map(id => `<option value="${id}" ${targetSpawn === id ? 'selected' : ''}>${id}</option>`).join('')}
-      </select>
-      <label>Radius <input type="number" data-oid="${objectId}" data-df="radius" value="${door.radius}" min="0.1" max="64" step="any"></label>
-      <button type="button" data-del-gate="${objectId}" class="atlas-del-btn">×</button>
-    `;
-    wrap.append(row);
+  function unlink(id) {
+    if (active() !== map || !Object.hasOwn(doors, id)) return;
+    const before = snapshot();
+    delete doors[id];
+    if (!Object.keys(doors).length) delete map.doors;
+    commit(before);
   }
 
-  wrap.onchange = e => {
-    const t = e.target;
-    const objectId = t.dataset.oid;
-    if (!objectId) return;
-    const before = snapshot();
-    const doors = preview.doors[mapId] ??= {};
-    doors[objectId] = doors[objectId] || {};
-    if (t.dataset.df === 'targetMapId') {
-      doors[objectId].targetMapId = t.value;
-      const newSpawns = Object.keys(allMaps[t.value]?.spawns ?? {});
-      doors[objectId].targetSpawnId = newSpawns[0] || '';
-    } else if (t.dataset.df === 'targetSpawnId') {
-      doors[objectId].targetSpawnId = t.value;
-    } else if (t.dataset.df === 'radius') {
-      doors[objectId].radius = parseFloat(t.value) || 2;
+  for (const id of orphaned) {
+    const remove = document.createElement('button');
+    remove.textContent = tr('Remove broken link · ', 'حذف الرابط المعطّل · ') + id;
+    remove.onclick = () => unlink(id);
+    wrap.append(remove);
+  }
+  if (gates.includes(selected)) gates.unshift(...gates.splice(gates.indexOf(selected), 1));
+  for (const id of gates) {
+    const door = Object.hasOwn(doors, id) ? doors[id] : null;
+    const target = door?.targetMapId;
+    const arrivals = Object.hasOwn(maps, target) ? maps[target].spawns : {};
+    const destination = door?.targetSpawnId;
+    const original = originalDoors[sourceId]?.gate === id;
+    const row = document.createElement('div');
+    row.className = 'door-row';
+    const button = (parent, label, action) => {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.textContent = label;
+      control.onclick = action;
+      parent.append(control);
+      return control;
+    };
+    const field = (label, type) => {
+      const wrapper = document.createElement('label');
+      wrapper.textContent = label;
+      const control = document.createElement(type);
+      wrapper.append(control);
+      row.append(wrapper);
+      return control;
+    };
+    button(row, id, () => showTravelPlacement(sourceId, id)).className = 'gate-name';
+    const region = field(tr('Destination map', 'خريطة الوجهة'), 'select');
+    region.add(new Option(original ? tr('Original route', 'المسار الأصلي') : tr('Unlinked', 'غير مرتبط'), ''));
+    for (const key of Object.keys(maps)) {
+      const label = key === sourceId ? tr('This map · ', 'هذه الخريطة · ') + key : key;
+      region.add(new Option(label, key));
     }
-    commit(before);
-    renderDoorLinker();
-  };
+    region.value = target ?? '';
+    const spawn = field(tr('Arrival spawn', 'نقطة الوصول'), 'select');
+    for (const [key, point] of Object.entries(arrivals)) {
+      spawn.add(new Option(nameOf(key) + ' (' + point.join(', ') + ')', key));
+    }
+    spawn.disabled = !Object.keys(arrivals).length;
+    spawn.value = destination ?? '';
+    const radius = field(tr('Radius', 'نصف القطر'), 'input');
+    Object.assign(radius, {type: 'number', min: '0.1', max: '64', step: 'any',
+      value: door?.radius ?? 2, disabled: !door});
+    const actions = document.createElement('div');
+    actions.className = 'gate-actions';
+    if (door) {
+      const view = button(actions, tr('Show arrival', 'عرض الوصول'), () => showTravelPlacement(target, destination));
+      view.disabled = !Object.hasOwn(arrivals, destination);
+      button(actions, original ? tr('Restore route', 'استعادة المسار') : tr('Unlink', 'فصل الرابط'), () => unlink(id));
+    }
+    row.append(actions);
+    wrap.append(row);
 
-  wrap.onclick = e => {
-    if (e.target.dataset.delGate !== undefined) {
-      const before = snapshot();
-      const doors = preview.doors[mapId];
-      if (doors) {
-        delete doors[e.target.dataset.delGate];
-        if (Object.keys(doors).length === 0) delete preview.doors[mapId];
+    function setRoute(regionId, spawnId, range) {
+      if (active() !== map || !prepareRouteEdit()) return;
+      if (!Object.hasOwn(maps, regionId) || !Object.hasOwn(maps[regionId].spawns, spawnId)) return;
+      if (!Number.isFinite(range) || range < 0.1 || range > 64) {
+        radius.value = door?.radius ?? 2;
+        return status(tr('Radius must be 0.1–64.', 'يجب أن يكون نصف القطر بين 0.1 و64.'), true);
       }
+      const before = snapshot();
+      authorRoutes = true;
+      map.doors ??= {};
+      map.doors[id] = {...door, targetMapId: regionId, targetSpawnId: spawnId, radius: range};
+      selected = id;
       commit(before);
-      renderDoorLinker();
     }
-  };
+    region.onchange = () => {
+      if (!region.value) return unlink(id);
+      const choices = maps[region.value].spawns;
+      setRoute(region.value, Object.keys(choices)[0], door?.radius ?? 2);
+    };
+    spawn.onchange = () => setRoute(target, spawn.value, door?.radius ?? 2);
+    radius.onchange = () => setRoute(target, destination, radius.valueAsNumber);
+  }
 }
 
 function wireEngineStudio() {
@@ -701,24 +900,20 @@ function wireEngineStudio() {
   $('engine-export').onclick = () => downloadJson('engine.json', engineData);
   $('engine-publish').onclick = () => publishStudio('engine');
   $('add-map-btn').onclick = addCustomMapFromEngine;
+  $('delete-map-btn').onclick = deleteCustomMap;
   $('add-gate-btn').onclick = () => {
+    if (!prepareRouteEdit()) return;
+    const point = freeGatePosition(active());
+    if (!point) return status(tr('Clear space for a gate.', 'أخلِ مساحة لبوابة.'), true);
     const before = snapshot();
     let ordinal = 1;
-    while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal)) ordinal++;
-    const gateId = mapId + '_gate_' + ordinal;
-    active().objects[gateId] = {position: [0, 0], kind: 'gateArch', radius: 2, height: 6, scale: 1, rotation: 0, skin: 'hub_portal'};
-    const doors = preview.doors[mapId] ??= {};
-    const allMaps = {...maps, ...preview.maps};
-    const target = Object.keys(allMaps).find(id => id !== mapId) ?? mapId;
-    const targetSpawns = Object.keys(allMaps[target]?.spawns ?? {});
-    doors[gateId] = {
-      targetMapId: target,
-      targetSpawnId: targetSpawns[0] || '',
-      radius: 2,
-    };
-    selected = gateId;
+    while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal) ||
+        Object.hasOwn(active().spawns, mapId + '_gate_' + ordinal)) ordinal++;
+    selected = mapId + '_gate_' + ordinal;
+    placeGate(active(), selected, point);
+    mode = 'scene';
+    $('door-linker').open = true;
     commit(before);
-    renderDoorLinker();
   };
   renderDoorLinker();
 }

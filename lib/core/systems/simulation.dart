@@ -83,12 +83,14 @@ class GameSimulation {
   int? get mapRevision => _mapPatch?.revision;
 
   WorldMap? _mapFor(String id) => _mapPatch?.maps[id] ?? worldMaps[id];
+  WorldMap? mapForTravel(String id) => _mapFor(id);
 
   void applyMapPatch(WorldMapPatch? patch) {
     if (phase != GamePhase.hub) return;
     _mapPatch = patch;
     _discoveredLandmarks.clear();
-    final startId = worldMaps[_overworldMapId]!.spawnPoints.keys.first;
+    if (_mapFor(_overworldMapId) == null) _overworldMapId = cityMapId;
+    final startId = worldMaps[_overworldMapId]?.spawnPoints.keys.first ?? 'start';
     final spawn = _overworldMap.spawnPoints[startId]!;
     final arrival = _overworldMap.arrival(spawn);
     playerX = arrival.x;

@@ -1,10 +1,28 @@
 # Shadow Gates · Game Engine Implementation Tracker
 
-**Next critical task** · GPT · M2.2. Harden manager commit ordering, cold-start pinning and snapshot storage before wiring Android startup.
+**Next critical task** · M2.2 WAV staging and offline recovery are `Unit-Tested` locally. M2.3 revision 1 and the Builder are deployed and byte-verified. The GitHub main branch is unprotected. M2.2/M2.4 Android checks are `Pending`.
 
-**Ready for another model** · Prepare isolated missing-image and offline-restart fixtures for M2.2, or work on M2.3 Pages packaging.
+**Ready for another model** · Use the [device acceptance sequence](audit/BUILDER_PIPELINE_REVIEW.md#wav-staging-and-offline-recovery) on an authorized Android target and isolated development channel.
 
-**Progress** · 9/26 tasks · M0 and M1 `Unit-Tested` locally · 2/10 milestones closed at local acceptance. Builder `3255d04` deployed. Local Android debug `1.0.10+11` is `Build-Verified`. Device checks are `Pending`. [Master plan](gdd/GAME_ENGINE_MASTER_PLAN.md) · [Project rules](AGENTS.md) · [Risk register](audit/TECHNICAL_RISKS.md)
+**Progress** · 9/26 tasks · M0 and M1 `Unit-Tested` locally · 2/10 milestones closed at local acceptance. Hosted Builder at `e1f9292`. Local Android debug APK `1.0.13+14` is `Build-Verified`. Device checks are `Pending`. [Master plan](gdd/GAME_ENGINE_MASTER_PLAN.md) · [Project rules](AGENTS.md) · [Risk register](audit/TECHNICAL_RISKS.md)
+
+## Builder completion roadmap
+
+| Order | Work | Acceptance |
+| --- | --- | --- |
+| 1 · `Unit-Tested` locally | Protect current exports and publishes. The local Builder keeps new spawns and gate links on preview maps. Legacy extra spawns and door tables stay in the draft until explicitly removed. | Simulated publish after preview editing, fresh reopen, blocked legacy delivery, undo, redo and retry after a lost response passed. Hosted rollout is `Pending`. |
+| 2 | Finish M2.2–M2.4. Activate one validated map, art, catalog, locale and engine snapshot. Store downloaded files for offline startup. Show draft, published and active device revisions. | Interrupt the second asset, relaunch offline and verify the last complete world and art load together. Run A → B → A on an authorized Android device. |
+| 3 | Finish M3 and M4. Wire reusable asset definitions to placements. Define a versioned map and route format for a compatible APK and channel. Add stable IDs, safe arrivals, one route per gate, reference-aware delete, persistent drafts and minimaps. | Add a named spawn and replace a gate link. Test undo, reopen, merge and retry after a lost response. Create a third map, publish to the isolated channel, travel there and back, and repeat after relaunch. Keep older APKs on compatible content. |
+| 4 | Finish M5–M6. Connect actor variants, wave compositions, boss phases, skills and rewards through registered gameplay behaviors. | Author a new encounter and skill, run it with a fixed seed, and verify completion, loot and save compatibility. |
+| 5 | Finish M7–M9. Connect story and quest drafts, finish HUD bindings and run Android acceptance. | Complete a localized quest, replay its event without duplicating rewards, verify phone and tablet touch layouts, then test update and rollback. |
+
+### Remaining checks by dependency
+
+- **M2 · Sync and editor recovery** · Validate the exact package before promotion. Keep activation ordered during overlapping downloads. Recover staged media and Studio drafts against their loaded revisions. Make one publish action per document, identify the target APK and label preview-only controls in Arabic and English. Roll back by issuing a higher revision of the last complete snapshot.
+- **M3 · Assets** · After M2, verify build 12's tilt and four-way artwork in the game. Track each of the 14 HUD and six VFX preview slots through a real consumer. Check equipment variants, pivots, collision alignment and fallback after replacing or retiring a template. Keep the last verified media available offline.
+- **M4 · Maps** · After M3, test creation, duplication, rename, deletion and restore. Reject broken references, overlapping duplicate routes, invalid radii and fully blocked arrivals. Check minimap, camera, off-map portals and instance returns. Connect no-combat, trigger and spawn zones to their respective runtime handlers before enabling those behaviors. Roll back to the two-map fixture through a higher compatible revision.
+- **M5–M6 · Combat and balance** · After M4, connect prefab behavior, enemy type, custom skills, waves and boss phases. Reconcile Monarch Will with the actual slot rule. Test old saves and downgrades with earned ranks, gear and currencies preserved.
+- **M7–M9 · Story, HUD and release** · After M6, verify repeat-safe events and reward receipts, Arabic and English layouts at 844×390 and 1280×720, install-over-existing-save, offline restart and rollback. Keep the previous compatible data available. An APK correction needs a higher version code and matching signer.
 
 ## Choose the next task
 
@@ -34,8 +52,8 @@ A checkbox closes when its acceptance check passes. Record the result and eviden
 | [x] | M1.3 | GPT | M1.1, M0.3 | `Unit-Tested` · Dart and Builder matched the [shared fixture](test/fixtures/engine/merge.json) for dotted IDs, competing values and deletion conflicts. Reviewed SHA, cancellation and retries passed. |
 | [x] | M1.4 | Any model → GPT review | M1.2, M1.3 | `Unit-Tested` · [Local acceptance](gdd/GAME_ENGINE_MASTER_PLAN.md#first-acceptance-run) passed for 0.85× wilderness movement, independent city control, file reimport, undo/redo, recovered map drafts, 0.90/1.20 conflict and higher-revision rollback. |
 | [x] | M2.1 | GPT | M1 | `Unit-Tested` · [Bundle contract](lib/core/models/content_bundle.dart) validates channel, build, revision, payload identity, paths and byte limits. [Tests](test/content_bundle_test.dart) cover retries, cross-channel rejection and rollback through a higher revision. |
-| [ ] | M2.2 | GPT | M2.1 | `Unit-Tested` in isolation for download, digest, storage and existing-snapshot pin cases. Pending cold-start pinning, commit ordering, validated offline storage and startup integration. R-21. |
-| [ ] | M2.3 | Any model | M2.1 | Make Pages deployment reproducible. Add draft, published and observed device revision displays using the agreed metadata. Verify the packaged editor matches its source. |
+| [ ] | M2.2 | GPT | M2.1 | `Unit-Tested` for pinned startup, images, [WAV staging](lib/engine/dev_bundle_sync.dart) and [disk recovery](lib/engine/content_snapshot_store.dart). An interrupted download or failed decoder keeps the last working snapshot available. Android hardware acceptance is `Pending`. R-11, R-21. |
+| [ ] | M2.3 | Any model | M2.1 | `Unit-Tested` locally; hosted revision 1 and Builder are `Source-Verified` · All ten bundle files matched their published sizes and SHA-256 digests. Content validation and Pages Actions passed. Main has no branch protection, so the milestone remains open. |
 | [ ] | M2.4 | Any model → GPT review | M2.2, M2.3 | Verify A → B → A, late-update deferral and offline restart with one compatible APK on an authorized Android device. Use an isolated development channel. Log bundle IDs and preserve the live map. |
 
 ## M3–M9 · Extend authoring after synchronization works
@@ -43,9 +61,9 @@ A checkbox closes when its acceptance check passes. Record the result and eviden
 | Done | ID | Model | After | Task and acceptance |
 | --- | --- | --- | --- | --- |
 | [ ] | M3.1 | GPT | M2 | `Implemented` + `Unit-Tested` *(pending GPT review)* · Added pure-Dart `TemplateRegistry`, `TemplateDef`, and `TemplateInstance` (`lib/core/models/template_registry.dart`) with inheritance resolution, cycle/unknown checks, override preservation on base edits, and non-breaking retirement (`replacedBy`). Verified in `test/template_registry_test.dart` (**3/3 passed**). |
-| [ ] | M3.2 | Any model | M3.1 | Add library actions, pivot and atlas tools, audio cues and hitbox attachment through the agreed contract. Test duplicate, reset, reference replacement and offline fallback. |
+| [ ] | M3.2 | Any model | M3.1 | `Unit-Tested` locally for [library actions](audit/BUILDER_ASSET_REVIEW.md#asset-library), categories, duplicate, removal and fallback. Template replacement, hitbox attachment and offline device acceptance remain `Pending`. |
 | [ ] | M4.1 | GPT | M3 | `Implemented` + `Unit-Tested` *(pending GPT review)* · Added `MapLinkContract` (`lib/core/models/map_link_contract.dart`) validating two-way travel doors, missing target maps/spawns, and walkable arrival points against `test/fixtures/engine/world.json`. |
-| [ ] | M4.2 | Any model | M4.1 | Add map creation, map-specific minimaps, door linking and route previews. Create a third map, travel through a named door and return. Verify that an off-map portal stays hidden. |
+| [ ] | M4.2 | Any model | M4.1 | `Unit-Tested` · Independent gates and spawns, same-map links, cross-map travel, custom maps and draft recovery. Device checks, duplication and renaming remain `Pending`. [Evidence](audit/BUILDER_PIPELINE_REVIEW.md) |
 | [ ] | M5.1 | GPT | M4 | `Implemented` + `Unit-Tested` *(pending GPT review)* · Added `EncounterDef` / `EncounterWaveDef` (`lib/core/models/encounter_contract.dart`) enforcing bounded spawn caps (`1..40`) and strictly descending boss phase thresholds. |
 | [ ] | M5.2 | Any model | M5.1 | Add NPC, monster, encounter and Gate/Tower editors for registered behaviors. Author and preview a new variant and encounter. |
 | [ ] | M6.1 | GPT | M5, M0.2 | Define progression, ability and economy rules, save migration and transactional rewards. Test caps, formulas, seeded loot and old saves. |
@@ -63,16 +81,16 @@ Keep one short current entry. Record the branch, base commit and existing uncomm
 
 | Field | Current handoff |
 | --- | --- |
-| Task and state | [X/Y/Z placement and four-way facing](gdd/WORLD_MAP_CONTRACT.md#actor-facing) `Unit-Tested` locally. Runtime target `1.0.11+12`. M2.2 remains the next critical engine task. |
-| Game source | Branch `3.1` at `8fa4a8f` plus local orientation changes in core models, simulation, renderers, `tool/world_editor/`, tests and docs. Preserve the separate `.kilo/` worktree. |
-| Delivery checkout | `.publish/Shadow-Gates` at `3255d04` with local generated validator updates. Hosted world 60 and manifest 48 predate facing controls. GitHub CI and Pages checks for the new work are `Pending`. |
-| Local Android APK | `Build-Verified` · Debug `1.0.10+11` at `build/app/outputs/flutter-apk/app-debug.apk`. Refreshed the local Gradle version fields from `pubspec.yaml`. Package, signing certificate, ZIP and bundled sources checked. [APK evidence](audit/GITHUB_DELIVERY.md#local-android-debug-build-11--2026-12-28) |
-| GitHub release | `Source-Verified` · [v1.0.10](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.10) is latest. The updater index points to build 11. Both asset hashes and public download links checked. |
-| Observed Android revision | `Pending` for the installed build, world and asset manifest. The local simulation checked session pinning, explicit Apply, round-trip travel and all seven delivery images. |
-| Evidence | `Unit-Tested` · Node 32/32, Flutter 410/410, validator parity 19/19. Dart analysis, capability, content and delivery drift checks passed. [Orientation checks](audit/BUILDER_ASSET_REVIEW.md#three-axis-props-and-four-way-actors--2026-12-28) |
-| Decision or blocker | This uses existing world and asset schemas. Camera visibility is an internal rendering fix. Map and media refresh separately pending `ContentBundleManager` startup integration. Custom routes are tab-only previews. Public publishing, live changes and installation require explicit authorization. [Coverage](gdd/GAME_ENGINE_MASTER_PLAN.md#what-connects-today). |
-| Exact next action | Check an authored directional master sheet and a tilted prop in an isolated build 12 on an authorized device. Record active revisions. Resume M2.2 startup integration. |
-| Safe work for another model | Prepare isolated M2 failure/offline-restart fixtures and M2.3 reproducible Pages packaging without overwriting local `.publish/Shadow-Gates/docs` work. Map recovery covers valid two-map JSON; Studio documents and staged media still need separate recovery. |
+| Task and state | 2026-12-29 · User-run [single branch publisher](audit/GITHUB_DELIVERY.md#single-branch-publisher) and [asset library](audit/BUILDER_ASSET_REVIEW.md#asset-library) `Unit-Tested` locally. |
+| Game source | Work on `main` at `1cbab0c` plus workspace edits. Local merge `34470e0` combined the game and delivery histories. Preserve existing edits and ignored worktrees. The batch handles version increments. |
+| Delivery checkout | The game root tracks GitHub main `cd98cb4355f55e30cd9236026b2d64badb6e3c9c`. World 74, manifest 53 and the bundle trees match GitHub. The generated Builder package SHA-256 is `b0085ca2dd64a70ade44b34796f7bdb69182041f916fe17406f5778e225bd443`. Older isolated checkouts are historical. |
+| Local Android APK | `Build-Verified` · Standard 1.0.13+14 staged with update.json under build/github-publish/v1.0.13. [Evidence](audit/BUILDER_PIPELINE_REVIEW.md) |
+| GitHub release | [v1.0.13](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.13) is latest. GitHub APK and index digests and public download checks passed. |
+| Observed Android revision | `Pending` for installation, active content and playback. Local fixtures cover dev revision 1, world 68, manifest 51, all eight images and simulated audio callbacks. |
+| Evidence | `Unit-Tested` · 430 Flutter tests, 43 Builder tests, 23 parity cases and three disposable Git publisher tests passed. Flutter analysis, the batch dry run, validator, capabilities and the 11-file package check passed. Device checks `Pending`. |
+| Decision or blocker | The GitHub `main` branch has no protection rule. Reviewed promotion uses a lease, but other writers can bypass it. The default APK is a debug build and production signing remains `Blocked` under R-08. |
+| Exact next action | Tell the user to run `publish_github.bat` when ready. The user handles releases unless explicitly requesting agent publication. After release, check custom backgrounds, gate travel, restart and fallback on an authorized Android phone. |
+| Safe work for another model | Run `dart test/dev_promotion_check.dart` against disposable Git refs. After authorized rollout, compare hosted Pages files and check phone revisions using the active report. Public promotion and phone installation require explicit authorization. |
 
 **Resume prompt**
 
@@ -104,3 +122,14 @@ Keep one short current entry. Record the branch, base commit and existing uncomm
 | 2026-12-28 | Local Android debug build 11 | `Build-Verified` · Analyzer clean, 408/408 Flutter tests passed. Verified APK version `1.0.10+11` and signer after correcting stale Gradle metadata. | Device check and GitHub release `Pending` |
 | 2026-12-28 | GitHub release v1.0.10 | `Source-Verified` · Published the APK and updater index as latest. Both public indexes matched the local file. | Android device check `Pending` |
 | 2026-12-28 | Orientation and facing | `Unit-Tested` · Added prop tilt, turn and actor facing across the Builder and Android source. | Directional artwork and build 12 verification `Pending` |
+| 2026-12-28 | Builder pipelines and GitHub helper | `Unit-Tested` · [Route failures, coverage and retry evidence](audit/BUILDER_PIPELINE_REVIEW.md). Corrected batch parsing and Windows tool invocation. | Two-map round trip, M2.2 and build 12 verification `Pending` |
+| 2026-12-28 | Map delivery protection | `Unit-Tested` · 34 Builder tests and 23 focused Flutter tests passed. Added a [completion roadmap](#builder-completion-roadmap), local legacy draft recovery and isolated preview edits. | Hosted rollout, M2.2 and playable additional maps remain `Pending` |
+| 2026-12-28 | M2.2 disk cache | `Unit-Tested` · 30 focused Flutter tests and scoped Dart analysis passed. Verified offline reads, interrupted media download, corrupt-slot fallback, downgrade and immutable bytes. Internal storage change. | Bundle consumer validation, Android startup and device checks `Pending` |
+| 2026-12-28 | M2.2 dev startup | `Unit-Tested` · Opt-in image bundles, gameplay and locale overrides, delayed activation, invalid image/catalog fallback and bilingual Settings passed. Compiled the Android debug host. | M2.3 producer, staged audio and authorized device tests |
+| 2026-12-29 | M2.3 local staging | `Unit-Tested` · [Dev revision 1 and Pages](audit/BUILDER_PIPELINE_REVIEW.md#local-packaging--29-december-2026) passed Git byte checks. Competing writers, interrupted updates, offline startup and higher-revision rollback passed locally. | Protected promotion, revision displays and hosted acceptance |
+| 2026-12-29 | M2.3 reviewed promotion | `Unit-Tested` · Approved-tree promotion, stale job rejection, retry and draft → published → Android comparison passed locally. | M2.2 audio staging, authorized hosted checks and M2.4 |
+| 2026-12-29 | M2.2 WAV staging | `Unit-Tested` · Six cues round-trip through packaging, simulated SoundPool staging, rollback and offline startup. Repeated refreshes preserve the startup slot. 64 Flutter, 36 Builder and 19 parity cases passed. | M2.2 device acceptance, M2.3 hosted rollout and M2.4 Android tests `Pending`. |
+| 2026-12-29 | M2 development APK | `Build-Verified` · Flutter analysis clean, 425/425 tests passed. Debug build 12 contains the new native loader and six matching WAVs. | ADB listed zero devices. Authorized hosted and device checks `Pending`. |
+| 2026-12-29 | M2 publication candidate | `Source-Verified` · Prepared an isolated Builder and dev-content candidate from delivery `770171a`. Commit `b094fb5` has tree `88bc0a4f3650299bd654127adfefe4e57a858a7a`. | GitHub authentication failed because the saved token is invalid. Push and hosted verification `Pending`. |
+| 2026-12-29 | M2.3 hosted rollout and build 12 | `Build-Verified` · Published Builder, dev revision 1 and standard APK v1.0.11. Exact raw bundle bytes matched, Pages served studio.js v19, content and Pages Actions passed, and GitHub Release asset digests matched. GitHub main has no protection rule. | Android playback, offline restart and rollback checks `Pending`. |
+| 2026-12-29 | M3.2 asset library | `Unit-Tested` · [Library and map backgrounds](audit/BUILDER_ASSET_REVIEW.md#asset-library) in `tool/world_editor/{studio.js,index.html,editor.css}`, `test/studio_publish_test.cjs` and `test/asset_sync_test.dart`. 43 Builder, 50 Flutter and 23 delivery cases passed. | Hosted and Android acceptance `Pending`. |

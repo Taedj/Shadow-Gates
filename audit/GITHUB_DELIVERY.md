@@ -1,5 +1,41 @@
 # GitHub delivery · 2026-12-27
 
+## Single branch publisher
+
+**29 December 2026 · `Implemented` and `Unit-Tested`.** Local `main` tracks `origin/main`. Merge `34470e0` joins source `12ba4ae` and delivery `cd98cb4`. Git confirmed identical `content/`, `channels/` and `bundles/` trees. Local commit `1cbab0c` contains the generated Builder and validator update. The previous source branch remains available as a historical reference.
+
+The [batch](../publish_github.bat) runs the [publisher](../tool/publish_github.py) on user request. Source and Pages changes go to `main` with a fast-forward push. The release tag targets that commit. Version, build code, title labels and the Android properties update together. The publisher records the source fingerprint and APK digest under `build/github-publish/` to resume interrupted uploads and verification.
+
+The batch dry run validated 11 package files, world 74 and manifest 53. The three [publisher tests](../test/publish_github_test.py) used disposable repositories and simulated GitHub and Android calls. They covered a concurrent map publication, lost upload response, repeat launch, protected local content edits and manually chosen versions. The unified checkout passed 430 Flutter tests, Flutter analysis, 43 Builder cases and 23 delivery parity cases. Public rollout through the new batch and Android installation are `Pending`. Recover a failed upload by rerunning the same batch. Revert a published code change with a new commit and higher build number.
+
+## GitHub Builder and APK v1.0.13 · 2026-12-29
+
+- `Source-Verified` · GitHub main advanced from `e1680d7` to `e1f92924104effbf97b7ce1e76ca91b89de4012b`. The publish commit changed seven Builder and validator files. The `content/` and `channels/` tree IDs match the pre-release commit exactly.
+- `Source-Verified` · [Content validation](https://github.com/Taedj/Shadow-Gates/actions/runs/52519782072) and [Pages deployment](https://github.com/Taedj/Shadow-Gates/actions/runs/52519779617) passed. Six served Builder files matched their source bytes, including editor.js v17 and engine_studio.js v8.
+- `Build-Verified` · [v1.0.13](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.13) is the latest Android debug release. Build 14, 157,831,088 bytes, SHA-256 `7d8c411594a986e6bb8b6974fbbb1ea47fce5cd379cc3dac7fff7190ad0cab7c`. GitHub asset sizes and digests, public updater index and APK download header passed.
+- Windows checkout required `core.longpaths=true` for the existing bundle's asset paths. The publisher retried against the current GitHub branch and reused the draft after it appeared in the release list. Android device verification remains `Pending`.
+
+## Local Android development build 12 · 2026-12-29
+
+- `Build-Verified` · Local debug `1.0.11+12` from `3.1` at `12ba4ae` plus workspace edits. The build process supplied the base64 encoding of `SG_DEV_BUNDLES=true` as Gradle property `dart-defines` to `build_apk.bat --no-pause`. This test APK uses the opt-in development channel. The standard publisher builds with the default feed configuration.
+- `build/app/outputs/flutter-apk/app-debug.apk` was 157,822,232 bytes. SHA-256 `5fba0a2e7592c18fc0b39edba442016e2f6a1351c5f8d2e1689a29a44faa3d25`. The standard build below later replaced this path. The development artifact was not installed.
+- Flutter analysis passed with zero issues and all 425 tests passed. `aapt` confirmed debug package `com.shadowgates.shadow_gates`, version code 12, minimum API 24 and target API 36. The v2 signing certificate matched build 11. All 583 ZIP entries passed CRC checks. Both images and six WAVs matched the source files. The APK contains the compiled `BundleSounds` class and the current Dart kernel, including the cache and WAV reader.
+- `Pending` · ADB listed zero connected devices. Installation, gameplay, active content revisions and offline playback require an Android target.
+
+## GitHub release v1.0.11 · 2026-12-29
+
+- `Build-Verified` · Published standard Android debug build `1.0.11+12` with the default five-feed startup to [GitHub Releases](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.11). It is the latest release.
+- The APK is 157,822,232 bytes. SHA-256 `ebc11650f7bbd44a37a4cdda584d173b9a04fe608ed58daf47b3f1ca1917a457`. The public `update.json` is 467 bytes with SHA-256 `9c8a947313259dec00e3dc4907e186ca49017c755ed06f1679368921bf18bcd1`. Both GitHub asset digests and sizes match the staged files.
+- The APK uses package `com.shadowgates.shadow_gates`, version code 12, minimum API 24 and target API 36. Its v2 signature matches build 11. Flutter analysis reported zero issues and all 425 tests passed. The APK was built without `SG_DEV_BUNDLES=true`.
+- `Pending` · No Android device was connected. Installation, save retention, gameplay, audio playback, offline restart and active phone revisions have not been checked.
+
+## Hosted development channel · 2026-12-29
+
+- GitHub main is at `e1680d79302c4c11242b3a4381f398136d49b22a`. It contains reviewed Builder updates, a development channel index and the cache key fix for `studio.js?v=19`.
+- Dev revision 1 requires Android build 12. It contains world 68, manifest 51 and eight image files. The channel descriptor references source commit `80e490ec3c4af139ed1a4f3c7f670dd5d8485a86`. All ten published files, 10,072,222 bytes, matched the descriptor's declared sizes and SHA-256 digests through GitHub's raw endpoint. Bundle ID `bb41374078eb2ba07e64f29510276a4f1447756fe0d634d4f633643b76dd8117`.
+- GitHub Actions content validation and Pages deployment passed for Builder promotion `3197c444960643446827c18b6ec0ffdd7371ca5d`. A live Pages check confirmed the index requests `studio.js?v=19` and the served script contains the PCM WAV guidance.
+- GitHub reports that `main` has no branch protection. The local promotion tool checks reviewed trees and uses a lease, but repository settings do not require those checks for other writers. Android acceptance is `Pending`.
+
 ## Local Android debug build 11 · 2026-12-28
 
 - `Build-Verified` · `build_apk.bat --no-pause` produced `build/app/outputs/flutter-apk/app-debug.apk` from game branch `3.1` at `daf5cef` plus local work. Size 157,773,180 bytes. SHA-256 `e86506c21e541502a34fd7100f83e68c6687518a519428feadc7ea258bd6c3ba`.

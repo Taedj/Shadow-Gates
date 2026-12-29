@@ -2,6 +2,19 @@
 
 **20 of 61 built-in asset slots have no Android consumer.** The local Builder labels them “Preview only” / “للمعاينة فقط”. The other 41 have source paths in the current checkout. The active action, class, map and equipment still determine which art the player sees. [Builder slots](../tool/world_editor/studio.js) · [Runtime registry](../lib/engine/world_art_assets.dart)
 
+## Asset library
+
+**29 December 2026 · `Implemented` and `Unit-Tested` locally.** The candidate starts at GitHub `cd98cb4` with world 74, manifest 53 and eight attached files. Public rollout and Android device verification are `Pending`.
+
+- **Scene → select map → Map background in Assets** opens the corresponding background. For a new map, verify the image in Scene and publish both the world and the asset. Build 14 already resolves the new map ID.
+- **Assets → + Add asset** offers eight types. **Use for** lists available slots, character outfits and a library preview option. Choose a unique ID for a preview, then **Choose file**. The Builder stores these files in `builderPreviews`. Use **Duplicate** to copy one file and its settings into an available compatible slot, then publish that slot. Independent action strips have separate entries. A new enemy, skill or sound trigger requires a gameplay binding.
+- **Edit** changes the card name and category while keeping the stable game ID. Replace the file in the Inspector. **My categories** supports creation, rename and deletion. **Publish categories** saves these changes independently. **Publish asset + categories** also saves the selected slot. Removing a category clears its memberships and preserves its files.
+- **Delete** stages removal of the selected entry. **Undo** restores its metadata and pending file. **Publish deletion** removes that one published entry. Shared files stay available. Built-in slots remain available for replacement. A full image refresh restores the next fallback. Restart the standard APK after removing a sound override. Unpublished changes and undo history live in the current tab.
+
+The simulated GitHub store took the real three-map configuration from asset revision 53 to 54 with a sample `world.shadow_forest.bg`, reopened it and removed it at 55. World 74 and the eight original entries matched exactly. These two higher revisions exist only in the simulation. A Flutter test observed the custom background pixel, zero preview WAV downloads and removal after a complete refresh. 43 Builder tests, 50 targeted Flutter tests and 23 delivery parity cases passed. Capability drift and delivery content checks passed. [Builder tests](../test/studio_publish_test.cjs) · [Renderer and sync](../test/asset_sync_test.dart)
+
+The candidate changes `docs/index.html`, `docs/editor.css` and `docs/studio.js`. Roll back the interface by reverting the Builder-only change on the latest delivery branch. A deleted override can be restored by republishing its retained file at a higher manifest revision. [Schema](../gdd/06_DATA_SCHEMA_AND_MULTIPLAYER.md#4-assets-tools--launch-scripts)
+
 ## What reaches the game
 
 | Assets category | Current local Android behavior | How to check |
@@ -19,10 +32,12 @@ Additional outfits use `char.hunter.<class>.armor_<rarity>` or `weapon_<rarity>`
 
 ## Editing and delivery
 
+**29 December follow-up** · The local Audio inspector adds AR/EN PCM limits and keeps the previous staged WAV after an invalid upload. Opt-in debug build 12 stages WAV overrides with the complete snapshot and restores them at launch, including offline. An omitted override restores the APK cue. Device playback is `Pending`. [Tests and acceptance](BUILDER_PIPELINE_REVIEW.md#wav-staging-and-offline-recovery)
+
 - **Assets → slot → Choose file** stages a local replacement. Images must decode and fit 4 MiB. WAV files need a RIFF/WAVE header and at most 2,000,000 bytes. A failed read retains the earlier stage. A later selection wins when reads finish out of order.
 - **Map Master Sheet Cells → action → cells → Apply Mapping** preserves one-row sheets and checks cell bounds. A separate pending strip blocks replacing that action. Mapped rows share the base media, grid, anchor and scale. FPS and loop can vary per action. The frame count follows the assignment. A mapped row resolves to the base file for upload and publishing.
 - **Save staged file** downloads the digest-named file. **Export manifest.json** writes a snapshot that references staged files under `content/assets/files/`. Save each referenced file separately. A new slot needs media before export. A hosted publication commits one selected slot and its media after checking the loaded revision.
-- Android checks size and any declared SHA-256 before decoding. A bad entry fails independently. Only a complete refresh retires removed image slots and saves a new manifest. Offline media restoration and consistent activation of an entire release remain `Pending`. [AssetSync](../lib/engine/asset_sync.dart) · [SoundPool](../android/app/src/main/kotlin/com/shadowgates/shadow_gates/MainActivity.kt)
+- In standard feed mode, Android checks size and any declared SHA-256 before decoding. A bad entry fails independently. Only a complete refresh retires removed image slots and saves a new manifest. The debug bundle path stages all required media before launch-time activation. [AssetSync](../lib/engine/asset_sync.dart) · [Development bundle mode](../gdd/GITHUB_CONTENT_DELIVERY_PLAN.md#development-bundle-mode)
 
 ## Scene review
 

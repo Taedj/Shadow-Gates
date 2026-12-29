@@ -1,49 +1,34 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
+title Shadow Gates - Publish game, Builder and Android APK
 cd /d "%~dp0" || exit /b 1
 
 :: --- Locate required tools -------------------------------------------------
 set "FLUTTER_DIR=C:\src\flutter\bin"
 set "NODE_DIR=C:\Program Files\nodejs"
-set "PATH=%FLUTTER_DIR%;%NODE_DIR%;%PATH%"
+set "PATH=%FLUTTER_DIR%\cache\dart-sdk\bin;%FLUTTER_DIR%;%NODE_DIR%;%LOCALAPPDATA%\bin;%PATH%"
+set "PYTHONUTF8=1"
+set "PUBLISH_RESULT=1"
 
-:: Verify flutter is available
-where flutter >nul 2>&1
-if errorlevel 1 (
-    echo [ERROR] Flutter not found at %FLUTTER_DIR%. Install Flutter or update publish_github.bat.
-    exit /b 1
+echo Shadow Gates - game source, hosted Builder and Android debug APK
+for %%T in (python git gh node dart flutter java) do (
+    where %%T >nul 2>&1
+    if errorlevel 1 (
+        echo [ERROR] Missing tool: %%T. Check the installation and PATH.
+        goto finish
+    )
 )
 
-:: Verify node is available
-where node >nul 2>&1
-if errorlevel 1 (
-    echo [ERROR] Node.js not found at %NODE_DIR%. Install Node.js or update publish_github.bat.
-    exit /b 1
-)
-
-:: Verify gh CLI is available (required for GitHub releases)
-where gh >nul 2>&1
-if errorlevel 1 (
-    echo [ERROR] GitHub CLI (gh) not found on PATH.
-    echo         Install from: https://cli.github.com/
-    echo         Then run: gh auth login
-    exit /b 1
-)
-
-:: --- Run the publisher ------------------------------------------------------
-python "%~dp0tool\publish_github.py" %*
+python -u -B "%~dp0tool\publish_github.py" %*
 set "PUBLISH_RESULT=%ERRORLEVEL%"
+:finish
 if not "%PUBLISH_RESULT%"=="0" (
     echo.
     echo Publishing stopped with error code %PUBLISH_RESULT%. See the error above.
-    pause
-) else if "%~1"=="--dry-run" (
-    echo.
-    echo Dry run completed successfully. Press any key to close.
-    pause
 ) else if "%~1"=="" (
     echo.
-    echo Publish completed successfully.
-    pause
+    echo Done. https://taedj.github.io/Shadow-Gates/
+    echo https://github.com/Taedj/Shadow-Gates/releases/latest
 )
+if "%~1"=="" pause
 exit /b %PUBLISH_RESULT%

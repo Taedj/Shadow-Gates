@@ -17,7 +17,7 @@ The hunter starts at the city plaza. Within two units of the north door, the pri
 
 The table describes bundled defaults. Android debug builds from build 3 use the latest validated [published world](https://github.com/Taedj/Shadow-Gates/blob/main/content/maps/world.json) available when play starts. Build 4 supports added, customized and deleted props in both maps. Moving a prop outside the map oval hides it and its linked marker, door or trail. Build 5 adds map or object collision, movement speed, door and discovery radii, combat controls and ground artwork per map. Walking and dashing respect solid boundaries. Arrivals search for clearance if the spawn is blocked. A [Game Builder](../tool/world_editor/index.html) preview overrides the session world.
 
-The local Builder keeps **New map** and **Door linker** drafts in the current tab. Android travel uses the original links between the two bundled maps. Story and quest drafts in Engine Studio still need gameplay handlers.
+**Scene → + New map** creates a playable map with two-way gates in the local Builder. Select **Map rules → Door linker** to review destinations before publishing. Choose **+ Add gate** and **+ Add spawn** on any map for independent routes. Build 14 supports same-map portals and travel across maps. [Map contract](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5)
 
 **World sources** · `lib/core/models/world_map.dart`, `lib/core/models/world_map_patch.dart`, `lib/core/models/world_object.dart`, `lib/core/models/world_content.dart`, `lib/core/systems/simulation.dart`
 
