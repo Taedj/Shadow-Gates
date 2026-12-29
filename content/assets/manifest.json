@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 62,
+  "revision": 63,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -356,8 +356,8 @@
       "file": "content/assets/files/enemy.goblin.ebba501614e6acb17878e9b51a503c5a5476a23c95dce6001b25dea8b65b780f.webp",
       "bytes": 1040728,
       "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1,
+      "anchorY": 0.95,
+      "scale": 1.6,
       "spriteSheet": {
         "columns": 10,
         "rows": 6,
@@ -441,7 +441,7 @@
         "stateConfig": {}
       },
       "sha256": "ebba501614e6acb17878e9b51a503c5a5476a23c95dce6001b25dea8b65b780f",
-      "updatedAt": "2026-12-29T18:41:14.505Z"
+      "updatedAt": "2026-12-29T18:55:24.299Z"
     },
     "enemy.archer": {
       "file": "content/assets/files/enemy.archer.13cfab2a7270664e04b9f61198d4b7f62651eafc87b744c380a3736ce1f0e817.webp",
