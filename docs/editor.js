@@ -117,13 +117,17 @@ function validate(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) return bad;
   for (const [id, map] of Object.entries(data)) {
     if (!Object.hasOwn(templates, id) || !map || Object.keys(map).some(key =>
-        !['size', 'spawns', 'objects', 'rules', 'solids'].includes(key))) return bad;
+        !['size', 'spawns', 'objects', 'rules', 'solids', 'doors'].includes(key))) return bad;
+    // Preserve old linker records for manual recovery, even incomplete routes.
+    if (Object.hasOwn(map, 'doors') &&
+        (!map.doors || typeof map.doors !== 'object' || Array.isArray(map.doors))) return bad;
     if (!Array.isArray(map.size) || map.size.length !== 2 ||
         !map.size.every(n => Number.isInteger(n) && n >= 64 && n <= 512)) {
       return tr('Map dimensions must be integers from 64 to 512.', 'الأبعاد أعداد صحيحة بين 64 و512.');
     }
     if (!map.spawns || typeof map.spawns !== 'object' || Array.isArray(map.spawns) ||
         !Object.keys(templates[id].spawns).every(key => validPair(map.spawns[key])) ||
+        !Object.entries(map.spawns).every(([key, point]) => /^[a-z0-9_]{1,80}$/.test(key) && validPair(point)) ||
         !map.objects || typeof map.objects !== 'object' || Array.isArray(map.objects)) return bad;
     for (const [key, value] of Object.entries(map.objects)) {
       if (!/^[a-z0-9_]{1,80}$/.test(key) || Object.hasOwn(map.spawns, key)) return bad;
@@ -135,6 +139,24 @@ function validate(data) {
             (!Number.isFinite(value[key]) || Math.abs(value[key]) > 360))) return bad;
     }
     if (!validLayer(map)) return tr('Invalid collision or gameplay data.', 'بيانات التصادم أو اللعب غير صالحة.');
+  }
+  return '';
+}
+
+function validateDelivery(data) {
+  const error = validate(data);
+  if (error) return error;
+  for (const [id, map] of Object.entries(data)) {
+    if (Object.hasOwn(map, 'doors')) {
+      return tr(`${id} · Review old links in Map rules → Door linker before delivery.`,
+        `${id} · راجع الروابط القديمة في قواعد الخريطة ← ربط الأبواب قبل النشر.`);
+    }
+    for (const spawnId of Object.keys(map.spawns)) {
+      if (!Object.hasOwn(templates[id].spawns, spawnId)) {
+        return tr(`Select and remove the unsupported spawn ${spawnId} before exporting or publishing.`,
+          `حدد نقطة الوصول غير المدعومة ${spawnId} واحذفها قبل التصدير أو النشر.`);
+      }
+    }
   }
   return '';
 }
@@ -209,6 +231,10 @@ function refresh() {
   $('name').textContent = nameOf(selected);
   $('id').textContent = selected;
   $('object-controls').hidden = group() !== 'objects';
+  $('add-spawn-btn').hidden = !previewingMap();
+  $('delete-spawn-btn').hidden = group() !== 'spawns' ||
+    Object.hasOwn(templates[mapId]?.spawns ?? {}, selected) ||
+    (previewingMap() && selected === 'start');
   $('reset').disabled = !Object.hasOwn((templates[mapId]?.[group()]) ?? {}, selected);
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
@@ -232,7 +258,7 @@ function updateInputs() {
   } else {
     $('hint').textContent = tr('Arrivals stay inside the walkable area.', 'تبقى نقاط الوصول ضمن منطقة الحركة.');
   }
-  const error = validate(maps);
+  const error = validateDelivery(maps);
   $('export').disabled = previewingMap() || Boolean(error);
   if (gitEnabled) updateGitControls();
   const ready = gitEnabled ? tr('Map valid', 'الخريطة صالحة') : tr('Ready to export', 'جاهز للتصدير');
@@ -272,21 +298,24 @@ $('add-object').onclick = () => {
   active().objects[selected] = {position: [0, 0], kind: 'tree', radius: 1.5, height: 3, scale: 1, rotation: 0};
   commit(before);
 };
-$('add-gate-btn').onclick = () => {
-  const before = snapshot();
-  let ordinal = 1;
-  while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal)) ordinal++;
-  const gateId = mapId + '_gate_' + ordinal;
-  active().objects[gateId] = {position: [0, 0], kind: 'gateArch', radius: 2, height: 6, scale: 1, rotation: 0, skin: 'hub_portal'};
-  selected = gateId;
-  commit(before);
-};
 $('add-spawn-btn').onclick = () => {
+  if (!previewingMap()) return;
   const before = snapshot();
   let ordinal = 1;
   while (Object.hasOwn(active().spawns, mapId + '_spawn_' + ordinal)) ordinal++;
   selected = mapId + '_spawn_' + ordinal;
   active().spawns[selected] = [0, 0];
+  commit(before);
+};
+$('delete-spawn-btn').onclick = () => {
+  if ($('delete-spawn-btn').hidden) return;
+  const before = snapshot();
+  delete active().spawns[selected];
+  for (const doors of Object.values(preview.doors)) {
+    for (const [gateId, door] of Object.entries(doors)) {
+      if (door.targetMapId === mapId && door.targetSpawnId === selected) delete doors[gateId];
+    }
+  }
   commit(before);
 };
 $('restore-object').onchange = event => {
@@ -302,6 +331,7 @@ $('restore-object').onchange = event => {
 $('delete-object').onclick = () => {
   const before = snapshot();
   delete active().objects[selected];
+  if (preview.doors[mapId]) delete preview.doors[mapId][selected];
   if (active().solids) {
     active().solids = zones().filter(zone => zone.objectId !== selected);
     if (!active().solids.length) delete active().solids;
@@ -382,21 +412,14 @@ $('file').onchange = async () => {
   }
 };
 function packageText(next) {
+  if (validateDelivery(maps)) return null;
   const extended = Object.values(maps).some(map =>
     map.rules || map.solids || Object.values(map.objects).some(obj => obj.skin !== undefined));
   const v4 = Object.values(maps).some(map =>
     (map.solids ?? []).some(z =>
       z.type === 'ellipse' || z.fill === false || z.side === 'exterior' ||
       z.role !== undefined || z.name !== undefined || z.radiusY !== undefined || z.locked !== undefined));
-  const pkgMaps = {};
-  for (const [mapId, map] of Object.entries(maps)) {
-    pkgMaps[mapId] = {...map};
-    const doors = preview.doors?.[mapId];
-    if (doors && Object.keys(doors).length > 0) {
-      pkgMaps[mapId].doors = doors;
-    }
-  }
-  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps: pkgMaps};
+  const pkg = {schemaVersion: v4 ? 4 : (extended ? 3 : 2), revision: next, maps};
   const text = JSON.stringify(pkg, null, extended ? 0 : 2) + '\n';
   if (new TextEncoder().encode(text).length <= 65536) return text;
   status(tr('Over 64 KiB. Reduce objects or pen detail.', 'تجاوز الحجم 64 كيلوبايت. قلل العناصر أو تفاصيل الرسم.'), true);
@@ -404,7 +427,7 @@ function packageText(next) {
 }
 
 $('export').onclick = () => {
-  if (previewingMap() || validate(maps) || drag) return;
+  if (previewingMap() || drag) return;
   const data = packageText(revision);
   if (!data) return;
   const link = document.createElement('a');
@@ -534,10 +557,101 @@ function discardWorldDraft() {
   }
 }
 
+let checkedRevisions = null;
+let checkFailed = false;
+
+const validRevision = value => Number.isSafeInteger(value) && value > 0;
+const validBundleId = value => typeof value === 'string' && /^[a-zA-Z0-9._-]{3,64}$/.test(value);
+
+async function checkRevisions() {
+  const button = $('revision-check');
+  if (button.disabled) return;
+  button.disabled = true;
+  checkedRevisions = null;
+  checkFailed = false;
+  renderRevisions();
+  try {
+    // Read a single immutable tree. Checking never replaces an editor base.
+    const {files, devSha} = await readStudioTree('main');
+    const [world, assets, dev] = await Promise.all([
+      readStudioJson(gitSha(files.get('content/maps/world.json'))),
+      readStudioDocument('assets', gitSha(files.get(STUDIO_PATHS.assets))),
+      devSha ? readStudioJson(devSha) : null,
+    ]);
+    if (!validRevision(world.revision)) throw Error();
+    if (devSha && (dev?.channel !== 'dev' || dev.schemaVersion !== 1 ||
+        !validRevision(dev.revision) || !validRevision(dev.minBuildCode) ||
+        !validBundleId(dev.bundleId) || !Array.isArray(dev.files) ||
+        !dev.files.some(file => file.path === 'content/maps/world.json') ||
+        !dev.files.some(file => file.path === STUDIO_PATHS.assets))) throw Error();
+    checkedRevisions = {world: world.revision, assets: assets.revision, dev};
+  } catch {
+    checkFailed = true;
+  } finally {
+    button.disabled = false;
+    renderRevisions();
+  }
+}
+
+function renderRevisions() {
+  const unknown = tr('Unknown', 'غير معروف');
+  const pair = (world, assets) =>
+    tr('Map ', 'الخريطة ') + (validRevision(world) ? world : '—') +
+    tr(' · Assets ', ' · الأصول ') + (validRevision(assets) ? assets : '—');
+  const assetBase = studioBases.get('assets');
+  const draft = pair((remoteWorld ?? importedWorld)?.revision, assetBase?.sha ? assetBase.data.revision : null);
+  $('revision-draft').textContent = draft +
+    (hasEdits() ? tr(' · Map edited', ' · تعديل الخريطة') : '') +
+    (studioDocumentDirty('assets') ? tr(' · Assets edited', ' · تعديل الأصول') : '');
+  const state = $('revision-check').disabled ? tr('Checking…', 'جارٍ التحقق…')
+    : checkFailed ? tr('Check failed. Retry.', 'تعذّر التحقق. أعد المحاولة.') : unknown;
+  const dev = checkedRevisions?.dev;
+  $('revision-published').textContent = checkedRevisions
+    ? pair(checkedRevisions.world, checkedRevisions.assets) : state;
+  const devLine = $('revision-dev');
+  devLine.textContent = checkedRevisions ? tr('No dev index', 'لا يوجد فهرس تطوير') : state;
+  devLine.title = '';
+  if (dev) {
+    const sha = /^[a-f0-9]{40}$/.test(dev.sourceCommit ?? '') ? dev.sourceCommit : '';
+    devLine.title = sha;
+    devLine.textContent = '#' + dev.revision + ' · ' + pair(dev.worldRevision, dev.manifestRevision) +
+      tr(' · Build ≥ ', ' · البناء ≥ ') + dev.minBuildCode +
+      tr(' · Schema ', ' · المخطط ') + dev.schemaVersion +
+      (sha ? tr(' · Source ', ' · المصدر ') + sha.slice(0, 8) : '');
+  }
+
+  const device = $('revision-device');
+  const input = $('revision-report').value?.trim();
+  device.textContent = tr('Active on Android · ', 'النشط على أندرويد · ') + unknown;
+  if (!input) return;
+  try {
+    const report = JSON.parse(input);
+    if (report.report !== 'sg-dev-v1' || !validBundleId(report.bundleId) ||
+        ![report.buildCode, report.revision, report.worldRevision, report.manifestRevision]
+          .every(validRevision)) throw Error();
+    device.textContent = tr('Reported by Android · Build ', 'تقرير أندرويد · البناء ') +
+      report.buildCode + ' · #' + report.revision + ' · ' +
+      pair(report.worldRevision, report.manifestRevision);
+    if (dev && validRevision(dev.worldRevision) && validRevision(dev.manifestRevision)) {
+      const matches = report.buildCode >= dev.minBuildCode && report.bundleId === dev.bundleId &&
+        report.revision === dev.revision && report.worldRevision === dev.worldRevision &&
+        report.manifestRevision === dev.manifestRevision;
+      device.textContent += matches ? tr(' · Matches dev', ' · يطابق التطوير')
+        : tr(' · Differs from dev', ' · يختلف عن التطوير');
+    }
+  } catch {
+    device.textContent = tr('Invalid Android report', 'تقرير أندرويد غير صالح');
+  }
+}
+
+$('delivery-revisions').ontoggle = renderRevisions;
+$('revision-report').oninput = renderRevisions;
+$('revision-check').onclick = checkRevisions;
+
 function updateGitControls() {
   const dirty = hasEdits();
   const unavailable = previewingMap() || githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647;
-  $('github-publish').disabled = unavailable || !dirty || Boolean(validate(maps));
+  $('github-publish').disabled = unavailable || !dirty || Boolean(validateDelivery(maps));
   $('github-auto').disabled = unavailable;
   $('github-disconnect').hidden = !githubToken;
   const state = $('github-state');

@@ -6,10 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data: blob: https://raw.githubusercontent.com; media-src 'self' file: data: blob: https://raw.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
-  <link rel="stylesheet" href="editor.css?v=12">
+  <link rel="stylesheet" href="editor.css?v=13">
   <script src="builder.js?v=13" defer></script>
-  <script src="studio.js?v=16" defer></script>
-  <script src="editor.js?v=14" defer></script>
+  <script src="studio.js?v=18" defer></script>
+  <script src="editor.js?v=15" defer></script>
   <script src="engine_studio.js?v=6" defer></script>
   <script src="play_and_merge.js?v=8" defer></script>
 </head>
@@ -73,7 +73,7 @@
       <div id="objects"></div>
       <h2 data-ar="نقاط الوصول">Spawn points</h2>
       <div id="spawns"></div>
-      <button id="add-spawn-btn" type="button" data-ar="+ إضافة نقطة وصول">+ Add Spawn</button>
+      <button id="add-spawn-btn" type="button" data-ar="+ إضافة نقطة وصول تجريبية" hidden>+ Add preview spawn</button>
       </div>
       <section id="zone-tree" hidden>
         <h2 data-ar="المناطق الصلبة">Solid zones</h2>
@@ -89,8 +89,9 @@
         <label><span data-ar="مدى اكتشاف المعالم">Landmark discovery radius</span><input id="discoveryRadius" type="number" min="0" max="512" step="any"></label>
         <button id="reset-rules" data-ar="استعادة قواعد الخريطة">Reset map rules</button>
         <h2 data-ar="ربط الأبواب للتجربة في هذه الصفحة فقط">Door linker (tab preview only)</h2>
+        <p id="door-linker-hint" data-ar="اختر خريطة تجريبية لتعديل روابط الأبواب. تستخدم الخرائط المنشورة مساراتها الأصلية.">Select a preview map to edit links. Published maps use their original routes.</p>
         <div id="door-linker-list"></div>
-        <button id="add-gate-btn" type="button" data-ar="+ إضافة بوابة">+ Add Gate</button>
+        <button id="add-gate-btn" type="button" data-ar="+ إضافة بوابة تجريبية" hidden>+ Add preview gate</button>
       </section>
       <section id="assets-tree" hidden>
         <h2 data-ar="تصنيف الأصول">Asset categories</h2>
@@ -255,6 +256,7 @@
         <label>Y<input id="y" type="number" step="any"></label>
       </div>
       <p id="hint"></p>
+      <button id="delete-spawn-btn" type="button" data-ar="حذف نقطة الوصول" hidden>Remove spawn</button>
       <section id="object-controls" hidden>
         <label><span data-ar="النوع">Type</span>
           <select id="kind">
@@ -407,11 +409,11 @@
         </div>
         <label id="asset-scale-wrap"><span data-ar="المقياس">Scale</span><input id="asset-scale" type="number" min="0.1" max="4" step="0.05" value="1"></label>
         <p id="asset-sha" class="mono-note"></p>
-        <label><span data-ar="وصف توليد الصورة (AI)">AI generation prompt</span>
+        <label><span data-ar="وصف التوليد بالذكاء الاصطناعي">AI generation prompt</span>
           <textarea id="asset-prompt" rows="4" readonly></textarea>
         </label>
-        <label class="toggle"><input id="asset-style-lock" type="checkbox" checked> <span data-ar="تثبيت أسلوب الرسم الموحد">Style Lock prefix</span></label>
-        <button id="asset-copy-prompt" type="button" data-ar="نسخ وصف الصورة">Copy AI prompt</button>
+        <label id="asset-style-lock-wrap" class="toggle"><input id="asset-style-lock" type="checkbox" checked> <span data-ar="تثبيت أسلوب الرسم الموحد">Style Lock prefix</span></label>
+        <button id="asset-copy-prompt" type="button" data-ar="نسخ وصف التوليد">Copy AI prompt</button>
         <button id="asset-master-open" type="button" hidden data-ar="⊞ ربط الحركات من صورة واحدة (Atlas)">⊞ Map Master Sheet Cells</button>
 
       </section>
@@ -444,6 +446,23 @@
         <div id="revision"></div>
       </section>
       </section>
+      <details id="delivery-revisions">
+        <summary data-ar="إصدارات المحتوى">Content revisions</summary>
+        <dl>
+          <dt data-ar="أساس المسودة">Draft base</dt>
+          <dd id="revision-draft"></dd>
+          <dt data-ar="المنشور على GitHub عند آخر تحقق">GitHub at last check</dt>
+          <dd id="revision-published"></dd>
+          <dt data-ar="حزمة التطوير">Development bundle</dt>
+          <dd id="revision-dev"></dd>
+        </dl>
+        <button type="button" id="revision-check" data-ar="تحقق من GitHub">Check GitHub</button>
+        <p data-ar="في إعدادات نسخة التطوير على أندرويد، انسخ الإصدارات النشطة والصق التقرير هنا للمقارنة داخل هذه الصفحة.">In Android debug Settings, copy active revisions. Paste the report here to compare in this tab.</p>
+        <label><span data-ar="تقرير أندرويد">Android report</span>
+          <input type="text" id="revision-report" dir="ltr" autocomplete="off" spellcheck="false" maxlength="512">
+        </label>
+        <p id="revision-device" role="status"></p>
+      </details>
     </aside>
   </main>
   <dialog id="github-auth">

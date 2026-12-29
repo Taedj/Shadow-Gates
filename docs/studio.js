@@ -16,6 +16,7 @@ const STUDIO_PATHS = {
 };
 const STUDIO_MAX_BYTES = 128 * 1024;
 const STUDIO_ASSET_BYTES = 4 * 1024 * 1024;
+const STUDIO_WAV_BYTES = 2000000;
 const ASSET_RAW_BASE =
   'https://raw.githubusercontent.com/Taedj/Shadow-Gates/main/';
 
@@ -84,12 +85,12 @@ const ASSET_SLOTS = [
   {id: 'vfx.hit_spark', cat: 'vfx', type: 'image', size: '512×128 (4×1)', en: 'VFX: Hit / Crit Spark', ar: 'تأثير: شرارة الضربة', prompt: '4-frame horizontal sprite sheet (4x1 grid) of sharp white-gold impact slash sparks, transparent alpha background, no text'},
   {id: 'vfx.boss_enrage', cat: 'vfx', type: 'image', size: '512×512 (2×2)', en: 'VFX: Boss Enrage Aura', ar: 'تأثير: هالة غضب الزعيم', prompt: '4-frame 2x2 grid sprite sheet of pulsing crimson-violet flame aura ring, transparent alpha background, no text'},
   // Audio SFX (all 6 bundled WAV clips)
-  {id: 'sfx.slash', cat: 'audio', type: 'audio', size: 'WAV <200KB', en: 'SFX: Slash', ar: 'صوت: ضربة السيف', prompt: 'Crisp fast dark-fantasy blade slash whoosh WAV sound effect'},
-  {id: 'sfx.crit', cat: 'audio', type: 'audio', size: 'WAV <200KB', en: 'SFX: Critical Hit', ar: 'صوت: ضربة حرجة', prompt: 'Sharp metallic critical hit impact chime WAV sound effect'},
-  {id: 'sfx.dash', cat: 'audio', type: 'audio', size: 'WAV <200KB', en: 'SFX: Shadow Step', ar: 'صوت: خطوة الظل', prompt: 'Quick airy shadow dash teleport whoosh WAV sound effect'},
-  {id: 'sfx.domain', cat: 'audio', type: 'audio', size: 'WAV <300KB', en: 'SFX: Monarch Domain', ar: 'صوت: نطاق الملك', prompt: 'Deep booming dark arcane shockwave burst WAV sound effect'},
-  {id: 'sfx.arise', cat: 'audio', type: 'audio', size: 'WAV <400KB', en: 'SFX: ARISE', ar: 'صوت: انهض', prompt: 'Eerie rising spectral choir chord with bass swell WAV sound effect'},
-  {id: 'sfx.level_up', cat: 'audio', type: 'audio', size: 'WAV <400KB', en: 'SFX: Level Up', ar: 'صوت: ترقية المستوى', prompt: 'Heroic crystalline level-up fanfare chime WAV sound effect'}
+  {id: 'sfx.slash', cat: 'audio', type: 'audio', en: 'SFX: Slash', ar: 'صوت: ضربة السيف', prompt: 'Crisp fast dark-fantasy blade slash whoosh WAV sound effect'},
+  {id: 'sfx.crit', cat: 'audio', type: 'audio', en: 'SFX: Critical Hit', ar: 'صوت: ضربة حرجة', prompt: 'Sharp metallic critical hit impact chime WAV sound effect'},
+  {id: 'sfx.dash', cat: 'audio', type: 'audio', en: 'SFX: Shadow Step', ar: 'صوت: خطوة الظل', prompt: 'Quick airy shadow dash teleport whoosh WAV sound effect'},
+  {id: 'sfx.domain', cat: 'audio', type: 'audio', en: 'SFX: Monarch Domain', ar: 'صوت: نطاق الملك', prompt: 'Deep booming dark arcane shockwave burst WAV sound effect'},
+  {id: 'sfx.arise', cat: 'audio', type: 'audio', en: 'SFX: ARISE', ar: 'صوت: انهض', prompt: 'Eerie rising spectral choir chord with bass swell WAV sound effect'},
+  {id: 'sfx.level_up', cat: 'audio', type: 'audio', en: 'SFX: Level Up', ar: 'صوت: ترقية المستوى', prompt: 'Heroic crystalline level-up fanfare chime WAV sound effect'}
 ];
 
 const DEFAULT_CATALOG = {
@@ -320,6 +321,7 @@ function isStudioMode() {
 }
 
 function refreshWorkspaceActions() {
+  if ($('delivery-revisions').open) renderRevisions();
   const studio = isStudioMode();
   const kind = mode === 'catalogs' ? (catalogTab === 'locale' ? 'locale' : 'catalog')
     : mode === 'assets' ? 'assets' : studio ? 'engine' : 'world';
@@ -455,6 +457,7 @@ const STYLE_LOCK_PREFIX =
   'Solo Leveling inspired dark-fantasy 2.5D mobile RPG art, cohesive obsidian slate & charcoal palette with crisp spectral cyan (#38BDF8), arcane violet (#A855F7), and ember gold (#F59E0B) rim lighting, clean game-ready painted cel-shading, zero UI, zero text, zero watermark. ';
 
 function currentPromptFor(slot) {
+  if (slot.type === 'audio') return slot.prompt;
   const entry = ensureAssetEntry(activeAssetKey());
   const parts = [slot.prompt];
   const scale = Number(entry.scale ?? 1.0);
@@ -625,7 +628,8 @@ function renderAssetInspector() {
   $('asset-anchors').hidden = $('asset-scale-wrap').hidden = !transforms;
   $('asset-file').accept = slot.type === 'audio' ? '.wav' : '.png,.webp,.jpg,.jpeg';
   $('asset-drop-hint').textContent = slot.type === 'audio'
-    ? tr('WAV up to 2 MB', 'ملف WAV حتى ٢ ميغابايت')
+    ? tr('WAV up to 2 MB. Dev bundles use mono or stereo PCM, 8/16-bit, 8–48 kHz, up to 1 MiB decoded.',
+      'ملف WAV حتى ٢ ميغابايت. تدعم حزم التطوير PCM أحادي أو ثنائي القناة، ٨ أو ١٦ بت، ٨–٤٨ كيلوهرتز، حتى ١ ميبيبايت بعد فك الترميز.')
     : tr('PNG, WebP or JPEG up to 4 MiB', 'صورة PNG أو WebP أو JPEG حتى ٤ ميبيبايت');
   const support = $('asset-support');
   support.hidden = !bundledGate && !previewOnly(slot, selectedAnimState);
@@ -634,9 +638,15 @@ function renderAssetInspector() {
       'نقطة ارتكاز البوابة المدمجة (0.5، 0.96). ارفع صورة لتخصيصها.')
     : tr('Preview only. Android has no binding for this slot or action.',
       'للمعاينة فقط. هذه الخانة أو الحركة غير مرتبطة بلعبة أندرويد.');
+  if (pending?.bundleAudio === false) {
+    support.hidden = false;
+    support.textContent = tr('This WAV cannot be included in a dev bundle. Convert it before publishing.',
+      'لا يمكن تضمين هذا الصوت في حزمة التطوير. حوّله إلى التنسيق المطلوب قبل النشر.');
+  }
 
   $('asset-title').textContent = slotName(slot);
-  $('asset-id').textContent = `${slotKey} · ${slot.size}`;
+  $('asset-id').textContent = slot.size ? `${slotKey} · ${slot.size}` : slotKey;
+  $('asset-style-lock-wrap').hidden = slot.type === 'audio';
   $('asset-anim-wrap').hidden = !isActorSlot(slot);
   $('asset-anim-state').value = isActorSlot(slot) ? selectedAnimState : '';
   $('asset-sheet-wrap').hidden = !supportsAnim;
@@ -774,6 +784,40 @@ function drawAnimPreview(now) {
   c2.drawImage(animImage, col * fw, row * fh, fw, fh, 0, 0, dw, dh);
 }
 
+// Reject broken containers before replacing a draft. Other valid WAV encodings
+// can still use the independent feed. Match DevBundleAudio for the dev hint.
+function checkBundleWav(buffer) {
+  const view = new DataView(buffer);
+  const word = at => view.getUint16(at, true);
+  const number = at => view.getUint32(at, true);
+  const tag = at => view.getUint32(at);
+  if (view.byteLength < 44 || tag(0) !== 0x52494646 || tag(8) !== 0x57415645 ||
+      number(4) + 8 !== view.byteLength) throw Error('WAV header');
+  let offset = 12, format, dataSize;
+  while (offset + 8 <= view.byteLength) {
+    const length = number(offset + 4);
+    const body = offset + 8;
+    const next = body + length + (length & 1);
+    if (next > view.byteLength) throw Error('WAV chunk');
+    if (tag(offset) === 0x666d7420) {
+      if (format || length < 16) throw Error('WAV format');
+      format = body;
+    } else if (tag(offset) === 0x64617461) {
+      if (!format || dataSize !== undefined || !length) throw Error('WAV data');
+      dataSize = length;
+    }
+    offset = next;
+  }
+  if (offset !== view.byteLength || !dataSize) throw Error('Incomplete WAV');
+  const channels = word(format + 2), rate = number(format + 4), bits = word(format + 14);
+  if (word(format) !== 1) return false;
+  const frame = channels * bits / 8;
+  if (!frame || !rate || word(format + 12) !== frame || number(format + 8) !== rate * frame ||
+      dataSize % frame !== 0) throw Error('WAV frame');
+  return [1, 2].includes(channels) && [8, 16].includes(bits) &&
+    rate >= 8000 && rate <= 48000 && dataSize / frame * channels * 2 <= 1024 * 1024;
+}
+
 async function stageAssetFile(file, targetKey) {
   const slot = slotById(targetKey ?? selectedAssetId);
   const slotKey = targetKey ?? activeAssetKey();
@@ -781,16 +825,16 @@ async function stageAssetFile(file, targetKey) {
   if (file.size < 1) {
     return status(tr('File is empty.', 'الملف فارغ.'), true);
   }
+  if (slot.type === 'audio' && file.size > STUDIO_WAV_BYTES) {
+    return status(tr('Android accepts WAV files up to 2 MB.', 'يدعم أندرويد ملفات WAV حتى ٢ ميغابايت.'), true);
+  }
   if (file.size > STUDIO_ASSET_BYTES) {
-    return status(tr('File exceeds 4 MB limit.', 'الملف يتجاوز حد 4 ميجابايت.'), true);
+    return status(tr('File exceeds 4 MiB limit.', 'الملف يتجاوز حد ٤ ميبيبايت.'), true);
   }
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   const validExt = slot.type === 'audio' ? ['wav'] : ['png', 'webp', 'jpg', 'jpeg'];
   if (!validExt.includes(ext)) {
     return status(tr(`Expected ${validExt.join('/')} file.`, `المطلوب ملف ${validExt.join('/')}`), true);
-  }
-  if (ext === 'wav' && file.size > 2000000) {
-    return status(tr('Android accepts WAV files up to 2 MB.', 'يدعم أندرويد ملفات WAV حتى ٢ ميغابايت.'), true);
   }
   const ticket = Symbol();
   pendingReads.set(slotKey, ticket);
@@ -801,12 +845,9 @@ async function stageAssetFile(file, targetKey) {
     const base64 = arrayBufferToBase64(buf);
     const mime = ext === 'wav' ? 'audio/wav' : 'image/' + (ext === 'jpg' ? 'jpeg' : ext);
     const dataUrl = `data:${mime};base64,${base64}`;
-    let ratio = 0, probe;
+    let ratio = 0, probe, bundleAudio;
     if (ext === 'wav') {
-      const header = new TextDecoder().decode(new Uint8Array(buf).subarray(0, 12));
-      if (buf.byteLength < 44 || !header.startsWith('RIFF') || !header.endsWith('WAVE')) {
-        throw Error('WAV');
-      }
+      bundleAudio = checkBundleWav(buf);
     } else {
       probe = new Image();
       probe.src = dataUrl;
@@ -826,9 +867,9 @@ async function stageAssetFile(file, targetKey) {
         assetManifest.assets[slotKey] = entry;
       }
     }
-    pendingUploads.set(slotKey, {file, dataUrl, base64, sha256, bytes: file.size, ext});
+    pendingUploads.set(slotKey, {file, dataUrl, base64, sha256, bytes: file.size, ext, bundleAudio});
     animFrame = 0;
-    status(tr(`Staged ${slotKey} (${(file.size / 1024).toFixed(1)} KB). Ready to publish.`, `تم تجهيز ${slotKey}. جاهز للنشر.`));
+    status(tr(`Staged ${slotKey} (${(file.size / 1024).toFixed(1)} KB).`, `تم تجهيز ${slotKey}.`));
     return true;
   } catch {
     if (pendingReads.get(slotKey) === ticket) {
@@ -910,15 +951,17 @@ async function readStudioTree(ref) {
     throw Error(tr('Incomplete GitHub tree.', 'قائمة ملفات GitHub غير مكتملة.'));
   }
   const files = new Map();
+  let devSha = null;
   for (const item of tree.tree) {
+    if (item.type === 'blob' && item.path === 'channels/dev.json') devSha = gitSha(item.sha);
     if (item.type === 'blob' && item.path.startsWith('content/')) {
       files.set(item.path, gitSha(item.sha));
     }
   }
-  return {sha: gitSha(tree.sha), files};
+  return {sha: gitSha(tree.sha), files, devSha};
 }
 
-async function readStudioDocument(kind, sha) {
+async function readStudioJson(sha) {
   const blob = await studioGit('blobs/' + sha);
   if (blob.sha !== sha || blob.encoding !== 'base64' ||
       !Number.isInteger(blob.size) || blob.size < 1 || blob.size > STUDIO_MAX_BYTES) {
@@ -926,7 +969,11 @@ async function readStudioDocument(kind, sha) {
   }
   const bytes = Uint8Array.from(atob(blob.content), c => c.charCodeAt(0));
   if (bytes.length !== blob.size) throw Error(tr('Incomplete download.', 'التنزيل غير مكتمل.'));
-  const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+  return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+}
+
+async function readStudioDocument(kind, sha) {
+  const data = await readStudioJson(sha);
   const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
   if (kind === 'engine' && isRecord(data)) {
     // The Android schema allows sparse overrides. Empty sections keep compiled
@@ -985,7 +1032,7 @@ function validateAssetDraft(data) {
   for (const [key, entry] of Object.entries(data.assets)) {
     if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,5}$/.test(key) ||
         !entry.file || !Number.isInteger(entry.bytes) || entry.bytes < 1 ||
-        entry.bytes > (key.startsWith('sfx.') ? 2000000 : STUDIO_ASSET_BYTES)) fail(key);
+        entry.bytes > (key.startsWith('sfx.') ? STUDIO_WAV_BYTES : STUDIO_ASSET_BYTES)) fail(key);
     for (const [field, low, high] of [['anchorX', 0, 1], ['anchorY', 0, 1], ['scale', 0.1, 4]]) {
       const value = entry[field];
       if (value != null && (!Number.isFinite(value) || value < low || value > high)) fail(key + '.' + field);
@@ -1521,7 +1568,7 @@ function wireStudioEvents() {
   $('asset-copy-prompt').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('asset-prompt').value);
-      status(tr('AI prompt copied to clipboard!', 'تم نسخ وصف توليد الصورة!'));
+      status(tr('AI prompt copied to clipboard!', 'تم نسخ وصف التوليد!'));
     } catch {
       $('asset-prompt').select();
       status(tr('Prompt selected — press Ctrl+C.', 'تم تحديد النص — اضغط Ctrl+C.'));

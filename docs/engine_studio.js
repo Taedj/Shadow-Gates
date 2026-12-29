@@ -565,11 +565,41 @@ function addCustomMapFromEngine() {
   commit(before);
 }
 
+function showLegacyLinks(wrap, links) {
+  const ids = Object.keys(links);
+  // Even an empty table is an unknown field to older Android builds.
+  if (!ids.length) ids.push(null);
+  for (const id of ids) {
+    const link = links[id];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = id === null
+      ? tr('Remove empty link table', 'حذف جدول الروابط الفارغ')
+      : tr('Remove old link', 'حذف الرابط القديم') +
+        ` · ${id} → ${link?.targetMapId ?? '?'}/${link?.targetSpawnId ?? '?'}`;
+    button.onclick = () => {
+      if (active().doors !== links) return;
+      const before = snapshot();
+      if (id !== null) delete links[id];
+      if (!Object.keys(links).length) delete active().doors;
+      commit(before);
+    };
+    wrap.append(button);
+  }
+}
+
 function renderDoorLinker() {
   const wrap = $('door-linker-list');
   if (!wrap) return;
   wrap.replaceChildren();
   if (!active()) return;
+  const editable = previewingMap();
+  $('add-gate-btn').hidden = !editable;
+  $('door-linker-hint').hidden = editable;
+  if (!editable) {
+    if (active().doors) showLegacyLinks(wrap, active().doors);
+    return;
+  }
 
   const allMaps = {...maps, ...preview.maps};
   const gateEntries = Object.entries(active().objects).filter(([id, obj]) => {
@@ -580,7 +610,7 @@ function renderDoorLinker() {
   const doors = preview.doors[mapId] ?? {};
 
   if (gateEntries.length === 0) {
-    wrap.innerHTML = '<p style="color:#888">No gate objects on this map. Use "Add object" to place gateArch gates, then wire them here.</p>';
+    wrap.textContent = tr('Add a preview gate to link this map.', 'أضف بوابة تجريبية لربط هذه الخريطة.');
     return;
   }
 
@@ -600,19 +630,25 @@ function renderDoorLinker() {
       <select data-oid="${objectId}" data-df="targetSpawnId">
         ${targetSpawns.map(id => `<option value="${id}" ${targetSpawn === id ? 'selected' : ''}>${id}</option>`).join('')}
       </select>
-      <label>Radius <input type="number" data-oid="${objectId}" data-df="radius" value="${door.radius}" min="0.1" max="64" step="any"></label>
+      <label>${tr('Radius', 'نصف القطر')} <input type="number" data-oid="${objectId}" data-df="radius" value="${door.radius}" min="0.1" max="64" step="any"></label>
       <button type="button" data-del-gate="${objectId}" class="atlas-del-btn">×</button>
     `;
     wrap.append(row);
   }
 
   wrap.onchange = e => {
+    if (!previewingMap()) return;
     const t = e.target;
     const objectId = t.dataset.oid;
     if (!objectId) return;
     const before = snapshot();
     const doors = preview.doors[mapId] ??= {};
-    doors[objectId] = doors[objectId] || {};
+    const targetMap = Object.keys(allMaps).find(id => id !== mapId) ?? mapId;
+    doors[objectId] ??= {
+      targetMapId: targetMap,
+      targetSpawnId: Object.keys(allMaps[targetMap].spawns)[0],
+      radius: 2,
+    };
     if (t.dataset.df === 'targetMapId') {
       doors[objectId].targetMapId = t.value;
       const newSpawns = Object.keys(allMaps[t.value]?.spawns ?? {});
@@ -620,13 +656,17 @@ function renderDoorLinker() {
     } else if (t.dataset.df === 'targetSpawnId') {
       doors[objectId].targetSpawnId = t.value;
     } else if (t.dataset.df === 'radius') {
-      doors[objectId].radius = parseFloat(t.value) || 2;
+      const radius = Number(t.value);
+      if (Number.isFinite(radius) && radius >= 0.1 && radius <= 64) {
+        doors[objectId].radius = radius;
+      }
     }
     commit(before);
     renderDoorLinker();
   };
 
   wrap.onclick = e => {
+    if (!previewingMap()) return;
     if (e.target.dataset.delGate !== undefined) {
       const before = snapshot();
       const doors = preview.doors[mapId];
@@ -702,6 +742,7 @@ function wireEngineStudio() {
   $('engine-publish').onclick = () => publishStudio('engine');
   $('add-map-btn').onclick = addCustomMapFromEngine;
   $('add-gate-btn').onclick = () => {
+    if (!previewingMap()) return;
     const before = snapshot();
     let ordinal = 1;
     while (Object.hasOwn(active().objects, mapId + '_gate_' + ordinal)) ordinal++;

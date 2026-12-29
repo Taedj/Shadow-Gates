@@ -55,6 +55,12 @@ canvas { width: 100%; height: 100%; touch-action: none; cursor: crosshair }
 #github-panel button { margin-block-end: 8px; font-size: 13px }
 #github-state { color: #8ee4d3; font-weight: 600 }
 #github-state.error { color: #ff998e }
+#delivery-revisions { margin-top: 18px; padding-top: 12px; border-top: 1px solid #303849; font-size: 13px }
+#delivery-revisions summary { cursor: pointer; color: #98ded2; font-weight: 600 }
+#delivery-revisions dt { color: #95a4ba; margin-top: 10px }
+#delivery-revisions dd { margin: 2px 0; overflow-wrap: anywhere }
+#revision-report { width: 100%; margin-top: 6px }
+#revision-device { color: #98ded2 }
 #restore-object[hidden] { display: none }
 #add-object { width: 100%; margin-bottom: 8px; color: #a3f4e6; border-color: #315d61 }
 #object-controls .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; margin: 10px 0 }
