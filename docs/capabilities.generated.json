@@ -46,6 +46,326 @@
       "minBuild": "1.0.11+12",
       "helpEn": "Map separate front, back and side frames in the master sheet.",
       "helpAr": "عيّن إطارات مستقلة للأمام والخلف والجانبين في لوحة الحركات."
+    },
+    {
+      "id": "prop.sharedHitbox",
+      "path": "maps.<mapId>.solids[].templateId",
+      "type": "shapeId",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Share local ground geometry across placed objects. Detach a copy to edit independently.",
+      "helpAr": "شارك شكل التصادم بين العناصر وافصل نسخة لتعديلها بمفردها."
+    },
+    {
+      "id": "map.surface",
+      "path": "maps.<mapId>.solids[].surface",
+      "type": "enum",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Paint mud, ice or grass on a closed terrain mask. The last mask wins.",
+      "helpAr": "ارسم الطين أو الجليد أو العشب داخل قناع مغلق. الأولوية لآخر قناع."
+    },
+    {
+      "id": "encounter.layout",
+      "path": "waves.<rank>.layout",
+      "type": "enum",
+      "default": "standard",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Choose the standard pillars, two lanes or an open arena.",
+      "helpAr": "اختر الأعمدة المعتادة أو صفّين أو ساحة مفتوحة."
+    },
+    {
+      "id": "encounter.entrance",
+      "path": "waves.<rank>.entrance",
+      "type": "timedEntrance",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Choose a clear spawn and set the open and closed durations in seconds.",
+      "helpAr": "اختر نقطة ظهور خالية وحدد مدتي الفتح والإغلاق بالثواني."
+    },
+    {
+      "id": "class.design",
+      "path": "classDesigns.<id>",
+      "type": "classDesign",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Set a base class, level requirement and attack bonus.",
+      "helpAr": "اختر فئة أساسية ومستوى الفتح ومكافأة الهجوم."
+    },
+    {
+      "id": "forge.design",
+      "path": "gearDesigns.<id>",
+      "type": "gearDesign",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Add a named choice to a rarity recipe and optionally select a set.",
+      "helpAr": "أضف خيارًا باسم لوصفة ندرة واختر مجموعة عند الحاجة."
+    },
+    {
+      "id": "gear.set",
+      "path": "gearSets.<id>",
+      "type": "gearSet",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Equip two to six pieces to unlock a defense bonus.",
+      "helpAr": "جهّز قطعتين إلى ست قطع لفتح مكافأة الدفاع."
+    },
+    {
+      "id": "story.event",
+      "path": "systemMessages[].eventTrigger",
+      "type": "enum",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Show a one-time message and grant gold or keys on a map visit or progress threshold.",
+      "helpAr": "اعرض رسالة وامنح الذهب أو المفاتيح مرة واحدة عند زيارة خريطة أو تحقيق هدف."
+    },
+    {
+      "id": "hud.theme",
+      "path": "hudTheme",
+      "type": "enum",
+      "default": "standard",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Apply a theme to HUD controls and the quick menu.",
+      "helpAr": "اختر سمة لأزرار الواجهة والقائمة السريعة."
+    },
+    {
+      "id": "hud.menu",
+      "path": "menuOrder",
+      "type": "enum",
+      "default": "standard",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Place Gates, Character or Forge first in the quick menu.",
+      "helpAr": "ابدأ القائمة السريعة بالبوابات أو الشخصية أو الحدادة."
+    },
+    {
+      "id": "prefab.retired",
+      "path": "prefabs.<id>.retired",
+      "type": "boolean",
+      "default": false,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Hide the template from new choices and retain its existing references.",
+      "helpAr": "أخفِ القالب من الاختيارات الجديدة مع الإبقاء على الروابط الحالية."
+    },
+    {
+      "id": "encounter.seed",
+      "path": "waves.<rank>.layoutSeed",
+      "type": "integer",
+      "default": null,
+      "min": 0.0,
+      "max": 2147483647.0,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Repeat pillar placement or leave the seed blank for random layouts.",
+      "helpAr": "ثبّت مواضع الأعمدة أو اترك البذرة فارغة للتوزيع العشوائي."
+    },
+    {
+      "id": "skill.pattern",
+      "path": "skills.<id>.pattern",
+      "type": "enum",
+      "default": "",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Choose a strike, volley, burst or heal on a bound attack.",
+      "helpAr": "اختر ضربة أو مقذوفات أو انفجاراً أو شفاءً لزر هجوم مرتبط."
+    },
+    {
+      "id": "skill.classCap",
+      "path": "skills.<node>.classCaps.<class>",
+      "type": "integer",
+      "default": null,
+      "min": 1.0,
+      "max": 50.0,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Set a class limit or use the shared cap. Earned ranks are saved.",
+      "helpAr": "حدّد سقف الفئة أو استخدم الحد العام. تبقى الرتب المكتسبة محفوظة."
+    },
+    {
+      "id": "skill.prerequisite",
+      "path": "skills.<node>.requiresNode",
+      "type": "skillNode",
+      "default": "",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Require one rank in an earlier node before buying another rank.",
+      "helpAr": "اشترط رتبة واحدة في مهارة سابقة قبل شراء رتبة جديدة."
+    },
+    {
+      "id": "forge.quality",
+      "path": "forge.<rarity>.qualityPct",
+      "type": "integer",
+      "default": null,
+      "min": 80.0,
+      "max": 120.0,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Fix crafted gear quality or leave it random.",
+      "helpAr": "ثبّت جودة العتاد المصنوع أو اتركها عشوائية."
+    },
+    {
+      "id": "quest.revealGate",
+      "path": "quests[].revealGate",
+      "type": "mapGate",
+      "default": "",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Reveal a shortcut on claim. Keep another route to the destination.",
+      "helpAr": "أظهر بوابة بعد الاستلام مع الاحتفاظ بمسار بديل إلى الوجهة."
+    },
+    {
+      "id": "hud.anchors",
+      "path": "hudAnchors.<action>",
+      "type": "normalizedPoint",
+      "default": null,
+      "min": 0.0,
+      "max": 1.0,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Drag a button or joystick. Overlap restores the automatic layout.",
+      "helpAr": "اسحب الزر أو عصا الحركة. يعيد التداخل التخطيط التلقائي."
+    },
+    {
+      "id": "hud.largeLabels",
+      "path": "largeActionLabels",
+      "type": "boolean",
+      "default": false,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Increase combat action label size by 30%.",
+      "helpAr": "كبّر عناوين أزرار القتال بنسبة 30٪."
+    },
+    {
+      "id": "prefab.inherits",
+      "path": "prefabs.<id>.inherits",
+      "type": "prefabId",
+      "default": "",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Choose a combat parent. Blank fields follow its current values.",
+      "helpAr": "اختر قالباً أساسياً للقتال. تتبع الحقول الفارغة قيمه الحالية."
+    },
+    {
+      "id": "story.codex",
+      "path": "systemMessages[].inCodex",
+      "type": "boolean",
+      "default": false,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Add a bilingual message to the Codex.",
+      "helpAr": "أضف رسالة باللغتين إلى الموسوعة."
+    },
+    {
+      "id": "story.achievement",
+      "path": "systemMessages[].achievement",
+      "type": "boolean",
+      "default": false,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Use a progress counter and a one-time achievement reward.",
+      "helpAr": "اختر عداد تقدم ومكافأة إنجاز لمرة واحدة."
+    },
+    {
+      "id": "map.landmarks",
+      "path": "maps.<mapId>.landmarks",
+      "type": "landmarkMap",
+      "default": {},
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Place up to 32 named landmarks in a compatible dev bundle.",
+      "helpAr": "ضع حتى 32 معلماً مسمى في حزمة تطوير متوافقة."
+    },
+    {
+      "id": "zone.gameplay",
+      "path": "maps.<mapId>.solids[].gameplay",
+      "type": "boolean",
+      "default": false,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Enable a safe zone or name an NPC trigger or spawn zone with its prefab ID.",
+      "helpAr": "فعّل منطقة آمنة أو سمّ منطقة الحوار أو الظهور بمعرّف قالب الشخصية."
+    },
+    {
+      "id": "npc.interaction",
+      "path": "prefabs.<id>.interactive",
+      "type": "boolean",
+      "default": false,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Select a map, named spawn and message for a one-time conversation.",
+      "helpAr": "اختر الخريطة ونقطة الظهور والرسالة لحوار مرة واحدة."
+    },
+    {
+      "id": "encounter.waves",
+      "path": "waves.<rank>",
+      "type": "encounter",
+      "default": {},
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Activate waves independently for Gates and the Tower.",
+      "helpAr": "فعّل الموجات للبوابات والبرج بشكل مستقل."
+    },
+    {
+      "id": "skill.binding",
+      "path": "skillBindings.<action>",
+      "type": "skillId",
+      "default": "",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Bind one skill variant per combat action.",
+      "helpAr": "اربط نسخة مهارة واحدة بكل زر قتال."
+    },
+    {
+      "id": "forge.slot",
+      "path": "forge.<rarity>.slot",
+      "type": "equipmentSlot",
+      "default": "",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Choose a gear slot or leave it random.",
+      "helpAr": "اختر خانة عتاد أو اتركها عشوائية."
+    },
+    {
+      "id": "shop.keyPackCost",
+      "path": "keyPackCost",
+      "type": "integer",
+      "default": 40,
+      "min": 1.0,
+      "max": 1000000.0,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Set the crystal cost for five keys.",
+      "helpAr": "حدد تكلفة خمسة مفاتيح بالكريستال."
+    },
+    {
+      "id": "quest.enabled",
+      "path": "quests[].enabled",
+      "type": "boolean",
+      "default": false,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Count lifetime progress and pay once per save.",
+      "helpAr": "احسب التقدم الإجمالي وامنح المكافأة مرة واحدة لكل حفظ."
+    },
+    {
+      "id": "hud.preset",
+      "path": "hudPreset",
+      "type": "enum",
+      "default": "standard",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Reverse secondary button order while keeping touch targets fixed.",
+      "helpAr": "اعكس ترتيب الأزرار الثانوية مع تثبيت مواضع اللمس."
     }
   ]
 }

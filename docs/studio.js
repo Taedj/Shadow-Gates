@@ -151,10 +151,10 @@ const DEFAULT_LOCALE = {
     region_wilderness_north: {en: 'Northern Wilderness', ar: 'البرية الشمالية'},
     rank_e:                  {en: 'Goblin Gate',       ar: 'بوابة الغوبلن'},
     rank_d:                  {en: 'Spider Cavern',     ar: 'كهف العناكب'},
-    rank_c:                  {en: 'Lizardman Swamp',   ar: 'مستنقع السحالي'},
+    rank_c:                  {en: 'Lizardman Swamp',   ar: 'مستنقع الزواحف'},
     rank_b:                  {en: 'Ice Elf Tundra',    ar: 'تندرا الجان الجليدي'},
     rank_a:                  {en: 'Demon Castle',      ar: 'قلعة الشياطين'},
-    rank_s:                  {en: 'Shadow Citadel',    ar: 'قلعة الظلال'},
+    rank_s:                  {en: 'Shadow Citadel',    ar: 'معقل الظل'},
     rank_red:                {en: 'Red Gate: Abyss',   ar: 'البوابة الحمراء: الهاوية'}
   }
 };
@@ -182,8 +182,7 @@ const isActorSlot = slot => slot.cat === 'monsters' || slot.cat === 'shadows' ||
   (slot.cat === 'characters' && !slot.id.startsWith('portrait.'));
 
 function previewOnly(slot, state = '') {
-  if (slot.unbound || slot.cat === 'hud') return true;
-  if (slot.cat === 'vfx') return !['vfx.slash_arc', 'vfx.dagger_storm'].includes(slot.id);
+  if (slot.unbound) return true;
   if (slot.custom && !/\.(armor|weapon)_(common|uncommon|rare|epic|legendary|mythic)$/.test(slot.id)) return true;
   if (!state || !isActorSlot(slot)) return false;
   if (slot.cat === 'characters') {
@@ -210,7 +209,9 @@ function activeAssetKey() {
 
 let catalogData = structuredClone(DEFAULT_CATALOG);
 let catalogTab = 'gates';
-let localeData = structuredClone(DEFAULT_LOCALE);
+// Only authored overrides belong in the optional Android feed.
+const emptyLocale = {schemaVersion: 1, revision: 1, strings: {}};
+let localeData = structuredClone(emptyLocale);
 
 function bytesToHex(buffer) {
   return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -356,6 +357,7 @@ function refreshWorkspaceActions() {
   const studio = isStudioMode();
   const kind = mode === 'catalogs' ? (catalogTab === 'locale' ? 'locale' : 'catalog')
     : mode === 'assets' ? 'assets' : studio ? 'engine' : 'world';
+  showRecoveryOptions(kind);
   $('map-settings').hidden = $('map-delivery').hidden = $('pointer').hidden = studio;
   $('open').hidden = $('export').hidden = studio;
   $('github-publish').hidden = studio || !gitEnabled;
@@ -371,13 +373,13 @@ function refreshWorkspaceActions() {
   const instructions = {
     scene: ['Select an object or spawn, then drag it on the map.', 'اختر عنصراً أو نقطة وصول ثم اسحبها على الخريطة.'],
     collision: ['Draw a boundary, attach it to the map or object, then use Test walk.', 'ارسم حداً واربطه بالخريطة أو بالعنصر ثم جرّب المشي.'],
-    gameplay: ['Map rules affect this map. Custom door links are tab previews.', 'القواعد تخص هذه الخريطة. روابط الأبواب المخصصة للمعاينة في هذه الصفحة.'],
-    assets: ['Choose a slot, stage the file, then publish that slot. Other staged files stay in this tab.', 'اختر خانة وجهّز ملفها ثم انشر الخانة. تبقى الملفات الأخرى في الصفحة.'],
+    gameplay: ['Map rules affect this map. Check each gate and its arrival with Test walk.', 'تخص القواعد هذه الخريطة. تحقق من كل بوابة ونقطة وصول عبر اختبار المشي.'],
+    assets: ['Choose a slot, stage its file and publish that slot. Recover other local drafts from the sidebar.', 'اختر خانة وجهّز ملفها ثم انشر الخانة. استعد المسودات المحلية الأخرى من القائمة الجانبية.'],
     catalog: ['Tune gate progression, monsters, loot or skill-tree ranks. Mythic drop odds are in Loot & Forge.', 'عدّل تقدم البوابات أو الوحوش أو الغنائم أو رتب شجرة المهارات. نسب سقوط الميثك في الغنائم والحدادة.'],
     locale: ['Edit an existing translation key, publish strings.json, then check that text in the game.', 'عدّل مفتاح ترجمة مستخدماً وانشر ملف الترجمة ثم تحقق من النص في اللعبة.'],
-    prefabs: ['Android reads Cooldown for the four built-in skills. Prefabs, custom skills and other fields are previews.', 'يقرأ أندرويد التهدئة للمهارات الأربع المدمجة. القوالب والمهارات المخصصة والحقول الأخرى للمعاينة.'],
-    waves: ['Preview custom waves here. To change Android wave counts, open Balance & text → Gates.', 'عاين الموجات المخصصة هنا. لتغيير عدد الموجات في أندرويد افتح التوازن والنصوص ← البوابات.'],
-    quests: ['Author story drafts here. Published messages and quests have no Android gameplay handler yet.', 'اكتب مسودات القصة هنا. لا يعرض أندرويد الرسائل والمهام المنشورة بعد.'],
+    prefabs: ['Bind a skill to an action for build 16+. Unbound built-ins still set cooldowns. Use monster and boss IDs in Waves.', 'اربط المهارة بزر في البناء 16 فأحدث. تبقى تهدئة المهارات المدمجة فعالة. استخدم معرّفات الوحوش والزعماء في الموجات.'],
+    waves: ['Enable a Gate to use these waves on build 16+. Enter a monster or prefab ID. Max Alive queues extra enemies. The final wave adds the boss.', 'فعّل المواجهة في البناء 16 فأحدث. أدخل معرّف وحش أو قالب. الحد الأقصى يضع الفائض في الانتظار ويظهر الزعيم في الموجة الأخيرة.'],
+    quests: ['Enable a quest and link its completion message. Progress uses lifetime totals. Each ID pays once per save · Build 16+.', 'فعّل المهمة واربط رسالة إتمامها. يُحتسب التقدم من الإجمالي وتُمنح المكافأة مرة لكل معرّف في الحفظ · البناء 16 فأحدث.'],
   };
   const hint = tr(...instructions[mode === 'catalogs' ? kind : mode]);
   const file = studio ? STUDIO_PATHS[kind].split('/').pop() : 'world.json';
@@ -707,6 +709,7 @@ async function processStagedImage(modeKind) {
 }
 
 function refreshAfterMediaChange() {
+  queueStudioSave('assets');
   if (mode === 'assets') renderAssetsStudio();
   else if (!isStudioMode() && typeof draw === 'function') draw();
   refreshWorkspaceActions();
@@ -743,6 +746,11 @@ function renderAssetInspector() {
       'نقطة ارتكاز البوابة المدمجة (0.5، 0.96). ارفع صورة لتخصيصها.')
     : tr('Preview only. Android has no binding for this slot or action.',
       'للمعاينة فقط. هذه الخانة أو الحركة غير مرتبطة بلعبة أندرويد.');
+  if (!slot.unbound && !previewOnly(slot, selectedAnimState) &&
+      (slot.cat === 'hud' || (slot.cat === 'vfx' && !['vfx.slash_arc', 'vfx.dagger_storm'].includes(slot.id)))) {
+    support.hidden = false;
+    support.textContent = tr('Android build 16+', 'بناء أندرويد 16 فأحدث');
+  }
   if (pending?.bundleAudio === false && !slot.unbound) {
     support.hidden = false;
     support.textContent = tr('This WAV cannot be included in a dev bundle. Convert it before publishing.',
@@ -1009,7 +1017,7 @@ function studioMessage(text, error = false) {
 const studioDefaults = {
   assets: structuredClone(assetManifest),
   catalog: DEFAULT_CATALOG,
-  locale: DEFAULT_LOCALE
+  locale: emptyLocale
 };
 
 function hasStudioEdits() {
@@ -1027,6 +1035,150 @@ function studioDocumentDirty(kind) {
       Object.keys(entries).some(key => JSON.stringify(entries[key]) !== JSON.stringify(base.assets[key]));
   }
   return JSON.stringify(studioDocument(kind)) !== JSON.stringify(base);
+}
+
+// IndexedDB can hold staged media larger than the map draft storage quota.
+// Each tab writes only its own keys. Recovery always creates a private copy.
+const studioTabId = crypto.randomUUID?.() ?? Math.random().toString(36).slice(2);
+let recoveryKeys = [];
+let draftDatabase;
+const draftTimers = new Map();
+const savedDrafts = new Set();
+const storageFailures = new Set();
+
+function recoveryPrefix(kind) {
+  return (gitEnabled ? 'Taedj/Shadow-Gates:main' : location.pathname) + ':' + kind + ':';
+}
+
+async function studioStorage(operation, key, record) {
+  if (!draftDatabase) {
+    draftDatabase = new Promise((resolve, reject) => {
+      const request = window.indexedDB.open('shadow-gates-studio-v1', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('drafts');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+  }
+  const database = await draftDatabase;
+  return new Promise((resolve, reject) => {
+    const write = operation === 'put' || operation === 'delete';
+    const transaction = database.transaction('drafts', write ? 'readwrite' : 'readonly');
+    const store = transaction.objectStore('drafts');
+    const request = operation === 'put' ? store.put(record, key)
+      : operation === 'getAllKeys' ? store.getAllKeys() : store[operation](key);
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+function showRecoveryOptions(kind) {
+  const list = $('studio-recovery-list');
+  const prefix = recoveryPrefix(kind);
+  const keys = recoveryKeys.filter(key => key.startsWith(prefix) && !key.endsWith(studioTabId));
+  $('studio-recovery').hidden = !keys.length;
+  if (!keys.length || list.dataset.keys === keys.join(',')) return;
+  list.dataset.keys = keys.join(',');
+  list.replaceChildren();
+  for (const key of keys) {
+    const started = Number(key.slice(prefix.length).split('-')[0]);
+    list.add(new Option(new Date(started).toLocaleString(), key));
+  }
+}
+
+const draftStarted = Date.now();
+function ownedDraftKey(kind) {
+  return recoveryPrefix(kind) + draftStarted + '-' + studioTabId;
+}
+
+async function saveStudioCopy(kind) {
+  const base = studioBases.get(kind);
+  if (!base || (kind === 'assets' && pendingReads.size)) return;
+  const key = ownedDraftKey(kind);
+  try {
+    if (!studioDocumentDirty(kind)) {
+      await studioStorage('delete', key);
+      savedDrafts.delete(kind);
+    } else {
+      const record = {kind, sha: base.sha, base: base.data, data: studioDocument(kind)};
+      if (kind === 'assets') {
+        record.uploads = [...pendingUploads];
+        record.removals = [...assetRemovals];
+        record.media = Object.values(base.data.assets)
+          .filter(entry => entry.file).map(entry => [entry.file, base.files.get(entry.file)]);
+      }
+      await studioStorage('put', key, record);
+      savedDrafts.add(kind);
+    }
+    storageFailures.delete(kind);
+  } catch {
+    storageFailures.add(kind);
+    draftDatabase = null;
+  }
+  $('studio-storage-warning').hidden = !storageFailures.size;
+}
+
+function queueStudioSave(kind) {
+  if (!studioBases.has(kind)) return;
+  if (!window.indexedDB) {
+    $('studio-storage-warning').hidden = false;
+    return;
+  }
+  clearTimeout(draftTimers.get(kind));
+  draftTimers.set(kind, setTimeout(() => {
+    draftTimers.delete(kind);
+    saveStudioCopy(kind);
+  }, 250));
+}
+
+async function restoreStudioCopy() {
+  const key = $('studio-recovery-list').value;
+  const kind = Object.keys(STUDIO_PATHS).find(doc => key?.startsWith(recoveryPrefix(doc)));
+  if (!kind || !recoveryKeys.includes(key) || key === ownedDraftKey(kind)) return;
+  const base = studioBases.get(kind);
+  const canRestore = () => base && studioBases.get(kind) === base && !studioPublishing &&
+    !studioDocumentDirty(kind) && (kind !== 'assets' || !pendingReads.size);
+  const busy = () => studioMessage(tr('Keep current edits open and restore in a clean tab.',
+    'احتفظ بالتعديلات الحالية واستعد النسخة في صفحة جديدة.'), true);
+  if (!canRestore()) return busy();
+  try {
+    const copy = await studioStorage('get', key);
+    if (copy?.kind !== kind || !copy.data || !copy.base) throw Error();
+    const apply = data => {
+      if (!canRestore()) return busy();
+      if (kind === 'assets') {
+        pendingUploads.clear();
+        assetRemovals.clear();
+        for (const [id, upload] of copy.uploads) pendingUploads.set(id, upload);
+        for (const [id, removal] of copy.removals) assetRemovals.set(id, removal);
+        if (typeof studioImgCache !== 'undefined') studioImgCache.clear();
+      }
+      setStudioDocument(kind, data);
+      queueStudioSave(kind);
+      refreshStudio();
+      studioMessage(tr('Restored a local copy. Review it before publishing.',
+        'تمت استعادة نسخة محلية. راجعها قبل النشر.'));
+    };
+    if (kind === 'assets') {
+      if (copy.sha !== base.sha || copy.media.some(([path, sha]) => base.files.get(path) !== sha)) {
+        return studioMessage(tr('Asset sources changed. Re-stage media against the current manifest.',
+          'تغيرت الأصول. أعد تجهيز الملفات وفق قائمة الأصول الحالية.'), true);
+      }
+      const uploads = [...copy.uploads, ...copy.removals.map(([id, item]) => [id, item.upload])];
+      for (const [, upload] of uploads) {
+        if (!upload) continue;
+        const bytes = Uint8Array.from(atob(upload.base64), char => char.charCodeAt(0));
+        if (bytes.length !== upload.bytes || bytes.length > STUDIO_ASSET_BYTES ||
+            bytesToHex(await crypto.subtle.digest('SHA-256', bytes)) !== upload.sha256) throw Error();
+      }
+    } else if (copy.sha !== base.sha) {
+      if (!canRestore()) return busy();
+      return openMergeDialog(copy.base, copy.data, base.data, apply);
+    }
+    apply(copy.data);
+  } catch {
+    studioMessage(tr('Unable to read this draft. Your current work is intact.',
+      'تعذرت قراءة المسودة. عملك الحالي محفوظ.'), true);
+  }
 }
 
 function gitSha(value) {
@@ -1098,7 +1250,8 @@ async function readStudioDocument(kind, sha) {
     }
   }
   const invalidShape = (kind === 'assets' && !isRecord(data?.assets)) ||
-    (kind === 'locale' && !isRecord(data?.strings)) ||
+    (kind === 'locale' && (!isRecord(data?.strings) || Object.values(data.strings).some(pair =>
+      !isRecord(pair) || ['ar', 'en'].some(lang => pair[lang] != null && typeof pair[lang] !== 'string')))) ||
     (kind === 'engine' && (!isRecord(data?.prefabs) || !isRecord(data?.skills) ||
       !isRecord(data?.waves) || !Array.isArray(data?.systemMessages) || !Array.isArray(data?.quests)));
   if (data?.schemaVersion !== 1 || !Number.isInteger(data.revision) ||
@@ -1149,6 +1302,13 @@ async function loadStudioDocuments() {
     studioMessage(tr('Some files could not load. Export edits before refreshing. ',
       'تعذّر تحميل بعض الملفات. صدّر التعديلات قبل تحديث الصفحة. ') + err.message, true);
   } finally {
+    if (window.indexedDB) {
+      try {
+        recoveryKeys = (await studioStorage('getAllKeys')).reverse();
+      } catch {
+        $('studio-storage-warning').hidden = false;
+      }
+    }
     for (const panel of panels) panel.inert = false;
     refreshWorkspaceActions();
   }
@@ -1261,6 +1421,7 @@ function assetCandidate(base, slotKey, pending, draft) {
 function acceptStudioCommit(kind, attempt) {
   const {data, files, sha, slotKey, pending} = attempt;
   studioBases.set(kind, {data, files, sha});
+  queueStudioSave(kind);
   const draft = studioDocument(kind);
   draft.revision = data.revision;
   if (kind === 'assets' && slotKey && !attempt.removal) {
@@ -1306,7 +1467,13 @@ function studioConflict() {
 
 function setStudioDocument(kind, data) {
   if (kind === 'assets') assetManifest = data;
-  if (kind === 'locale') localeData = data;
+  if (kind === 'locale') {
+    localeData = data;
+    if (typeof maps !== 'undefined') {
+      refreshMapNames();
+      if (mode === 'scene' || mode === 'gameplay') renderDoorLinker();
+    }
+  }
   if (kind === 'catalog') catalogData = data;
   if (kind === 'engine' && typeof engineData !== 'undefined') engineData = data;
 }
@@ -1328,6 +1495,7 @@ async function offerStudioMerge(kind, base) {
     }
     studioBases.set(kind, {sha, files, data: remote});
     setStudioDocument(kind, merged);
+    queueStudioSave(kind);
     if (mode === 'catalogs') renderCatalogsStudio();
     if (typeof isEngineMode === 'function' && isEngineMode()) refreshEngineStudio();
     studioMessage(tr('Merged draft ready. Click Publish to commit.',
@@ -1336,19 +1504,183 @@ async function offerStudioMerge(kind, base) {
 }
 
 const lootRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+const forgeSlots = {weapon: 'سلاح', armor: 'درع', cloak: 'عباءة', relic: 'أثر', ring: 'خاتم', amulet: 'تميمة'};
+
+const designTitles = {
+  classDesigns: ['Classes', 'الفئات'], gearSets: ['Equipment sets', 'مجموعات العتاد'],
+  gearDesigns: ['Forge items', 'عناصر الحدادة']
+};
+const classBases = {assassin: 'قاتل', battlemage: 'ساحر قتال', monarch: 'ملك'};
+const craftedRarities = {epic: 'ملحمي', legendary: 'أسطوري', mythic: 'خرافي'};
+
+function validateDesigns(data, fail) {
+  for (const section of Object.keys(designTitles)) {
+    const rows = data[section] ?? {};
+    if (typeof rows !== 'object' || Array.isArray(rows) || Object.keys(rows).length > 32) fail(section);
+    for (const [id, row] of Object.entries(rows)) {
+      const check = (field, min, max) => {
+        const value = row[field] ?? min;
+        if (!Number.isInteger(value) || value < min || value > max) fail(id + '.' + field);
+      };
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(id) || id === 'constructor' ||
+          ['en', 'ar'].some(k => typeof row?.[k] !== 'string' || !row[k].trim() || row[k].length > 32)) fail(id);
+      if (section === 'classDesigns') {
+        if (!Object.hasOwn(classBases, row.base)) fail(id);
+        check('unlockLevel', 10, 200);
+        check('attackPct', 0, 100);
+      } else if (section === 'gearSets') {
+        check('pieces', 2, 6);
+        check('defensePct', 0, 100);
+      } else if (!Object.hasOwn(forgeSlots, row.slot) || !Object.hasOwn(craftedRarities, row.rarity) ||
+          (row.setId != null && !Object.hasOwn(data.gearSets ?? {}, row.setId))) fail(id);
+    }
+  }
+}
+
+function renderDesigns() {
+  const pane = $('cat-pane-designs');
+  pane.replaceChildren();
+  const defaults = {
+    classDesigns: {base: 'assassin', unlockLevel: 10, attackPct: 0},
+    gearSets: {pieces: 2, defensePct: 0},
+    gearDesigns: {rarity: 'epic', slot: 'weapon'}
+  };
+  const hints = {
+    classDesigns: ['Inherit abilities and class limits. Set the unlock level and attack bonus.',
+      'ترث الفئة القدرات والحدود. حدّد مستوى الفتح ومكافأة الهجوم.'],
+    gearSets: ['Equip different slots from the same set to gain defense.',
+      'جهّز خانات مختلفة من المجموعة نفسها لرفع الدفاع.'],
+    gearDesigns: ['Choose this item under Craft. Price and quality follow the rarity recipe.',
+      'اختر العنصر عند التصنيع. تحدد وصفة الندرة السعر والجودة.']
+  };
+  function commit() {
+    queueStudioSave('catalog');
+    renderDesigns();
+  }
+  const setPreviews = [];
+  for (const [section, title] of Object.entries(designTitles)) {
+    const rows = catalogData[section] ?? {};
+    function add(source) {
+      const id = 'def_' + crypto.randomUUID().replaceAll('-', '');
+      catalogData[section] ??= {};
+      catalogData[section][id] = structuredClone(source);
+      commit();
+    }
+    const header = document.createElement('div');
+    header.innerHTML = '<h2>' + tr(...title) + ' · 16+</h2><p>' + tr(...hints[section]) + '</p>';
+    const create = document.createElement('button');
+    create.textContent = tr('+ Add', '+ إضافة');
+    create.disabled = Object.keys(rows).length >= 32;
+    create.onclick = () => add({...defaults[section], en: '', ar: ''});
+    header.append(create);
+    pane.append(header);
+    for (const [id, row] of Object.entries(rows)) {
+      const card = document.createElement('div');
+      card.className = 'eng-card';
+      const field = (key, label, options, min, max) => {
+        const selected = row[key] ?? defaults[section][key] ?? '';
+        const input = options
+          ? '<select data-key="' + key + '">' + Object.entries(options).map(([value, text]) =>
+              '<option value="' + htmlText(value) + '"' + (value === selected ? ' selected' : '') + '>' +
+              htmlText(key === 'setId' ? text : tr(value, text)) + '</option>').join('') + '</select>'
+          : '<input data-key="' + key + '" value="' + htmlText(selected) + '" ' +
+            (min == null ? 'maxlength="32" dir="auto"' : 'type="number" min="' + min + '" max="' + max + '"') + '>';
+        return '<label>' + label + input + '</label>';
+      };
+      let fields = field('en', 'English') + field('ar', 'العربية');
+      if (section === 'classDesigns') {
+        fields += field('base', tr('Base', 'الأساس'), classBases) +
+          field('unlockLevel', tr('Level', 'المستوى'), null, 10, 200) +
+          field('attackPct', tr('Attack %', 'الهجوم ٪'), null, 0, 100);
+      } else if (section === 'gearSets') {
+        fields += field('pieces', tr('Pieces', 'القطع'), null, 2, 6) +
+          field('defensePct', tr('Defense %', 'الدفاع ٪'), null, 0, 100);
+      } else {
+        const sets = {'': tr('No set', 'بدون مجموعة')};
+        for (const [key, set] of Object.entries(catalogData.gearSets ?? {})) sets[key] = (arabic ? set.ar : set.en) || key;
+        fields += field('rarity', tr('Rarity', 'الندرة'), craftedRarities) +
+          field('slot', tr('Slot', 'الخانة'), forgeSlots) + field('setId', tr('Set', 'المجموعة'), sets);
+      }
+      card.innerHTML = '<code>' + htmlText(id) + '</code><div class="eng-grid">' + fields + '</div>';
+      const preview = document.createElement('output');
+      const refresh = () => {
+        const name = arabic ? row.ar : row.en;
+        let details;
+        if (section === 'classDesigns') details = tr(row.base, classBases[row.base]) + ' · ' +
+          tr('Level ', 'المستوى ') + (row.unlockLevel ?? 10) + ' · +' + (row.attackPct ?? 0) + '%';
+        else if (section === 'gearSets') {
+          const slots = new Set(Object.values(catalogData.gearDesigns ?? {}).filter(g => g.setId === id).map(g => g.slot));
+          details = slots.size + '/' + (row.pieces ?? 2) + tr(' slots', ' خانات') + ' · +' + (row.defensePct ?? 0) + '%';
+        } else details = tr(row.rarity, craftedRarities[row.rarity]) + ' · ' + tr(row.slot, forgeSlots[row.slot]);
+        preview.textContent = [name, details].join(' · ');
+      };
+      refresh();
+      card.oninput = e => {
+        const input = e.target;
+        const key = input.dataset.key;
+        if (!key) return;
+        if (key === 'setId' && !input.value) delete row.setId;
+        else row[key] = input.type === 'number' ? Number(input.value) : input.value;
+        refresh();
+      };
+      const copy = document.createElement('button');
+      copy.textContent = tr('Duplicate', 'نسخ');
+      copy.disabled = create.disabled;
+      copy.onclick = () => add(row);
+      const remove = document.createElement('button');
+      remove.textContent = tr('Delete', 'حذف');
+      if (section === 'gearSets') {
+        const update = () => {
+          refresh();
+          remove.disabled = Object.values(catalogData.gearDesigns ?? {}).some(g => g.setId === id);
+        };
+        setPreviews.push(update);
+        update();
+      }
+      card.onchange = e => {
+        if (section === 'gearDesigns') setPreviews.forEach(update => update());
+        if (section !== 'gearSets' || !['en', 'ar'].includes(e.target.dataset.key)) return;
+        for (const option of pane.querySelectorAll('select[data-key="setId"] option')) {
+          if (option.value === id) option.textContent = (arabic ? row.ar : row.en) || id;
+        }
+      };
+      remove.onclick = () => {
+        delete rows[id];
+        commit();
+      };
+      card.append(preview, copy, remove);
+      pane.append(card);
+    }
+  }
+}
 
 function validateCatalogDraft(data) {
   const fail = path => { throw Error(tr('Check the value for ', 'تحقق من قيمة ') + path); };
+  if (data.keyPackCost != null && (!Number.isInteger(data.keyPackCost) ||
+      data.keyPackCost < 1 || data.keyPackCost > 1000000)) fail('keyPackCost');
+  validateDesigns(data, fail);
   const limits = {
     gates: {unlockLevel: [0, 200, true], prevClears: [0, 1000, true], waves: [1, 20, true]},
     enemies: {baseHp: [1, 1e7], baseDmg: [0, 1e6], speed: [0.1, 25]},
-    forge: {gold: [0, 1e8, true], shards: [0, 1e6, true]},
+    forge: {gold: [0, 1e8, true], shards: [0, 1e6, true], qualityPct: [80, 120, true]},
     skills: {maxRank: [1, 50, true], perRankPct: [0, 200]},
   };
   for (const [section, fields] of Object.entries(limits)) {
     for (const [id, row] of Object.entries(data[section] ?? {})) {
       if (section === 'gates' && !Object.hasOwn(DEFAULT_CATALOG.gates, id)) continue;
       if (section === 'forge' && !lootRarities.includes(id)) continue;
+      if (section === 'forge' && row?.slot != null && !Object.hasOwn(forgeSlots, row.slot)) fail(id + '.slot');
+      if (section === 'skills') {
+        const order = Object.keys(DEFAULT_CATALOG.skills);
+        const caps = row?.classCaps ?? {};
+        if (typeof caps !== 'object' || Array.isArray(caps)) fail(id + '.classCaps');
+        if (row?.requiresNode != null && (order.indexOf(row.requiresNode) < 0 ||
+            order.indexOf(row.requiresNode) >= order.indexOf(id))) fail(id + '.requiresNode');
+        for (const [hunter, limit] of Object.entries(caps)) {
+          if (!order.includes(id) || !['novice', 'assassin', 'battlemage', 'monarch'].includes(hunter) ||
+              !Number.isInteger(limit) || limit < 1 || limit > 50) fail(id + '.classCaps.' + hunter);
+        }
+      }
       for (const [field, [min, max, integer]] of Object.entries(fields)) {
         const value = row?.[field];
         if (value == null) continue;
@@ -1416,7 +1748,17 @@ async function commitStudioDocument(kind, base, action = {}) {
     throw Error(tr('The media file is missing. Stage a replacement.', 'ملف الوسائط مفقود. اختر ملفًا بديلًا.'));
   }
   data.revision = base.sha ? base.data.revision + 1 : 1;
-  if (kind === 'engine') validateEngineDraft(data);
+  if (kind === 'engine') {
+    const hasNpc = Object.values(data.prefabs).some(p => p.kind === 'npc' && p.interactive === true);
+    const needsWorld = hasNpc || Object.values(data.waves ?? {}).some(g => g?.entrance != null) ||
+      data.systemMessages.some(m => m.eventTrigger === 'map') || data.quests.some(q => q?.enabled === true && q.revealGate != null);
+    const worldSha = current.files.get('content/maps/world.json');
+    if (needsWorld && !worldSha) {
+      throw Error(tr('Publish the referenced map first.', 'انشر الخريطة المرتبطة أولاً.'));
+    }
+    const published = needsWorld ? await readStudioJson(worldSha) : null;
+    validateEngineDraft(data, published?.maps);
+  }
   if (kind === 'catalog') validateCatalogDraft(data);
   const json = JSON.stringify(kind === 'assets' ? manifestForDelivery(data) : data, null, 2) + '\n';
   if (data.revision > 2147483647 || new TextEncoder().encode(json).length > STUDIO_MAX_BYTES) {
@@ -1491,11 +1833,12 @@ function renderCatalogsStudio() {
   for (const btn of document.querySelectorAll('[data-cat-tab]')) {
     btn.setAttribute('aria-pressed', btn.dataset.catTab === catalogTab);
   }
-  for (const name of ['gates', 'enemies', 'loot', 'skills', 'locale']) {
+  for (const name of ['gates', 'enemies', 'loot', 'designs', 'skills', 'locale']) {
     const pane = $('cat-pane-' + name);
     if (pane) pane.hidden = name !== catalogTab;
   }
 
+  if (catalogTab === 'designs') renderDesigns();
   const gatesBody = $('catalog-gates-body');
   gatesBody.replaceChildren();
   for (const [key, g] of Object.entries(catalogData.gates ?? {})) {
@@ -1535,19 +1878,31 @@ function renderCatalogsStudio() {
     oddsBody.append(trEl);
   }
   const forgeBody = $('catalog-forge-body');
-  const forgeMap = catalogData.forge ?? DEFAULT_CATALOG.forge;
+  $('key-pack-cost').value = catalogData.keyPackCost ?? '';
+  const forgeMap = {...DEFAULT_CATALOG.forge, ...catalogData.forge};
   forgeBody.replaceChildren();
   for (const [rarity, cost] of Object.entries(forgeMap)) {
     const trEl = document.createElement('tr');
+    if (!lootRarities.includes(rarity)) continue;
+    const defaults = DEFAULT_CATALOG.forge[rarity] ?? {shards: 12, gold: 120};
     trEl.innerHTML = `<td><strong>${htmlText(rarity)}</strong></td>
-      <td><input type="number" min="1" max="10000" data-fg="${htmlText(rarity)}" data-f="shards" value="${htmlText(cost.shards)}"></td>
-      <td><input type="number" min="1" max="500000" data-fg="${htmlText(rarity)}" data-f="gold" value="${htmlText(cost.gold)}"></td>`;
+      <td><input type="number" min="0" max="1000000" data-fg="${rarity}" data-f="shards" value="${htmlText(cost.shards ?? defaults.shards)}"></td>
+      <td><input type="number" min="0" max="100000000" data-fg="${rarity}" data-f="gold" value="${htmlText(cost.gold ?? defaults.gold)}"></td>
+      <td><select data-fg="${rarity}" data-f="slot">
+        <option value="">${tr('Random', 'عشوائي')}</option>
+        ${Object.entries(forgeSlots).map(([id, ar]) =>
+          `<option value="${id}" ${cost.slot === id ? 'selected' : ''}>${tr(id, ar)}</option>`).join('')}
+      </select></td>
+      <td><input type="number" min="80" max="120" data-fg="${rarity}" data-f="qualityPct"
+        placeholder="${tr('Random', 'عشوائي')}" value="${htmlText(cost.qualityPct ?? '')}"></td>`;
     forgeBody.append(trEl);
   }
   const skillsBody = $('catalog-skills-body');
-  const skillsMap = catalogData.skills ?? DEFAULT_CATALOG.skills;
+  const hunter = $('catalog-class').value || 'novice';
+  const nodes = Object.keys(DEFAULT_CATALOG.skills);
   skillsBody.replaceChildren();
-  for (const [node, cfg] of Object.entries(skillsMap)) {
+  for (const node of nodes) {
+    const cfg = {...DEFAULT_CATALOG.skills[node], ...catalogData.skills?.[node]};
     const isMetaPerRank = node === 'monarchWill';
     const metaTitle = isMetaPerRank
       ? ` title="${tr('Metadata only — Monarch Will uses maxRank (+1 shadow per 3 ranks).', 'للعرض فقط — إرادة الملك تستخدم الحد الأقصى (+1 ظل لكل 3 رتب).')}"`
@@ -1555,12 +1910,20 @@ function renderCatalogsStudio() {
     const trEl = document.createElement('tr');
     trEl.innerHTML = `<td><strong>${htmlText(node)}</strong>${isMetaPerRank ? ` <small class="mono-note">${tr('(per-rank meta)', '(بيانات فقط)')}</small>` : ''}</td>
       <td><input type="number" min="1" max="50" data-sk="${htmlText(node)}" data-f="maxRank" value="${htmlText(cfg.maxRank)}"></td>
-      <td><input type="number" min="0.1" max="100" step="0.1" data-sk="${htmlText(node)}" data-f="perRankPct" value="${htmlText(cfg.perRankPct)}"${metaTitle}></td>`;
+      <td>${isMetaPerRank ? `<span${metaTitle}>${tr('+1 slot / 3 ranks', '+1 خانة لكل 3 رتب')}</span>` :
+        `<input type="number" min="0" max="200" step="any" data-sk="${htmlText(node)}" data-f="perRankPct" value="${htmlText(cfg.perRankPct)}">`}</td>
+      <td><input type="number" min="1" max="50" data-sk="${node}" data-f="classCaps" data-hunter="${hunter}"
+        placeholder="${htmlText(cfg.maxRank)}" value="${htmlText(cfg.classCaps?.[hunter] ?? '')}"></td>
+      <td><select data-sk="${node}" data-f="requiresNode">
+        <option value="">${tr('None', 'لا شيء')}</option>
+        ${nodes.slice(0, nodes.indexOf(node)).map(id => `<option ${id === cfg.requiresNode ? 'selected' : ''}>${id}</option>`).join('')}
+      </select></td>`;
     skillsBody.append(trEl);
   }
   const localeBody = $('catalog-locale-body');
   localeBody.replaceChildren();
-  for (const [key, pair] of Object.entries(localeData.strings)) {
+  const visibleStrings = {...DEFAULT_LOCALE.strings, ...localeData.strings};
+  for (const [key, pair] of Object.entries(visibleStrings)) {
     const missing = !pair.en?.trim() || !pair.ar?.trim();
     const trEl = document.createElement('tr');
     trEl.innerHTML = `<td style="color:${missing ? '#fbbf24' : 'inherit'}"><code>${htmlText(key)}</code></td>
@@ -1755,7 +2118,107 @@ function removeAsset() {
   refreshAfterMediaChange();
 }
 
+// Mirror WorldMapPatch.nameKey. Travel and asset lookup always use the ID.
+function mapNameKey(id) {
+  return Object.hasOwn(templates, id) ? 'region_' + id : id;
+}
+
+function mapLabel(id) {
+  const key = mapNameKey(id);
+  const pair = localeData.strings[key];
+  const fallback = Object.hasOwn(templates, id) ? DEFAULT_LOCALE.strings[key] : null;
+  const en = pair?.en?.trim() || '';
+  const name = tr(en, pair?.ar?.trim() || en) || tr(fallback?.en, fallback?.ar);
+  return name && name !== id ? name + ' · ' + id : id;
+}
+
+function refreshMapNames() {
+  const menu = $('map');
+  menu.replaceChildren();
+  for (const id of Object.keys(maps)) menu.add(new Option(mapLabel(id), id));
+  menu.value = mapId;
+  $('review-names-btn').hidden = !studioDocumentDirty('locale');
+}
+
+function editMapName() {
+  if (gitEnabled && !studioBases.has('locale')) {
+    return status(tr('Load translations from GitHub before renaming.',
+      'حمّل الترجمة من GitHub قبل تغيير الاسم.'), true);
+  }
+  const id = mapId;
+  const key = mapNameKey(id);
+  const dialog = $('map-name-dialog');
+  if (key === id && dialog.dataset.reservedKeys.split(' ').includes(id)) {
+    return status(tr('This ID is shared with game text. Use a unique map ID.',
+      'هذا المعرّف مستخدم في نصوص اللعبة. اختر معرّف خريطة فريدًا.'), true);
+  }
+  const original = localeData.strings[key];
+  const defaults = DEFAULT_LOCALE.strings[key] ?? {en: id, ar: id};
+  const en = $('map-name-en');
+  const ar = $('map-name-ar');
+  const error = $('map-name-error');
+  $('map-name-id').textContent = id;
+  error.textContent = '';
+  const initialEn = original?.en ?? defaults.en;
+  const initialAr = original?.ar ?? defaults.ar;
+  en.value = initialEn;
+  ar.value = initialAr;
+  let reset = false;
+  $('map-name-reset').onclick = () => {
+    reset = true;
+    en.value = defaults.en;
+    ar.value = defaults.ar;
+    error.textContent = '';
+  };
+  $('map-name-cancel').onclick = () => dialog.close();
+  $('map-name-form').onsubmit = event => {
+    event.preventDefault();
+    if (mapId !== id || localeData.strings[key] !== original) {
+      error.textContent = tr('The source changed. Reopen Rename map.', 'تغيّر المصدر. أعد فتح نافذة تغيير الاسم.');
+      return;
+    }
+    const names = {en: en.value.trim(), ar: ar.value.trim()};
+    if (!names.en || !names.ar) {
+      error.textContent = tr('Enter both names.', 'أدخل الاسمين بالعربية والإنجليزية.');
+      return;
+    }
+    if (!reset && en.value === initialEn && ar.value === initialAr) {
+      dialog.close();
+      return;
+    }
+    if (names.en === defaults.en && names.ar === defaults.ar) {
+      // A reset removes only the name fields, preserving other authors' metadata.
+      if (original) {
+        delete original.en;
+        delete original.ar;
+        if (!Object.keys(original).length) delete localeData.strings[key];
+      }
+    } else {
+      localeData.strings[key] = {...original, ...names};
+    }
+    dialog.close();
+    refreshMapNames();
+    renderDoorLinker();
+    if (studioDocumentDirty('locale')) {
+      status(gitEnabled
+        ? tr('Name saved in draft. Review text → Publish strings.json.',
+          'حُفظ الاسم في المسودة. راجع الترجمة ثم انشر ملف strings.json.')
+        : tr('Name saved in draft. Review text → Export strings.json.',
+          'حُفظ الاسم في المسودة. راجع الترجمة ثم صدّر ملف strings.json.'));
+    }
+  };
+  dialog.showModal();
+}
+
 function wireStudioEvents() {
+  $('studio-restore').onclick = restoreStudioCopy;
+  $('rename-map-btn').onclick = editMapName;
+  $('review-names-btn').onclick = () => {
+    stopWalking();
+    mode = 'catalogs';
+    catalogTab = 'locale';
+    refresh();
+  };
   $('map-background').onclick = () => {
     selectAsset('world.' + mapId + '.bg', 'maps');
     stopWalking();
@@ -2144,22 +2607,46 @@ function wireStudioEvents() {
     cell.dataset.valid = String(Math.abs(sum - 100) <= 0.05);
     cell.textContent = sum.toFixed(2) + '%';
   };
+  $('key-pack-cost').oninput = e => {
+    if (e.target.value === '') delete catalogData.keyPackCost;
+    else catalogData.keyPackCost = Number(e.target.value);
+  };
   $('catalog-forge-body').oninput = e => {
     const t = e.target;
     if (!t.dataset.fg || !t.dataset.f) return;
-    catalogData.forge ??= structuredClone(DEFAULT_CATALOG.forge);
-    catalogData.forge[t.dataset.fg][t.dataset.f] = Number(t.value);
+    catalogData.forge ??= {};
+    const recipe = catalogData.forge[t.dataset.fg] ??= {};
+    if (t.value === '') delete recipe[t.dataset.f];
+    else recipe[t.dataset.f] = t.dataset.f === 'slot' ? t.value : Number(t.value);
   };
+  $('catalog-class').onchange = renderCatalogsStudio;
   $('catalog-skills-body').oninput = e => {
     const t = e.target;
     if (!t.dataset.sk || !t.dataset.f) return;
-    catalogData.skills ??= structuredClone(DEFAULT_CATALOG.skills);
-    catalogData.skills[t.dataset.sk][t.dataset.f] = Number(t.value);
+    catalogData.skills ??= {};
+    const config = catalogData.skills[t.dataset.sk] ??= {};
+    const field = t.dataset.f;
+    if (field === 'classCaps') {
+      config.classCaps ??= {};
+      if (t.value === '') delete config.classCaps[t.dataset.hunter];
+      else config.classCaps[t.dataset.hunter] = Number(t.value);
+      if (!Object.keys(config.classCaps).length) delete config.classCaps;
+    } else if (t.value === '') delete config[field];
+    else config[field] = field === 'requiresNode' ? t.value : Number(t.value);
+    if (field === 'maxRank') {
+      const cap = t.closest?.('tr')?.querySelector('[data-f="classCaps"]');
+      if (cap) cap.placeholder = t.value || DEFAULT_CATALOG.skills[t.dataset.sk].maxRank;
+    }
   };
   $('catalog-locale-body').oninput = e => {
     const t = e.target;
-    if (!t.dataset.loc || !t.dataset.lang) return;
-    localeData.strings[t.dataset.loc][t.dataset.lang] = t.value;
+    const {loc, lang} = t.dataset;
+    if (!loc || !['en', 'ar'].includes(lang)) return;
+    if (!Object.hasOwn(localeData.strings, loc)) {
+      if (!Object.hasOwn(DEFAULT_LOCALE.strings, loc)) return;
+      localeData.strings[loc] = {...DEFAULT_LOCALE.strings[loc]};
+    }
+    localeData.strings[loc][lang] = t.value;
   };
   $('locale-export').onclick = () => downloadJson('strings.json', localeData);
   $('locale-publish').onclick = () => publishStudio('locale');
@@ -2360,8 +2847,18 @@ window.addEventListener('DOMContentLoaded', () => {
   for (const event of ['input', 'change', 'click']) {
     window.addEventListener(event, () => {
       if (isStudioMode()) refreshWorkspaceActions();
+      for (const kind of Object.keys(STUDIO_PATHS)) {
+        if (studioDocumentDirty(kind) || draftTimers.has(kind) || savedDrafts.has(kind)) queueStudioSave(kind);
+      }
     });
   }
+  window.addEventListener('pagehide', () => {
+    for (const [kind, timer] of draftTimers) {
+      clearTimeout(timer);
+      saveStudioCopy(kind);
+    }
+    draftTimers.clear();
+  });
   requestAnimationFrame(drawAnimPreview);
   requestAnimationFrame(drawAtlasPreview);
   if (gitEnabled) loadStudioDocuments();

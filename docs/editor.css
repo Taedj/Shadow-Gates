@@ -295,7 +295,12 @@ dialog.atlas-dialog { width: min(920px, 95vw); max-height: 92vh; overflow: auto 
 .eng-msg-title { color: #38bdf8; font-weight: 800; letter-spacing: 0.08em; margin-bottom: 6px }
 .eng-msg-body { color: #e2e8f0; margin-bottom: 10px }
 .eng-msg-ok { display: inline-block; padding: 4px 18px; border-radius: 999px; background: #6d28d9; color: #fff; font-weight: 700; font-size: 12px }
-#add-map-btn, #add-door-btn { width: 100%; margin-top: 6px; color: #a3f4e6; border-color: #315d61 }
+#add-map-btn, #duplicate-map-btn, #add-door-btn { width: 100%; margin-top: 6px; color: #a3f4e6; border-color: #315d61 }
+#map-name-actions { display: flex; gap: 6px; margin-top: 6px }
+#map-name-actions button { padding: 7px 4px; text-align: center; border-color: #364051 }
+#map-name-actions button::before { content: none }
+#review-names-btn { color: #a3f4e6 }
+#map-name-dialog footer { flex-wrap: wrap }
 #travel-tools .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0 }
 #travel-tools button { padding: 7px 5px; overflow-wrap: anywhere }
 #door-linker summary { cursor: pointer; color: #a3f4e6; padding: 6px 0 }

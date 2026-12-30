@@ -48,6 +48,66 @@ function rules() {
     ...active().rules};
 }
 
+const terrainColors = {mud: '#6b4528', ice: '#5abdd8', grass: '#4d9952'};
+const shapeFields = ['type', 'points', 'radius', 'radiusY', 'fill', 'side'];
+
+function sharedShapes(data) {
+  return Object.values(data).flatMap(map => map.solids ?? []).filter(zone => zone.templateId);
+}
+
+function shapeSignature(zone) {
+  return JSON.stringify([zone.type, zone.points, zone.radius, zone.radiusY, zone.fill ?? true, zone.side ?? 'interior']);
+}
+
+function validSharedShapes(data) {
+  const definitions = new Map();
+  for (const map of Object.values(data)) {
+    const attached = new Set();
+    for (const zone of map.solids ?? []) {
+      const id = zone.templateId;
+      if (id == null) continue;
+      const key = zone.objectId + '/' + id;
+      const signature = shapeSignature(zone);
+      if (!zone.objectId || (zone.role ?? 'solid') !== 'solid' || typeof id !== 'string' ||
+          !/^[a-z0-9_]{1,80}$/.test(id) || attached.has(key) ||
+          (definitions.has(id) && definitions.get(id) !== signature)) return false;
+      attached.add(key);
+      definitions.set(id, signature);
+    }
+  }
+  return true;
+}
+
+// Each placement stores its own local geometry for legacy readers. A single
+// editing transaction changes all linked copies, including those on other maps.
+function syncSharedShape(before) {
+  if (mode !== 'collision' || before.mapId !== mapId || before.zoneIndex !== zoneIndex) return;
+  const zone = zones()[zoneIndex];
+  const previous = before.maps[mapId]?.solids?.[zoneIndex];
+  if (!zone?.templateId || previous?.templateId !== zone.templateId ||
+      previous.objectId !== zone.objectId || shapeSignature(previous) === shapeSignature(zone)) return;
+  for (const target of sharedShapes(maps)) {
+    if (target === zone || target.templateId !== zone.templateId) continue;
+    for (const field of shapeFields) {
+      if (Object.hasOwn(zone, field)) target[field] = structuredClone(zone[field]);
+      else delete target[field];
+    }
+  }
+}
+
+function refreshSharedShapes() {
+  const menu = $('shared-hitbox');
+  menu.replaceChildren(new Option(tr('Choose a shape…', 'اختر شكلاً…'), ''));
+  const used = new Set(zones().filter(z => z.objectId === selected).map(z => z.templateId));
+  for (const zone of sharedShapes(maps)) {
+    if (used.has(zone.templateId)) continue;
+    menu.add(new Option((zone.name || zone.objectId) + ' · ' + zone.templateId.slice(-6), zone.templateId));
+    used.add(zone.templateId);
+  }
+  menu.value = '';
+  $('shared-hitbox-wrap').hidden = menu.options.length <= 1;
+}
+
 function validLayer(map) {
   for (const obj of Object.values(map.objects)) {
     if (obj.skin !== undefined && obj.skin !== '' && obj.skin !== skinOptions[obj.kind]?.id) return false;
@@ -75,6 +135,8 @@ function validLayer(map) {
         (zone.enabled !== undefined && typeof zone.enabled !== 'boolean') ||
         (zone.objectId !== undefined && (typeof zone.objectId !== 'string' ||
           !Object.hasOwn(map.objects, zone.objectId)))) return false;
+    if (zone.role === 'terrain' && (!Object.hasOwn(terrainColors, zone.surface) ||
+        zone.type === 'wall' || zone.fill === false || zone.side === 'exterior')) return false;
     if (zone.type === 'circle' || zone.type === 'ellipse') {
       return zone.points.length === 1 && zone.radius > 0 &&
         (zone.radiusY === undefined || (Number.isFinite(zone.radiusY) && zone.radiusY > 0 && zone.radiusY <= 65536));
@@ -148,6 +210,7 @@ function refreshBuilder() {
   if (typeof refreshStudio === 'function') refreshStudio();
   if (['assets', 'catalogs', 'prefabs', 'waves', 'quests'].includes(mode)) return;
   if (!$('travel-tools').hidden && typeof renderDoorLinker === 'function') renderDoorLinker();
+  if (!$('travel-tools').hidden && typeof renderLandmarks === 'function') renderLandmarks();
   const config = rules();
   const speed = $('speed');
   speed.title = tr(speed.dataset.helpEn, speed.dataset.helpAr);
@@ -155,6 +218,7 @@ function refreshBuilder() {
     if (id === 'combat') $(id).checked = config[id];
     else $(id).value = config[id];
   }
+  if (mode === 'scene') refreshSharedShapes();
   if (mode !== 'collision') return;
   const labels = {
     circle: tr('Circle', 'دائرة'), ellipse: tr('Ellipse', 'شكل بيضاوي'),
@@ -179,7 +243,20 @@ function refreshBuilder() {
   $('zone-edit').hidden = !zone;
   if (zone) {
     $('zone-name').value = zone.name ?? '';
+    $('terrain-wrap').hidden = zone.role !== 'terrain';
+    $('zone-surface').value = zone.surface ?? 'mud';
+    $('zone-side').disabled = $('zone-fill').disabled = zone.role === 'terrain';
+    $('zone-toggle-closed').disabled = zone.role === 'terrain';
+    $('hitbox-links').hidden = !zone.objectId || (zone.role ?? 'solid') !== 'solid';
+    $('share-hitbox').textContent = zone.templateId
+      ? tr('Detach this copy', 'فصل هذه النسخة') : tr('Share hitbox', 'مشاركة التصادم');
+    $('hitbox-help').textContent = zone.templateId
+      ? tr('Shape edits affect all linked objects · ', 'تعديل الشكل يؤثر في كل العناصر المرتبطة · ') +
+        sharedShapes(maps).filter(z => z.templateId === zone.templateId).length
+      : tr('Reuse under Scene → object → Attach shared hitbox.', 'أعد استخدامه من المشهد ← العنصر ← إرفاق منطقة تصادم مشتركة.');
     $('zone-role').value = zone.role ?? 'solid';
+    $('zone-gameplay-wrap').hidden = !['no_combat', 'trigger', 'spawn_zone'].includes(zone.role);
+    $('zone-gameplay').checked = zone.gameplay === true;
     $('zone-fill').value = zone.fill === false ? 'false' : 'true';
     $('zone-side').value = zone.side === 'exterior' ? 'exterior' : 'interior';
     $('zone-locked').checked = !!zone.locked;
@@ -280,6 +357,29 @@ function initBuilder() {
       refresh();
     };
   }
+  $('share-hitbox').onclick = () => {
+    const zone = zones()[zoneIndex];
+    if (!zone?.objectId || (zone.role ?? 'solid') !== 'solid') return;
+    const before = snapshot();
+    if (zone.templateId) delete zone.templateId;
+    else zone.templateId = 'shape_' + crypto.randomUUID().replaceAll('-', '');
+    commit(before);
+  };
+  $('shared-hitbox').onchange = event => {
+    const source = sharedShapes(maps).find(z => z.templateId === event.target.value);
+    if (!source || group() !== 'objects' ||
+        zones().some(z => z.objectId === selected && z.templateId === source.templateId)) return;
+    const copy = {objectId: selected, templateId: source.templateId, name: source.name ?? ''};
+    for (const key of shapeFields) if (Object.hasOwn(source, key)) copy[key] = structuredClone(source[key]);
+    appendZone(copy);
+  };
+  $('zone-surface').onchange = event => {
+    const zone = zones()[zoneIndex];
+    if (zone?.role !== 'terrain') return;
+    const before = snapshot();
+    zone.surface = event.target.value;
+    commit(before);
+  };
   $('add-body').onclick = () => {
     const style = objectStyle(selected, active().objects[selected]);
     const index = zones().findIndex(zone => zone.objectId === selected &&
@@ -305,6 +405,7 @@ function initBuilder() {
     if (zone) {
       const before = snapshot();
       zones()[zoneIndex] = localZone(worldZone(zone), anchorId);
+      delete zones()[zoneIndex].templateId;
       commit(before);
     } else refresh();
   };
@@ -326,9 +427,13 @@ function initBuilder() {
     zones()[zoneIndex].enabled = $('solid').checked;
     commit(before);
   };
-  $('zone-name').oninput = () => {
+  $('zone-gameplay').onchange = () => {
     const zone = zones()[zoneIndex];
-    if (zone) zone.name = $('zone-name').value;
+    if (!zone) return;
+    const before = snapshot();
+    if ($('zone-gameplay').checked) zone.gameplay = true;
+    else delete zone.gameplay;
+    commit(before);
   };
   $('zone-name').onchange = () => {
     if (!zones()[zoneIndex]) return;
@@ -340,7 +445,18 @@ function initBuilder() {
     const zone = zones()[zoneIndex];
     if (!zone) return;
     const before = snapshot();
+    if ($('zone-role').value === 'terrain' && zone.type === 'wall') {
+      $('zone-role').value = zone.role ?? 'solid';
+      return status(tr('Close the outline before painting terrain.', 'أغلق الشكل قبل رسم التضاريس.'), true);
+    }
     zone.role = $('zone-role').value;
+    if (zone.role !== 'solid') delete zone.templateId;
+    if (zone.role === 'terrain') {
+      zone.surface ??= 'mud';
+      zone.fill = true;
+      zone.side = 'interior';
+    } else delete zone.surface;
+    delete zone.gameplay;
     if (zone.role === 'boundary') zone.side = 'exterior';
     commit(before);
   };
@@ -402,6 +518,7 @@ function initBuilder() {
     const zone = zones()[zoneIndex];
     if (!zone) return;
     const copy = structuredClone(zone);
+    delete copy.templateId;
     if (!copy.objectId) copy.points = copy.points.map(([x, y]) => [roundUnit(x + 2), roundUnit(y + 2)]);
     copy.name = (copy.name || 'Zone') + ' copy';
     copy.locked = false;
@@ -610,14 +727,15 @@ function finishChain(closed) {
   }
 }
 
-function paintZone(zone, screen, scale, selected, active) {
+function paintZone(zone, screen, scale, selected, active, terrainOnly = false) {
   const [x, y] = screen(zone.points[0]);
   const isRadial = zone.type === 'circle' || zone.type === 'ellipse';
   const rx = zone.radius;
   const ry = zone.type === 'ellipse' && zone.radiusY ? zone.radiusY : rx;
   const isExterior = zone.side === 'exterior';
   const isHollow = zone.fill === false;
-  const roleColor = zone.role === 'boundary' || isExterior ? '#38bdf8'
+  const roleColor = zone.role === 'terrain' ? terrainColors[zone.surface]
+    : zone.role === 'boundary' || isExterior ? '#38bdf8'
     : zone.role === 'no_combat' ? '#4ade80'
     : zone.role === 'trigger' ? '#c084fc'
     : zone.role === 'spawn_zone' ? '#facc15'
@@ -635,6 +753,12 @@ function paintZone(zone, screen, scale, selected, active) {
     const [px, py] = zone.points[0];
     for (const [qx, qy] of zone.points.slice(1)) ctx.lineTo(qx - px, qy - py);
     if (zone.type === 'polygon') ctx.closePath();
+  }
+  if (terrainOnly) {
+    ctx.fillStyle = roleColor + '80';
+    ctx.fill('evenodd');
+    ctx.restore();
+    return;
   }
   ctx.strokeStyle = selected ? '#ffe0a6' : active ? roleColor : '#a5b5c5';
   ctx.fillStyle = active ? (isExterior ? '#38bdf818' : roleColor + '42') : '#94a5bb22';
@@ -792,6 +916,9 @@ function propOrientation(style) {
 }
 
 function drawArtAndZones(screen, scale, painted = !!sceneBackground()) {
+  for (const zone of zones()) {
+    if (zone.role === 'terrain' && enabled(zone)) paintZone(worldZone(zone), screen, scale, false, true, true);
+  }
   const paintedCity = painted && rules().terrain === 'city';
   const objects = Object.entries(active().objects).sort(([a, left], [b, right]) =>
     coordinates(left)[1] - coordinates(right)[1] || (a < b ? -1 : a > b ? 1 : 0));
@@ -969,7 +1096,11 @@ function walkTo(target) {
   }
   draw();
   const [x, y] = walker.point;
-  status(tr('Player', 'اللاعب') + ' · ' + x.toFixed(2) + ', ' + y.toFixed(2));
+  const mask = walker.solids.findLast(z => z.role === 'terrain' &&
+    covers({...z, role: 'solid', radius: z.type === 'polygon' ? 0 : z.radius}, [x, y], 0));
+  const speed = rules().speed * ({mud: 0.55, ice: 1.35}[mask?.surface] ?? 1);
+  status(tr('Player', 'اللاعب') + ' · ' + x.toFixed(2) + ', ' + y.toFixed(2) +
+    ' · ×' + Math.max(0.1, Math.min(5, speed)).toFixed(2));
 }
 
 function handleKey(event) {

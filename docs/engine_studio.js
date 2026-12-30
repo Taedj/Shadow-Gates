@@ -130,10 +130,11 @@ const DEFAULT_ENGINE_DATA = {
   quests: [
     {
       id: 'q_gather_storm',
+      metric: 'clearGates',
       titleEn: 'Gather Before the Storm',
       titleAr: 'الاستعداد قبل العاصفة',
-      objectiveEn: 'Clear 2 Goblin Gates',
-      objectiveAr: 'أنهِ بوابتي غوبلن',
+      objectiveEn: 'Clear 2 Gates',
+      objectiveAr: 'أنهِ بوابتين',
       targetCount: 2,
       rewardGold: 500,
       rewardShards: 15,
@@ -143,7 +144,7 @@ const DEFAULT_ENGINE_DATA = {
 };
 
 let engineData = structuredClone(DEFAULT_ENGINE_DATA);
-let engineSubTab = 'prefabs'; // 'prefabs' | 'skills'
+let engineSubTab = 'prefabs'; // 'prefabs' | 'skills' | 'hud'
 let selectedPrefabId = 'char.hunter.novice';
 let selectedSkillId = 'skill_slash';
 let selectedWaveGate = 'e';
@@ -155,7 +156,230 @@ function isEngineMode() {
   return mode === 'prefabs' || mode === 'waves' || mode === 'quests';
 }
 
-function validateEngineDraft(data) {
+const enemyBehaviors = ['goblin', 'archer', 'brute', 'frostElf', 'spider', 'serpent', 'wisp', 'wolf', 'golem', 'wraith', 'boss'];
+const skillActions = {
+  slash: ['Slash', 'الضربة'], dash: ['Dash · movement only', 'اندفاع · حركة فقط'],
+  storm: ['Storm · per dagger', 'العاصفة · لكل خنجر'], monarchBurst: ['Domain', 'النطاق']
+};
+const skillPatterns = {
+  cone: ['Frontal strike', 'ضربة أمامية'], volley: ['Six projectiles', 'ستة مقذوفات'],
+  burst: ['Area burst', 'انفجار دائري'], heal: ['Self heal', 'شفاء ذاتي']
+};
+const achievementMetrics = {
+  level: ['Level', 'المستوى'], totalGates: ['Gates cleared', 'البوابات المكتملة'],
+  enemiesSlain: ['Enemies slain', 'الأعداء المهزومون'], shadowsExtracted: ['Shadows extracted', 'الظلال المستخرجة'],
+  bestTowerFloor: ['Highest Tower floor', 'أعلى طابق في البرج'], dailyStreak: ['Daily streak', 'الأيام المتتالية'],
+  itemsCrafted: ['Gear crafted', 'العتاد المصنوع']
+};
+
+function effectivePrefab(prefabs, id) {
+  const seen = new Set();
+  const kind = prefabs[id]?.kind ?? 'monster';
+  const values = {};
+  const chain = [];
+  let current = id;
+  while (current != null) {
+    if (typeof current !== 'string' || !Object.hasOwn(prefabs, current) || seen.has(current) ||
+        (prefabs[current].kind ?? 'monster') !== kind ||
+        (current !== id && !['monster', 'boss'].includes(kind))) {
+      throw Error(tr('Check prefab inheritance: ', 'راجع تسلسل القوالب: ') + id);
+    }
+    seen.add(current);
+    chain.push(prefabs[current]);
+    const base = current.replace(/^enemy\./, '');
+    if (prefabs[current].inherits == null && enemyBehaviors.includes(base)) values.behavior = base;
+    current = prefabs[current].inherits;
+  }
+  for (const row of chain.reverse()) {
+    for (const key of ['behavior', 'assetSlot', 'hitboxRadius', 'baseHp', 'baseDmg', 'speed', 'vfxSlot', 'sfxClip']) {
+      if (row[key] != null && row[key] !== '') values[key] = row[key];
+    }
+  }
+  if (kind === 'monster' || kind === 'boss') values.behavior ??= kind === 'boss' ? 'boss' : 'goblin';
+  return {...values, kind};
+}
+const questMetrics = {
+  gatherNodes: ['Gather nodes', 'جمع الموارد'], slayEnemies: ['Defeat enemies', 'هزيمة الأعداء'],
+  clearGates: ['Clear Gates', 'إنهاء البوابات'], spendStats: ['Spend stat points', 'إنفاق نقاط السمات'],
+  extractShadows: ['Extract shadows', 'استخراج الظلال'], craftGear: ['Craft gear', 'صنع العتاد'],
+  clearDCGate: ['Clear D or C Gates', 'إنهاء بوابات D أو C'], clearRedGate: ['Clear Red Gates', 'إنهاء البوابات الحمراء']
+};
+
+function engineOptions(choices, selected) {
+  return Object.entries(choices).map(([id, labels]) =>
+    `<option value="${htmlText(id)}" ${id === selected ? 'selected' : ''}>${htmlText(tr(...labels))}</option>`).join('');
+}
+
+function validateQuestDrafts(data) {
+  const earlier = new Map();
+  const validId = id => typeof id === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(id);
+  for (const q of data.quests) {
+    if (q?.enabled !== true) continue;
+    const fail = field => { throw Error(tr('Check quest ', 'راجع المهمة ') + q.id + ' · ' + field); };
+    if (!validId(q.id) || earlier.has(q.id) || earlier.size >= 64) fail('ID');
+    if (!Object.hasOwn(questMetrics, q.metric)) fail('metric');
+    if (q.choiceGroup != null && !validId(q.choiceGroup)) fail('choiceGroup');
+    if (q.requiresQuest != null && (!earlier.has(q.requiresQuest) ||
+        (q.choiceGroup && earlier.get(q.requiresQuest) === q.choiceGroup))) fail('requiresQuest');
+    if (q.messageId != null && (!validId(q.messageId) ||
+        data.systemMessages.filter(m => m.id === q.messageId).length !== 1)) fail('messageId');
+    for (const field of ['titleEn', 'titleAr', 'objectiveEn', 'objectiveAr']) {
+      const value = q[field];
+      if (typeof value !== 'string' || !value.trim() || value.length > (field.startsWith('title') ? 64 : 160)) fail(field);
+    }
+    for (const [field, max] of Object.entries({targetCount: 1000, rewardGold: 1000000, rewardShards: 10000, rewardKeys: 100})) {
+      const value = q[field] ?? 0;
+      if (!Number.isInteger(value) || value < (field === 'targetCount' ? 1 : 0) || value > max) fail(field);
+    }
+    earlier.set(q.id, q.choiceGroup);
+  }
+}
+
+function validateEncounter(rank, gate, prefabs) {
+  const fail = field => { throw Error(tr('Check encounter ', 'راجع المواجهة ') + rank + ' · ' + field); };
+  if (!Object.hasOwn(DEFAULT_CATALOG.gates, rank)) fail('rank');
+  if (!Object.hasOwn(arenaLayouts, gate.layout ?? 'standard')) fail('layout');
+  if (gate.layoutSeed != null && (!Number.isInteger(gate.layoutSeed) ||
+      gate.layoutSeed < 0 || gate.layoutSeed > 2147483647)) fail('layoutSeed');
+  function enemy(id, boss) {
+    if (typeof id !== 'string' || !id) fail('ID');
+    const prefab = Object.hasOwn(prefabs, id) ? prefabs[id] : null;
+    const base = id.replace(/^enemy\./, '');
+    const behavior = prefab?.behavior ?? (enemyBehaviors.includes(base) ? base :
+      prefab ? (prefab.kind === 'boss' ? 'boss' : 'goblin') : null);
+    if (!enemyBehaviors.includes(behavior) ||
+        (boss !== undefined && (behavior === 'boss') !== boss) ||
+        (prefab && (prefab.kind ?? 'monster') !== (behavior === 'boss' ? 'boss' : 'monster'))) fail(id);
+  }
+  enemy(gate.bossId ?? 'boss', true);
+  const phases = gate.bossPhases ?? [0.5];
+  if (!Array.isArray(phases) || !phases.length || phases.length > 6 ||
+      phases.some((v, i) => !Number.isFinite(v) || v <= 0 || v >= (i ? phases[i - 1] : 1))) fail('bossPhases');
+  if (!Array.isArray(gate.waves) || !gate.waves.length || gate.waves.length > 20) fail('waves');
+  for (const [index, wave] of gate.waves.entries()) {
+    if (!Array.isArray(wave?.enemies) || !wave.enemies.length) fail(index + 1);
+    const cap = wave.maxAlive ?? 8, elites = wave.eliteCount ?? 0;
+    let total = 0;
+    for (const group of wave.enemies) {
+      enemy(group?.id, false);
+      if (!Number.isInteger(group.count) || group.count < 1 || group.count > 25) fail(group.id);
+      total += group.count;
+    }
+    if (total > 100 || !Number.isInteger(cap) || cap < 1 || cap > 40 ||
+        !Number.isInteger(elites) || elites < 0 || elites > Math.min(cap, total)) fail(index + 1);
+    if (wave.miniBossId != null && wave.miniBossId !== '') enemy(wave.miniBossId);
+  }
+}
+
+const arenaLayouts = {
+  standard: ['Standard', 'عادي'], lanes: ['Two rows', 'صفّان'], open: ['Open arena', 'ساحة مفتوحة']
+};
+const storyTriggers = {
+  map: ['Visit a map', 'زيارة خريطة'], level: ['Reach a level', 'بلوغ مستوى'],
+  totalGates: ['Clear Gates', 'إنهاء البوابات'], itemsCrafted: ['Craft items', 'صنع العتاد']
+};
+
+function overlapsTravelDoor(id, map, point) {
+  const doors = {...map.doors};
+  const original = originalDoors[id]?.gate;
+  if (original && !Object.hasOwn(doors, original)) {
+    doors[original] = {radius: map.rules?.doorRadius ?? 2};
+  }
+  return Object.entries(doors).some(([key, door]) => {
+    if (!map.objects[key]) return false;
+    const position = coordinates(map.objects[key]);
+    const [w, h] = map.size;
+    return (2 * position[0] / w) ** 2 + (2 * position[1] / h) ** 2 <= 1 &&
+      distance(position, point) <= (door?.radius ?? 2);
+  });
+}
+
+function locationError(data, scenes) {
+  const occupied = new Set();
+  for (const [rank, gate] of Object.entries(data?.waves ?? {})) {
+    const entry = gate?.entrance;
+    if (entry == null) continue;
+    const open = entry.openSeconds ?? 60, closed = entry.closedSeconds ?? 30;
+    const map = scenes?.[entry.mapId];
+    const point = map?.spawns?.[entry.spawnId];
+    const key = entry.mapId + '/' + point;
+    if (!Object.hasOwn(DEFAULT_CATALOG.gates, rank) || typeof entry.mapId !== 'string' ||
+        !entry.mapId || typeof entry.spawnId !== 'string' || !entry.spawnId ||
+        !Number.isInteger(open) || open < 5 || open > 3600 ||
+        !Number.isInteger(closed) || closed < 0 || closed > 3600 ||
+        (scenes && (!Array.isArray(point) || !mapClearance(map)(point) || occupied.has(key) ||
+          overlapsTravelDoor(entry.mapId, map, point)))) {
+      return tr('Check the entrance and timer for Gate ', 'راجع المدخل والتوقيت للبوابة ') + rank;
+    }
+    occupied.add(key);
+  }
+  for (const msg of data?.systemMessages ?? []) {
+    if (msg.eventTrigger === 'map' && (!msg.eventMap || typeof msg.eventMap !== 'string' ||
+        (scenes && !Object.hasOwn(scenes, msg.eventMap)))) {
+      return tr('Select an event map for ', 'اختر خريطة الحدث ') + msg.id;
+    }
+  }
+  return '';
+}
+
+function validateEngineDraft(data, scenes = typeof maps === 'undefined' ? null : maps, previewRank) {
+  validateQuestDrafts(data);
+  const gateError = checkQuestGates(data.quests, scenes) || locationError(data, scenes);
+  let eventCount = 0;
+  if (gateError) throw Error(gateError);
+  for (const msg of data.systemMessages) {
+    if (msg.achievement !== true && msg.inCodex !== true && msg.eventTrigger == null) continue;
+    const fail = () => { throw Error(tr('Check journal entry ', 'راجع السجل ') + msg.id); };
+    if (typeof msg.id !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(msg.id) ||
+        data.systemMessages.filter(m => m.id === msg.id).length !== 1 ||
+        ['titleEn', 'titleAr', 'bodyEn', 'bodyAr'].some(k => typeof msg[k] !== 'string' || !msg[k].trim())) fail();
+    if (msg.eventTrigger != null) {
+      if (++eventCount > 64 || !Object.hasOwn(storyTriggers, msg.eventTrigger)) fail();
+      for (const [field, min, max] of [['eventTarget', 1, 10000], ['eventGold', 0, 100000], ['eventKeys', 0, 100]]) {
+        const value = msg[field] ?? min;
+        if (!Number.isInteger(value) || value < min || value > max) fail();
+      }
+    }
+    if (msg.achievement === true) {
+      if (!Object.hasOwn(achievementMetrics, msg.metric)) fail();
+      for (const [key, min] of [['targetCount', 1], ['rewardCrystals', 0], ['rewardShards', 0]]) {
+        const value = msg[key] ?? min;
+        if (!Number.isInteger(value) || value < min || value > 10000) fail();
+      }
+    }
+  }
+  const resolved = Object.fromEntries(Object.keys(data.prefabs).map(id => [id, effectivePrefab(data.prefabs, id)]));
+  const npcs = Object.entries(data.prefabs).filter(([, p]) => p.kind === 'npc' && p.interactive === true);
+  for (const [id, p] of npcs) {
+    if (npcs.length > 32 || !/^[a-zA-Z0-9_.-]{1,64}$/.test(id) ||
+        !p.mapId || !p.spawnId || !p.messageId ||
+        (scenes && !Object.hasOwn(scenes[p.mapId]?.spawns ?? {}, p.spawnId)) ||
+        data.systemMessages.filter(m => m.id === p.messageId).length !== 1 ||
+        (p.talkRadius != null && (!Number.isFinite(p.talkRadius) || p.talkRadius < 0.5 || p.talkRadius > 10))) {
+      throw Error(tr('Check NPC spawn, radius and message: ', 'راجع نقطة ظهور الشخصية والمدى والرسالة: ') + id);
+    }
+  }
+  if (!['standard', 'reversed'].includes(data.hudPreset ?? 'standard')) throw Error('hudPreset');
+  validateHud(data);
+  for (const [id, skill] of Object.entries(data.skills)) {
+    if (skill.pattern != null && !Object.hasOwn(skillPatterns, skill.pattern)) {
+      throw Error(tr('Check skill pattern · ', 'راجع نمط المهارة · ') + id);
+    }
+  }
+  const bound = new Set();
+  for (const [action, id] of Object.entries(data.skillBindings ?? {})) {
+    if (!Object.hasOwn(skillActions, action) || !id || typeof id !== 'string' ||
+        !Object.hasOwn(data.skills, id) || (action === 'dash' && data.skills[id].pattern != null) ||
+        bound.has(id)) {
+      throw Error(tr('Check skill binding ', 'راجع ربط المهارة ') + action);
+    }
+    bound.add(id);
+  }
+  for (const [rank, gate] of Object.entries(data.waves ?? {})) {
+    if (gate?.enabled === true || gate?.tower === true || rank === previewRank) {
+      validateEncounter(rank, gate, resolved);
+    }
+  }
   const limits = {
     prefabs: {hitboxRadius: [0.05, 8], baseHp: [1, 1e6], baseDmg: [0, 1e5], speed: [0.1, 25]},
     skills: {cooldown: [0.15, 60], range: [0.5, 25], damagePct: [0, 2000]}
@@ -205,6 +429,8 @@ function renderEngineSidebar() {
   if (!list) return;
   list.replaceChildren();
   const addBtn = $('engine-add-btn');
+  addBtn.hidden = mode === 'prefabs' && engineSubTab === 'hud';
+  if (addBtn.hidden) return;
   if (mode === 'prefabs') {
     addBtn.textContent = engineSubTab === 'prefabs'
       ? tr('+ New Prefab', '+ قالب جديد')
@@ -270,6 +496,7 @@ function renderPrefabsStudio() {
   const wrap = $('prefabs-editor');
   if (!wrap) return;
   wrap.replaceChildren();
+  if (engineSubTab === 'hud') return renderHudStudio(wrap);
 
   const card = document.createElement('div');
   card.className = 'eng-card';
@@ -280,10 +507,20 @@ function renderPrefabsStudio() {
       wrap.textContent = tr('Select or create a prefab.', 'اختر أو أنشئ قالباً.');
       return;
     }
+    const scenes = typeof maps === 'undefined' ? {} : maps;
+    const combat = ['monster', 'boss'].includes(p.kind ?? 'monster');
+    const parents = Object.keys(engineData.prefabs).filter(id => id !== selectedPrefabId &&
+      (engineData.prefabs[id].kind ?? 'monster') === (p.kind ?? 'monster') &&
+      (!engineData.prefabs[id].retired || p.inherits === id));
+    function options(ids, selected) {
+      return [''].concat(ids).map(id =>
+        `<option value="${htmlText(id)}" ${id === selected ? 'selected' : ''}>${htmlText(id)}</option>`).join('');
+    }
     card.innerHTML = `
       <div class="eng-card-head">
         <h3>${htmlText(arabic ? p.labelAr : p.labelEn)}</h3>
         <code>${htmlText(selectedPrefabId)}</code>
+        ${combat && !p.retired ? `<button type="button" id="eng-variant">${tr('New variant', 'نسخة مرتبطة')}</button>` : ''}
         <button type="button" id="eng-dup-item">${tr('Duplicate', 'نسخ')}</button>
         <button type="button" id="eng-del-item" class="danger">${tr('Delete', 'حذف')}</button>
       </div>
@@ -293,31 +530,86 @@ function renderPrefabsStudio() {
             ${['hunter', 'monster', 'boss', 'npc', 'prop'].map(k => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${k}</option>`).join('')}
           </select>
         </label>
+        ${p.kind === 'npc' ? `
+          <label><input type="checkbox" data-pf="interactive" ${p.interactive ? 'checked' : ''}>
+            ${tr('Show NPC · talk once on approach · 16+', 'إظهار الشخصية والتحدث مرة عند الاقتراب · 16+')}</label>
+          <label>${tr('Map', 'الخريطة')}<select data-pf="mapId">${options(Object.keys(scenes), p.mapId)}</select></label>
+          <label>${tr('Scene spawn', 'نقطة الظهور')}<select data-pf="spawnId">${options(Object.keys(scenes[p.mapId]?.spawns ?? {}), p.spawnId)}</select></label>
+          <label>${tr('Dialogue', 'الحوار')}<select data-pf="messageId">${options(engineData.systemMessages.map(m => m.id), p.messageId)}</select></label>
+          <label>${tr('Talk radius', 'مدى الحوار')}<input type="number" min="0.5" max="10" step="any" data-pf="talkRadius" value="${htmlText(p.talkRadius ?? 2)}"></label>
+          <p>${htmlText(scenes[p.mapId]?.spawns?.[p.spawnId]?.join(', ') ?? '')} · ${htmlText(engineData.systemMessages.find(m => m.id === p.messageId)?.[arabic ? 'bodyAr' : 'bodyEn'] ?? '')}</p>
+        ` : ''}
+        ${['hunter', 'prop'].includes(p.kind) ? `<p>${tr('Preview only', 'للمعاينة فقط')}</p>` : ''}
+        ${combat ? `
+          <label>${tr('Inherit blank fields from', 'وراثة الحقول الفارغة من')}<select data-pf="inherits">${options(parents, p.inherits)}</select></label>
+          <label><input type="checkbox" data-pf="retired" ${p.retired ? 'checked' : ''}>
+            ${tr('Retire from new selections', 'إخفاء من الاختيارات الجديدة')}</label>
+          <output id="prefab-values"></output>
+        ` : ''}
+        <label>${tr('Combat behavior', 'سلوك القتال')}
+          <select data-pf="behavior">
+            <option value="">${tr('Default for prefab', 'افتراضي للقالب')}</option>
+            ${enemyBehaviors.map(kind => `<option ${p.behavior === kind ? 'selected' : ''}>${kind}</option>`).join('')}
+          </select>
+        </label>
         <label>${tr('Label (EN)', 'الاسم بالإنجليزية')}<input type="text" data-pf="labelEn" value="${htmlText(p.labelEn ?? '')}"></label>
         <label>${tr('Label (AR)', 'الاسم بالعربية')}<input type="text" dir="rtl" data-pf="labelAr" value="${htmlText(p.labelAr ?? '')}"></label>
         <label>${tr('Asset Slot / Atlas', 'خانة الصورة / اللوحة')}<input type="text" data-pf="assetSlot" value="${htmlText(p.assetSlot ?? '')}"></label>
-        <label>${tr('Hitbox Radius', 'نصف قطر التصادم')}<input type="number" min="0.1" max="5" step="0.05" data-pf="hitboxRadius" value="${htmlText(p.hitboxRadius ?? 0.45)}"></label>
-        <label>${tr('Base HP', 'الصحة الأساسية')}<input type="number" min="1" max="100000" data-pf="baseHp" value="${htmlText(p.baseHp ?? 60)}"></label>
-        <label>${tr('Base DMG', 'الضرر الأساسي')}<input type="number" min="0" max="10000" data-pf="baseDmg" value="${htmlText(p.baseDmg ?? 10)}"></label>
-        <label>${tr('Speed', 'السرعة')}<input type="number" min="0.1" max="15" step="0.05" data-pf="speed" value="${htmlText(p.speed ?? 2.5)}"></label>
+        <label>${tr('Hitbox Radius', 'نصف قطر التصادم')}<input type="number" min="0.05" max="8" step="any" data-pf="hitboxRadius" value="${htmlText(p.hitboxRadius ?? '')}"></label>
+        <label>${tr('Base HP', 'الصحة الأساسية')}<input type="number" min="1" max="1000000" data-pf="baseHp" value="${htmlText(p.baseHp ?? '')}"></label>
+        <label>${tr('Base DMG', 'الضرر الأساسي')}<input type="number" min="0" max="100000" data-pf="baseDmg" value="${htmlText(p.baseDmg ?? '')}"></label>
+        <label>${tr('Speed', 'السرعة')}<input type="number" min="0.1" max="25" step="any" data-pf="speed" value="${htmlText(p.speed ?? '')}"></label>
         <label>${tr('VFX Slot', 'خانة المؤثر')}<input type="text" data-pf="vfxSlot" value="${htmlText(p.vfxSlot ?? '')}"></label>
         <label>${tr('SFX Clip', 'ملف الصوت')}<input type="text" data-pf="sfxClip" value="${htmlText(p.sfxClip ?? '')}"></label>
       </div>`;
     wrap.append(card);
+    function previewPrefab() {
+      if (!combat) return;
+      try {
+        const values = effectivePrefab(engineData.prefabs, selectedPrefabId);
+        $('prefab-values').textContent = [values.behavior, values.assetSlot,
+          tr('HP ', 'صحة ') + (values.baseHp ?? '—'), tr('Damage ', 'ضرر ') + (values.baseDmg ?? '—'),
+          tr('Speed ', 'سرعة ') + (values.speed ?? '—')].filter(Boolean).join(' · ');
+      } catch (error) {
+        $('prefab-values').textContent = error.message;
+      }
+    }
+    previewPrefab();
+    if (combat && !p.retired) $('eng-variant').onclick = () => {
+      const id = unusedEngineId(engineData.prefabs, selectedPrefabId + '_variant');
+      engineData.prefabs[id] = {kind: p.kind ?? 'monster', inherits: selectedPrefabId};
+      selectedPrefabId = id;
+      refreshEngineStudio();
+    };
     card.oninput = e => {
       const f = e.target.dataset.pf;
       if (!f) return;
-      p[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (e.target.type === 'checkbox') p[f] = e.target.checked;
+      else if (!e.target.value) delete p[f];
+      else p[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (f === 'mapId') delete p.spawnId;
+      if (f === 'kind') delete p.inherits;
+      if (['kind', 'mapId', 'spawnId', 'messageId', 'retired'].includes(f)) renderPrefabsStudio();
+      else previewPrefab();
       if (f === 'labelEn' || f === 'labelAr') renderEngineSidebar();
     };
     $('eng-dup-item').onclick = () => {
       const id = unusedEngineId(engineData.prefabs, selectedPrefabId + '_copy');
       engineData.prefabs[id] = structuredClone(p);
+      if (p.kind === 'npc') engineData.prefabs[id].interactive = false;
       selectedPrefabId = id;
       refreshEngineStudio();
     };
     $('eng-del-item').onclick = () => {
       if (Object.keys(engineData.prefabs).length <= 1) return;
+      if (Object.values(engineData.prefabs).some(child => child.inherits === selectedPrefabId)) {
+        return studioMessage(tr('Reassign variants first.', 'غيّر مصدر النسخ المرتبطة أولاً.'), true);
+      }
+      if (Object.values(engineData.waves).some(gate =>
+        gate.bossId === selectedPrefabId || gate.waves?.some(wave =>
+          wave.miniBossId === selectedPrefabId || wave.enemies?.some(mob => mob.id === selectedPrefabId)))) {
+        return studioMessage(tr('Replace this prefab in Waves first.', 'استبدل القالب في الموجات أولاً.'), true);
+      }
       delete engineData.prefabs[selectedPrefabId];
       selectedPrefabId = Object.keys(engineData.prefabs)[0];
       refreshEngineStudio();
@@ -328,6 +620,7 @@ function renderPrefabsStudio() {
       wrap.textContent = tr('Select or create a skill.', 'اختر أو أنشئ مهارة.');
       return;
     }
+    const binding = Object.keys(engineData.skillBindings ?? {}).find(key => engineData.skillBindings[key] === selectedSkillId);
     card.innerHTML = `
       <div class="eng-card-head">
         <h3>${htmlText(arabic ? sk.labelAr : sk.labelEn)}</h3>
@@ -338,20 +631,39 @@ function renderPrefabsStudio() {
       <div class="eng-grid">
         <label>${tr('Label (EN)', 'الاسم بالإنجليزية')}<input type="text" data-skf="labelEn" value="${htmlText(sk.labelEn ?? '')}"></label>
         <label>${tr('Label (AR)', 'الاسم بالعربية')}<input type="text" dir="rtl" data-skf="labelAr" value="${htmlText(sk.labelAr ?? '')}"></label>
-        <label>${Object.hasOwn(DEFAULT_ENGINE_DATA.skills, selectedSkillId)
-          ? tr('Android cooldown (s)', 'التهدئة في أندرويد (ثانية)')
-          : tr('Preview cooldown (s)', 'التهدئة في المعاينة (ثانية)')}<input type="number" min="0.15" max="60" step="any" data-skf="cooldown" value="${htmlText(sk.cooldown ?? DEFAULT_ENGINE_DATA.skills[selectedSkillId]?.cooldown ?? 1)}"></label>
-        <label>${tr('Range', 'المدى')}<input type="number" min="0.5" max="20" step="0.1" data-skf="range" value="${htmlText(sk.range ?? 2.5)}"></label>
-        <label>${tr('Damage %', 'الضرر %')}<input type="number" min="0" max="1000" step="1" data-skf="damagePct" value="${htmlText(sk.damagePct ?? 100)}"></label>
+        <label>${tr('Bind to action · 16+', 'ربط بزر · 16+')}<select id="skill-binding">
+          <option value="">${tr('Unbound', 'غير مرتبط')}</option>${engineOptions(skillActions, binding)}</select></label>
+        <label>${tr('Effect when bound', 'التأثير عند الربط')}<select data-skf="pattern" ${binding === 'dash' ? 'disabled' : ''}>
+          <option value="">${tr('Action default', 'تأثير الزر الأصلي')}</option>${engineOptions(skillPatterns, sk.pattern)}</select></label>
+        <label>${tr('Cooldown (s)', 'التهدئة (ثانية)')}<input type="number" min="0.15" max="60" step="any" data-skf="cooldown" value="${htmlText(sk.cooldown ?? '')}"></label>
+        <label>${tr('Range', 'المدى')}<input type="number" min="0.5" max="25" step="any" data-skf="range" ${sk.pattern === 'heal' ? 'disabled' : ''} value="${htmlText(sk.range ?? '')}"></label>
+        <label>${sk.pattern === 'heal' ? tr('Healing % of skill power', 'الشفاء ٪ من قوة المهارة') : tr('Damage %', 'الضرر %')}<input type="number" min="0" max="2000" step="any" data-skf="damagePct" ${binding === 'dash' ? 'disabled' : ''} value="${htmlText(sk.damagePct ?? '')}"></label>
         <label>${tr('Atlas Anim State', 'حركة اللوحة')}<input type="text" data-skf="animState" value="${htmlText(sk.animState ?? 'attack')}"></label>
         <label>${tr('VFX Slot', 'خانة المؤثر')}<input type="text" data-skf="vfxSlot" value="${htmlText(sk.vfxSlot ?? '')}"></label>
         <label>${tr('SFX Clip', 'ملف الصوت')}<input type="text" data-skf="sfxClip" value="${htmlText(sk.sfxClip ?? '')}"></label>
       </div>`;
     wrap.append(card);
+    $('skill-binding').onchange = e => {
+      const key = e.target.value;
+      if (key === 'dash' && sk.pattern) {
+        e.target.value = binding ?? '';
+        return studioMessage(tr('Choose the default effect for Dash.', 'اختر التأثير الافتراضي للاندفاع.'), true);
+      }
+      const bindings = engineData.skillBindings ??= {};
+      if (key && bindings[key] && bindings[key] !== selectedSkillId) {
+        e.target.value = binding ?? '';
+        return studioMessage(tr('Unbind the current skill first: ', 'ألغِ ربط المهارة الحالية أولاً: ') + bindings[key], true);
+      }
+      if (binding) delete bindings[binding];
+      if (key) bindings[key] = selectedSkillId;
+      renderPrefabsStudio();
+    };
     card.oninput = e => {
       const f = e.target.dataset.skf;
       if (!f) return;
-      sk[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (e.target.value === '') delete sk[f];
+      else sk[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (f === 'pattern') renderPrefabsStudio();
       if (f === 'labelEn' || f === 'labelAr') renderEngineSidebar();
     };
     $('eng-dup-item').onclick = () => {
@@ -361,12 +673,26 @@ function renderPrefabsStudio() {
       refreshEngineStudio();
     };
     $('eng-del-item').onclick = () => {
-      if (Object.keys(engineData.skills).length <= 1) return;
+      if (binding) return studioMessage(tr('Unbind the skill first.', 'ألغِ ربط المهارة أولاً.'), true);
       delete engineData.skills[selectedSkillId];
       selectedSkillId = Object.keys(engineData.skills)[0];
       refreshEngineStudio();
     };
   }
+}
+
+function sceneChoices(selected, spawns = false) {
+  const options = {};
+  for (const [id, map] of Object.entries(typeof maps === 'undefined' ? {} : maps)) {
+    if (spawns) {
+      for (const spawn of Object.keys(map.spawns)) {
+        const key = id + '/' + spawn;
+        options[key] = [key, key];
+      }
+    } else options[id] = [id, id];
+  }
+  if (selected && !Object.hasOwn(options, selected)) options[selected] = [selected, selected];
+  return engineOptions(options, selected);
 }
 
 function renderWavesStudio() {
@@ -376,22 +702,94 @@ function renderWavesStudio() {
   const gate = engineData.waves[selectedWaveGate] ?? {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
 
   const head = document.createElement('div');
+  const choices = [...enemyBehaviors, ...Object.keys(engineData.prefabs).filter(id => {
+    const p = engineData.prefabs[id];
+    return !p.retired && ['monster', 'boss'].includes(p.kind);
+  })];
   head.className = 'eng-card';
   head.innerHTML = `
     <div class="eng-card-head">
       <h3>${tr(`Gate ${selectedWaveGate.toUpperCase()} Encounter`, `مواجهة البوابة ${selectedWaveGate.toUpperCase()}`)}</h3>
-      <label>${tr('Boss Prefab', 'زعيم البوابة')}<input type="text" id="wave-boss-id" value="${htmlText(gate.bossId ?? 'enemy.boss')}"></label>
-      <label>${tr('Phase HP Ratios', 'عتبات غضب الزعيم')}<input type="text" id="wave-boss-phases" value="${(gate.bossPhases ?? [0.5]).join(', ')}"></label>
+      <label><input type="checkbox" id="wave-enabled" ${gate.enabled === true ? 'checked' : ''}>
+        ${tr('Use encounter in game · Build 16+', 'تفعيل المواجهة في اللعبة · البناء 16 فأحدث')}</label>
+      ${['e', 'c', 'a', 's', 'red'].includes(selectedWaveGate) ? `<label><input type="checkbox" id="wave-tower" ${gate.tower ? 'checked' : ''}>
+        ${tr('Use on Tower floors of this rank', 'استخدام في طوابق البرج من هذه الرتبة')}</label>` : ''}
+      <datalist id="wave-prefabs">${choices.map(id => `<option value="${htmlText(id)}"></option>`).join('')}</datalist>
+      <label>${tr('Arena seed · blank for random', 'بذرة الساحة · اتركها فارغة للعشوائية')}
+        <input type="number" id="wave-seed" min="0" max="2147483647" value="${htmlText(gate.layoutSeed ?? '')}"></label>
+      <label>${tr('Pillars', 'الأعمدة')}<select id="wave-shape">${engineOptions(arenaLayouts, gate.layout)}</select></label>
+      <output id="wave-layout"></output>
+      <label>${tr('Dungeon entrance · Scene spawn', 'مدخل الزنزانة · نقطة ظهور')}
+        <select id="wave-entrance"><option value="">${tr('Menu only', 'القائمة فقط')}</option>
+          ${sceneChoices(gate.entrance && gate.entrance.mapId + '/' + gate.entrance.spawnId, true)}</select></label>
+      ${gate.entrance ? `
+        <label>${tr('Open (s)', 'الفتح (ث)')}<input id="wave-open" type="number" min="5" max="3600" value="${htmlText(gate.entrance.openSeconds ?? 60)}"></label>
+        <label>${tr('Closed (s)', 'الإغلاق (ث)')}<input id="wave-closed" type="number" min="0" max="3600" value="${htmlText(gate.entrance.closedSeconds ?? 30)}"></label>
+        <output id="wave-cycle"></output>
+        <p>${tr('Use a clear spawn away from travel doors. The timer runs while exploring. Set closed to 0 to keep it open.',
+          'اختر نقطة خالية بعيدة عن أبواب السفر. يعمل المؤقت أثناء الاستكشاف. أدخل صفرًا للإغلاق ليبقى المدخل مفتوحًا.')}</p>` : ''}
+      <label>${tr('Boss Prefab', 'زعيم البوابة')}<input type="text" list="wave-prefabs" id="wave-boss-id" value="${htmlText(gate.bossId ?? 'enemy.boss')}"></label>
+      <label>${tr('Phase HP Ratios', 'عتبات غضب الزعيم')}<input type="text" id="wave-boss-phases" value="${htmlText((gate.bossPhases ?? [0.5]).join(', '))}"></label>
     </div>`;
   wrap.append(head);
+  function previewLayout() {
+    const pillars = gate.layout === 'open' ? 0 :
+      gate.layout === 'lanes' || ['b', 'a', 's', 'red'].includes(selectedWaveGate) ? 6 : 4;
+    if (gate.entrance) {
+      const seconds = (gate.entrance.openSeconds ?? 60) + (gate.entrance.closedSeconds ?? 30);
+      $('wave-cycle').textContent = gate.entrance.closedSeconds === 0
+        ? tr('Always open', 'مفتوح دائمًا') : tr('Repeats every ', 'يتكرر كل ') + seconds + tr(' s', ' ث');
+    }
+    $('wave-layout').textContent = pillars + tr(' pillars · ', ' أعمدة · ') +
+      (gate.layoutSeed == null ? tr('Random placement', 'مواضع عشوائية') :
+        tr('Fixed placement #', 'مواضع ثابتة #') + gate.layoutSeed);
+  }
+  previewLayout();
+  $('wave-shape').onchange = e => {
+    engineData.waves[selectedWaveGate] = gate;
+    gate.layout = e.target.value;
+    previewLayout();
+  };
+  $('wave-entrance').onchange = e => {
+    engineData.waves[selectedWaveGate] = gate;
+    const [mapId, spawnId] = e.target.value.split('/');
+    if (!mapId) delete gate.entrance;
+    else gate.entrance = {...gate.entrance, mapId, spawnId};
+    renderWavesStudio();
+  };
+  if (gate.entrance) {
+    for (const field of ['open', 'closed']) {
+      $('wave-' + field).oninput = e => {
+        gate.entrance[field + 'Seconds'] = Number(e.target.value);
+        previewLayout();
+      };
+    }
+  }
+  $('wave-seed').oninput = e => {
+    if (e.target.value === '') delete gate.layoutSeed;
+    else gate.layoutSeed = Number(e.target.value);
+    engineData.waves[selectedWaveGate] = gate;
+    previewLayout();
+  };
+  if ($('wave-tower')) $('wave-tower').onchange = e => {
+    gate.tower = e.target.checked;
+    engineData.waves[selectedWaveGate] = gate;
+  };
+  $('wave-enabled').onchange = e => {
+    gate.enabled = e.target.checked;
+    engineData.waves[selectedWaveGate] = gate;
+  };
   $('wave-boss-id').oninput = e => {
     gate.bossId = e.target.value;
     engineData.waves[selectedWaveGate] = gate;
   };
   $('wave-boss-phases').onchange = e => {
-    const nums = e.target.value.split(',').map(v => Number(v.trim())).filter(n => Number.isFinite(n) && n > 0 && n < 1);
-    nums.sort((a, b) => b - a);
-    gate.bossPhases = nums.length ? nums : [0.5];
+    const nums = e.target.value.split(',').map(v => Number(v.trim()));
+    if (nums.length > 6 || nums.some((n, i) => !Number.isFinite(n) || n <= 0 || n >= (i ? nums[i - 1] : 1))) {
+      e.target.value = (gate.bossPhases ?? [0.5]).join(', ');
+      return studioMessage(tr('Use 1–6 decreasing ratios between 0 and 1.', 'أدخل من 1 إلى 6 نسب تنازلية بين 0 و1.'), true);
+    }
+    gate.bossPhases = nums;
     engineData.waves[selectedWaveGate] = gate;
     e.target.value = gate.bossPhases.join(', ');
   };
@@ -407,13 +805,13 @@ function renderWavesStudio() {
       </div>
       <div class="eng-grid">
         <label>${tr('Max Alive', 'الحد الأقصى')}<input type="number" min="1" max="40" data-wi="${idx}" data-wf="maxAlive" value="${w.maxAlive ?? 8}"></label>
-        <label>${tr('Elites', 'النخبة')}<input type="number" min="0" max="10" data-wi="${idx}" data-wf="eliteCount" value="${w.eliteCount ?? 0}"></label>
-        <label>${tr('Mini-Boss ID', 'شبه الزعيم')}<input type="text" data-wi="${idx}" data-wf="miniBossId" value="${w.miniBossId ?? ''}"></label>
+        <label>${tr('Elites', 'النخبة')}<input type="number" min="0" max="40" data-wi="${idx}" data-wf="eliteCount" value="${htmlText(w.eliteCount ?? 0)}"></label>
+        <label>${tr('Mini-Boss ID', 'شبه الزعيم')}<input type="text" data-wi="${idx}" data-wf="miniBossId" value="${htmlText(w.miniBossId ?? '')}"></label>
       </div>
       <div class="eng-mobs">
         ${w.enemies.map((m, mi) => `
           <span class="eng-mob-chip">
-            <input type="text" value="${htmlText(m.id)}" data-wi="${idx}" data-mi="${mi}" data-mf="id" style="width:92px">
+            <input type="text" list="wave-prefabs" value="${htmlText(m.id)}" data-wi="${idx}" data-mi="${mi}" data-mf="id" style="width:92px">
             × <input type="number" min="1" max="25" value="${htmlText(m.count)}" data-wi="${idx}" data-mi="${mi}" data-mf="count" style="width:52px">
             <button type="button" data-del-mob="${idx}:${mi}" class="atlas-del-btn">×</button>
           </span>`).join('')}
@@ -467,6 +865,7 @@ function renderQuestsStudio() {
       <div class="eng-card-head">
         <h3>${tr('System Message', 'رسالة النظام')}</h3>
         <code>${htmlText(msg.id)}</code>
+        <button type="button" id="eng-dup-story">${tr('Duplicate', 'نسخ')}</button>
         <button type="button" id="eng-del-story" class="danger">${tr('Delete', 'حذف')}</button>
       </div>
       <div class="eng-grid">
@@ -475,6 +874,28 @@ function renderQuestsStudio() {
       </div>
       <label>${tr('Message Body (EN)', 'نص الرسالة (EN)')}<textarea rows="3" data-sm="bodyEn">${htmlText(msg.bodyEn ?? '')}</textarea></label>
       <label>${tr('Message Body (AR)', 'نص الرسالة (AR)')}<textarea rows="3" dir="rtl" data-sm="bodyAr">${htmlText(msg.bodyAr ?? '')}</textarea></label>
+      <div class="eng-grid">
+        <label><input type="checkbox" data-sm="inCodex" ${msg.inCodex ? 'checked' : ''}>${tr('Show in Codex · 16+', 'عرض في الموسوعة · 16+')}</label>
+        <label><input type="checkbox" data-sm="achievement" ${msg.achievement ? 'checked' : ''}>${tr('Use as achievement · 16+', 'استخدام كإنجاز · 16+')}</label>
+        ${msg.achievement ? `
+          <label>${tr('Achievement counter', 'عداد الإنجاز')}<select data-sm="metric">
+            <option value="">${tr('Choose a counter', 'اختر عداداً')}</option>${engineOptions(achievementMetrics, msg.metric)}</select></label>
+          <label>${tr('Target', 'الهدف')}<input type="number" min="1" max="10000" data-sm="targetCount" value="${htmlText(msg.targetCount ?? 1)}"></label>
+          <label>${tr('Crystals', 'البلورات')}<input type="number" min="0" max="10000" data-sm="rewardCrystals" value="${htmlText(msg.rewardCrystals ?? 0)}"></label>
+          <label>${tr('Shards', 'الشظايا')}<input type="number" min="0" max="10000" data-sm="rewardShards" value="${htmlText(msg.rewardShards ?? 0)}"></label>
+        ` : ''}
+      </div>
+      <div class="eng-grid">
+        <label>${tr('One-time event · 16+', 'حدث لمرة واحدة · 16+')}<select data-sm="eventTrigger">
+          <option value="">${tr('Disabled', 'معطّل')}</option>${engineOptions(storyTriggers, msg.eventTrigger)}</select></label>
+        ${msg.eventTrigger ? `
+          ${msg.eventTrigger === 'map' ? `<label>${tr('Map', 'الخريطة')}<select data-sm="eventMap">
+            <option value="">—</option>${sceneChoices(msg.eventMap)}</select></label>` :
+          `<label>${tr('Target', 'الهدف')}<input type="number" min="1" max="10000" data-sm="eventTarget" value="${htmlText(msg.eventTarget ?? 1)}"></label>`}
+          <label>${tr('Gold', 'الذهب')}<input type="number" min="0" max="100000" data-sm="eventGold" value="${htmlText(msg.eventGold ?? 0)}"></label>
+          <label>${tr('Keys', 'المفاتيح')}<input type="number" min="0" max="100" data-sm="eventKeys" value="${htmlText(msg.eventKeys ?? 0)}"></label>
+          <p>${tr('Displays this message and grants rewards once per save while exploring.', 'تعرض الرسالة وتمنح المكافآت مرة لكل ملف حفظ أثناء الاستكشاف.')}</p>` : ''}
+      </div>
       <div class="eng-msg-preview" dir="${arabic ? 'rtl' : 'ltr'}">
         <div class="eng-msg-title">${htmlText(arabic ? msg.titleAr : msg.titleEn)}</div>
         <div class="eng-msg-body">${htmlText(arabic ? msg.bodyAr : msg.bodyEn)}</div>
@@ -484,7 +905,17 @@ function renderQuestsStudio() {
     card.oninput = e => {
       const f = e.target.dataset.sm;
       if (!f) return;
-      msg[f] = e.target.value;
+      if (e.target.type === 'checkbox') {
+        msg[f] = e.target.checked;
+        renderQuestsStudio();
+        return;
+      }
+      msg[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (f === 'eventTrigger') {
+        if (!msg.eventTrigger) delete msg.eventTrigger;
+        renderQuestsStudio();
+        return;
+      }
       const pv = card.querySelector('.eng-msg-preview');
       if (pv) {
         pv.querySelector('.eng-msg-title').textContent = arabic ? msg.titleAr : msg.titleEn;
@@ -492,8 +923,18 @@ function renderQuestsStudio() {
       }
       renderEngineSidebar();
     };
+    $('eng-dup-story').onclick = () => {
+      engineData.systemMessages.push({...structuredClone(msg), id: 'msg_' + crypto.randomUUID(),
+        inCodex: false, achievement: false});
+      delete engineData.systemMessages.at(-1).eventTrigger;
+      selectedMessageIdx = engineData.systemMessages.length - 1;
+      refreshEngineStudio();
+    };
     $('eng-del-story').onclick = () => {
-      if (engineData.systemMessages.length <= 1) return;
+      if (engineData.quests.some(q => q.messageId === msg.id) ||
+          Object.values(engineData.prefabs).some(p => p.messageId === msg.id)) {
+        return studioMessage(tr('Unlink this message first.', 'ألغِ ربط هذه الرسالة أولاً.'), true);
+      }
       engineData.systemMessages.splice(selectedMessageIdx, 1);
       selectedMessageIdx = 0;
       refreshEngineStudio();
@@ -501,15 +942,34 @@ function renderQuestsStudio() {
   } else {
     const q = engineData.quests[selectedQuestIdx];
     if (!q) return;
+    const gates = Object.entries(typeof maps === 'undefined' ? {} : maps).flatMap(([mapId, map]) =>
+      Object.keys(map.doors ?? {}).map(id => mapId + '/' + id));
+    if (q.revealGate && !gates.includes(q.revealGate)) gates.push(q.revealGate);
+    const references = (items, selected) => items.map(item =>
+      `<option value="${htmlText(item.id)}" ${selected === item.id ? 'selected' : ''}>${htmlText((arabic ? item.titleAr : item.titleEn) || item.id)}</option>`).join('');
     const card = document.createElement('div');
     card.className = 'eng-card';
     card.innerHTML = `
       <div class="eng-card-head">
         <h3>${tr('Quest Definition', 'تعريف المهمة')}</h3>
         <code>${htmlText(q.id)}</code>
+        <button type="button" id="eng-dup-story">${tr('Duplicate', 'نسخ')}</button>
         <button type="button" id="eng-del-story" class="danger">${tr('Delete', 'حذف')}</button>
       </div>
       <div class="eng-grid">
+        <label><input type="checkbox" data-qf="enabled" ${q.enabled === true ? 'checked' : ''}>${tr('Enable in Quest Book · 16+', 'تفعيل في سجل المهام · 16+')}</label>
+        <label>${tr('Count', 'عداد التقدم')}<select data-qf="metric">
+          <option value="">${tr('Choose a counter', 'اختر عداداً')}</option>${engineOptions(questMetrics, q.metric)}</select></label>
+        <label>${tr('After quest', 'بعد مهمة')}<select data-qf="requiresQuest">
+          <option value="">${tr('Available immediately', 'متاحة فوراً')}</option>${references(engineData.quests.slice(0, selectedQuestIdx), q.requiresQuest)}</select></label>
+        <label>${tr('Choice group · only one reward per group', 'مجموعة خيارات · مكافأة واحدة لكل مجموعة')}
+          <input type="text" maxlength="64" placeholder="route_1" data-qf="choiceGroup" value="${htmlText(q.choiceGroup ?? '')}"></label>
+        <label>${tr('Message on claim', 'رسالة عند الاستلام')}<select data-qf="messageId">
+          <option value="">${tr('None', 'بلا رسالة')}</option>${references(engineData.systemMessages, q.messageId)}</select></label>
+        <label>${tr('Reveal shortcut on claim · keep another route', 'إظهار بوابة مختصرة عند الاستلام · اترك مساراً بديلاً')}
+          <select data-qf="revealGate"><option value="">${tr('None', 'بلا بوابة')}</option>
+            ${gates.map(key => `<option ${key === q.revealGate ? 'selected' : ''}>${htmlText(key)}</option>`).join('')}
+          </select></label>
         <label>${tr('Title (EN)', 'العنوان (EN)')}<input type="text" data-qf="titleEn" value="${htmlText(q.titleEn ?? '')}"></label>
         <label>${tr('Title (AR)', 'العنوان (AR)')}<input type="text" dir="rtl" data-qf="titleAr" value="${htmlText(q.titleAr ?? '')}"></label>
         <label>${tr('Objective (EN)', 'الهدف (EN)')}<input type="text" data-qf="objectiveEn" value="${htmlText(q.objectiveEn ?? '')}"></label>
@@ -518,16 +978,36 @@ function renderQuestsStudio() {
         <label>${tr('Gold Reward', 'مكافأة الذهب')}<input type="number" min="0" max="1000000" data-qf="rewardGold" value="${htmlText(q.rewardGold ?? 0)}"></label>
         <label>${tr('Shards Reward', 'مكافأة الشظايا')}<input type="number" min="0" max="10000" data-qf="rewardShards" value="${htmlText(q.rewardShards ?? 0)}"></label>
         <label>${tr('Keys Reward', 'مكافأة المفاتيح')}<input type="number" min="0" max="100" data-qf="rewardKeys" value="${htmlText(q.rewardKeys ?? 0)}"></label>
-      </div>`;
+      </div>
+      <p id="quest-preview" class="eng-msg-preview"></p>`;
     wrap.append(card);
+    function previewQuest() {
+      const title = arabic ? q.titleAr : q.titleEn;
+      const objective = arabic ? q.objectiveAr : q.objectiveEn;
+      $('quest-preview').textContent = [title, objective, '0/' + q.targetCount,
+        (q.rewardGold ?? 0) + tr(' gold', ' ذهب'), (q.rewardShards ?? 0) + tr(' shards', ' شظايا'),
+        (q.rewardKeys ?? 0) + tr(' keys', ' مفاتيح'),
+        q.revealGate && tr('Unlock ', 'فتح ') + q.revealGate].filter(Boolean).join(' · ');
+    }
+    previewQuest();
     card.oninput = e => {
       const f = e.target.dataset.qf;
       if (!f) return;
-      q[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (e.target.type === 'checkbox') q[f] = e.target.checked;
+      else if (e.target.value === '') delete q[f];
+      else q[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      previewQuest();
       renderEngineSidebar();
     };
+    $('eng-dup-story').onclick = () => {
+      engineData.quests.push({...structuredClone(q), id: 'q_' + crypto.randomUUID(), enabled: false});
+      selectedQuestIdx = engineData.quests.length - 1;
+      refreshEngineStudio();
+    };
     $('eng-del-story').onclick = () => {
-      if (engineData.quests.length <= 1) return;
+      if (engineData.quests.some(other => other.requiresQuest === q.id)) {
+        return studioMessage(tr('Remove this prerequisite first.', 'أزل شرط إتمام هذه المهمة أولاً.'), true);
+      }
       engineData.quests.splice(selectedQuestIdx, 1);
       selectedQuestIdx = 0;
       refreshEngineStudio();
@@ -549,7 +1029,21 @@ function mapClearance(map) {
   return point => inside(point, 2) && !solids.some(zone => covers(zone, point, 0.36));
 }
 
-function validateRoutes(data) {
+function checkQuestGates(quests, scenes) {
+  const locks = new Set();
+  for (const q of quests ?? []) {
+    if (q?.enabled !== true || q.revealGate == null) continue;
+    const [source, gate, extra] = String(q.revealGate).split('/');
+    if (typeof q.revealGate !== 'string' || extra != null || locks.has(q.revealGate) ||
+        !Object.hasOwn(scenes?.[source]?.doors ?? {}, gate)) {
+      return tr('Check the shortcut for quest ', 'راجع بوابة المهمة ') + q.id;
+    }
+    locks.add(q.revealGate);
+  }
+  return locks.size ? validateRoutes(scenes, locks) : '';
+}
+
+function validateRoutes(data, locks = new Set()) {
   const clear = new Map(Object.entries(data).map(([id, map]) => [id, mapClearance(map)]));
   const routes = new Map();
   for (const [id, map] of Object.entries(data)) {
@@ -584,7 +1078,7 @@ function validateRoutes(data) {
         return tr('Separate overlapping gates: ', 'أبعد البوابات المتداخلة: ') + id + '/' + gate;
       }
       gates.push({point, radius});
-      destinations.push(target);
+      if (!locks.has(id + '/' + gate)) destinations.push(target);
     }
   }
   function reachable(start) {
@@ -593,6 +1087,12 @@ function validateRoutes(data) {
     return seen;
   }
   const fromCity = reachable('city_main');
+  for (const key of locks) {
+    const [source, gate] = key.split('/');
+    if (!reachable(source).has(data[source].doors[gate].targetMapId)) {
+      return tr('Keep another route for ', 'اترك مساراً بديلاً للبوابة ') + key;
+    }
+  }
   for (const [id, map] of Object.entries(data)) {
     if (Object.hasOwn(templates, id)) continue;
     if (!clear.get(id)(map.spawns.start)) return tr('Move start to clear ground: ', 'انقل البداية إلى أرض سالكة: ') + id;
@@ -626,29 +1126,30 @@ function placeGate(map, id, position, targetMapId, targetSpawnId) {
   }
 }
 
-function addCustomMapFromEngine() {
+function addCustomMapFromEngine(duplicate = false) {
   if (!prepareRouteEdit()) return;
-  const raw = prompt(tr('New map ID (a–z, 0–9, _)', 'معرّف الخريطة الجديدة (مثل shadow_forest)'), 'shadow_forest');
+  const raw = duplicate
+    ? prompt(tr(
+      'ID for the copy. Same-map portals are copied. Routes to other maps and the background can be assigned after copying.',
+      'معرّف النسخة. تُنسخ البوابات داخل الخريطة. يمكنك ربط الخرائط الأخرى وتعيين الخلفية بعد النسخ.'
+    ), mapId.slice(0, 24) + '_copy')
+    : prompt(tr('New map ID (a–z, 0–9, _)', 'معرّف الخريطة الجديدة (مثل shadow_forest)'), 'shadow_forest');
   if (!raw) return;
   const id = raw.trim().toLowerCase();
   if (!/^[a-z][a-z0-9_]{2,28}$/.test(id) || id === 'constructor' || Object.hasOwn(maps, id)) {
     return status(tr('Use a unique ID of 3–29 characters starting with a letter.', 'استخدم معرّفًا فريدًا من 3 إلى 29 رمزًا يبدأ بحرف.'), true);
   }
-  const source = active();
+  const before = snapshot();
+  const candidate = structuredClone(maps);
+  const source = candidate[mapId];
   const point = freeGatePosition(source);
   if (!point) return status(tr('Clear space for a new gate first.', 'أخلِ مساحة لبوابة جديدة أولاً.'), true);
-  const before = snapshot();
   const gate = 'to_' + id;
   const arrival = 'from_' + id;
   if ([gate, arrival].some(key => Object.hasOwn(source.objects, key) || Object.hasOwn(source.spawns, key))) {
     return status(tr('Gate ID already used. Choose another map ID.', 'معرّف البوابة مستخدم. اختر معرّف خريطة آخر.'), true);
   }
-  authorRoutes = true;
-  const clear = mapClearance(source);
-  source.spawns[arrival] = [[0, 3], [0, -3], [3, 0], [-3, 0]]
-    .map(([dx, dy]) => [point[0] + dx, point[1] + dy]).find(clear) ?? [...point];
-  placeGate(source, gate, point, id, 'start');
-  maps[id] = {
+  const copy = duplicate ? duplicateMapLayout(id) : {
     size: [96, 96],
     objects: {
       [id + '_tree']: {position: [-14, -6], kind: 'tree', skin: 'pine', radius: 2.2, height: 5.5, scale: 1}
@@ -657,16 +1158,75 @@ function addCustomMapFromEngine() {
     solids: [],
     rules: {speed: 1, doorRadius: 2, discoveryRadius: 5, combat: true, terrain: 'grass', weather: 'spores', weatherDensity: 0.6}
   };
-  placeGate(maps[id], id + '_gate', [0, -6], mapId, arrival);
+  if (!copy) return;
+  const returnGate = id + '_gate';
+  const returnPoint = duplicate ? freeGatePosition(copy) : [0, -6];
+  if (!returnPoint || Object.hasOwn(copy.objects, returnGate) || Object.hasOwn(copy.spawns, returnGate)) {
+    return status(tr('The new map needs a free spot and ID for its return gate.',
+      'تحتاج الخريطة الجديدة إلى مساحة ومعرّف غير مستخدم لبوابة العودة.'), true);
+  }
+  const clear = mapClearance(source);
+  source.spawns[arrival] = [[0, 3], [0, -3], [3, 0], [-3, 0]]
+    .map(([dx, dy]) => [point[0] + dx, point[1] + dy]).find(clear) ?? [...point];
+  placeGate(source, gate, point, id, 'start');
+  placeGate(copy, returnGate, returnPoint, mapId, arrival);
+  candidate[id] = copy;
+  if (duplicate) {
+    const error = validateDelivery(candidate, true);
+    if (error) return status(error, true);
+  }
+  authorRoutes = true;
+  maps = candidate;
   mapId = id;
-  selected = id + '_gate';
+  selected = returnGate;
   mode = 'scene';
   resetView();
   commit(before);
 }
 
+function duplicateMapLayout(id) {
+  const copy = structuredClone(active());
+  copy.rules = rules();
+  for (const [key, value] of Object.entries(copy.objects)) {
+    // A custom map requires full placement records, even when the source
+    // stores only coordinates for a built-in prop.
+    const style = objectStyle(key, value);
+    const skin = skinOf(key, style);
+    if (skin && skinOptions[style.kind]?.id === skin) style.skin = skin;
+    copy.objects[key] = style;
+  }
+  for (const [gate, door] of Object.entries(copy.doors ?? {})) {
+    if (door?.targetMapId === mapId) door.targetMapId = id;
+    else delete copy.doors[gate];
+  }
+  if (!Object.hasOwn(copy.spawns, 'start')) {
+    const start = Object.values(copy.spawns).find(mapClearance(copy));
+    if (!start || Object.hasOwn(copy.objects, 'start')) {
+      status(tr('The copy needs a walkable start spawn.', 'تحتاج النسخة إلى نقطة بداية سالكة.'), true);
+      return null;
+    }
+    copy.spawns.start = [...start];
+  }
+  return copy;
+}
+
+function locationInUse(region, spawn) {
+  if (Object.values(engineData.waves ?? {}).some(g => g.entrance?.mapId === region &&
+      (spawn == null || g.entrance.spawnId === spawn)) ||
+      (spawn == null && engineData.systemMessages.some(m => m.eventTrigger === 'map' && m.eventMap === region))) {
+    status(tr('Move the dungeon entrance or story event first.', 'انقل مدخل الزنزانة أو حدث القصة أولاً.'), true);
+    return true;
+  }
+  const entry = Object.entries(engineData.prefabs).find(([, p]) =>
+    p.kind === 'npc' && p.mapId === region && (spawn == null || p.spawnId === spawn));
+  if (!entry) return false;
+  status(tr('Move NPC first: ', 'انقل الشخصية أولاً: ') + entry[0], true);
+  return true;
+}
+
 function deleteCustomMap() {
   if (Object.hasOwn(templates, mapId)) return;
+  if (locationInUse(mapId)) return;
   const candidate = structuredClone(maps);
   delete candidate[mapId];
   for (const [sourceId, map] of Object.entries(candidate)) {
@@ -681,6 +1241,7 @@ function deleteCustomMap() {
     }
     const returnGate = active().doors?.[mapId + '_gate'];
     if (returnGate?.targetMapId === sourceId && returnGate.targetSpawnId === 'from_' + mapId) {
+      if (locationInUse(sourceId, returnGate.targetSpawnId)) return;
       delete map.spawns[returnGate.targetSpawnId];
     }
   }
@@ -792,7 +1353,7 @@ function renderDoorLinker() {
     const region = field(tr('Destination map', 'خريطة الوجهة'), 'select');
     region.add(new Option(original ? tr('Original route', 'المسار الأصلي') : tr('Unlinked', 'غير مرتبط'), ''));
     for (const key of Object.keys(maps)) {
-      const label = key === sourceId ? tr('This map · ', 'هذه الخريطة · ') + key : key;
+      const label = (key === sourceId ? tr('This map · ', 'هذه الخريطة · ') : '') + mapLabel(key);
       region.add(new Option(label, key));
     }
     region.value = target ?? '';
@@ -839,7 +1400,76 @@ function renderDoorLinker() {
   }
 }
 
+function renderLandmarks() {
+  const list = $('landmark-list');
+  list.replaceChildren();
+  for (const [id, mark] of Object.entries(active()?.landmarks ?? {})) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.textContent = tr(mark.en, mark.ar) + ' · ' + mark.position.join(', ');
+    item.onclick = () => editLandmark(id);
+    list.append(item);
+  }
+}
+
+function editLandmark(id, copy) {
+  if (!prepareRouteEdit()) return;
+  const map = active();
+  const original = map.landmarks?.[id];
+  const source = copy ?? original;
+  const dialog = $('landmark-dialog');
+  const nextId = () => {
+    let ordinal = 1;
+    while (Object.hasOwn(map.landmarks ?? {}, 'landmark_' + ordinal)) ordinal++;
+    return 'landmark_' + ordinal;
+  };
+  const key = id ?? nextId();
+  $('landmark-id').textContent = key;
+  $('landmark-error').textContent = '';
+  $('landmark-en').value = source?.en ?? '';
+  $('landmark-ar').value = source?.ar ?? '';
+  $('landmark-always').checked = source?.always ?? false;
+  [$('landmark-x').value, $('landmark-y').value] = source?.position ?? position();
+  $('landmark-cancel').onclick = () => dialog.close();
+  $('landmark-copy').hidden = $('landmark-delete').hidden = !original;
+  $('landmark-copy').onclick = () => {
+    dialog.close();
+    editLandmark(undefined, original);
+  };
+  function apply(mark) {
+    if (active() !== map || map.landmarks?.[key] !== original) {
+      $('landmark-error').textContent = tr('Map changed. Reopen the landmark.', 'تغيرت الخريطة. أعد فتح المعلم.');
+      return;
+    }
+    const landmarks = {...map.landmarks};
+    if (mark) landmarks[key] = mark;
+    else delete landmarks[key];
+    if (mark && !validLandmarks({...map, landmarks})) {
+      $('landmark-error').textContent = tr('Use both names and a position inside the map. Limit 32.',
+        'أدخل الاسمين وموقعًا داخل الخريطة. الحد الأقصى 32 معلمًا.');
+      return;
+    }
+    const before = snapshot();
+    if (Object.keys(landmarks).length) map.landmarks = landmarks;
+    else delete map.landmarks;
+    dialog.close();
+    commit(before);
+  }
+  $('landmark-delete').onclick = () => apply(null);
+  $('landmark-form').onsubmit = event => {
+    event.preventDefault();
+    apply({
+      position: [$('landmark-x').valueAsNumber, $('landmark-y').valueAsNumber],
+      en: $('landmark-en').value.trim(), ar: $('landmark-ar').value.trim(),
+      always: $('landmark-always').checked
+    });
+  };
+  dialog.showModal();
+}
+
 function wireEngineStudio() {
+  $('new-landmark').onclick = () => editLandmark();
+  renderLandmarks();
   for (const btn of document.querySelectorAll('[data-eng-tab]')) {
     btn.onclick = () => {
       engineSubTab = btn.dataset.engTab;
@@ -880,14 +1510,14 @@ function wireEngineStudio() {
     } else if (mode === 'quests') {
       if (selectedStoryTab === 'messages') {
         engineData.systemMessages.push({
-          id: 'msg_' + (engineData.systemMessages.length + 1),
+          id: 'msg_' + crypto.randomUUID(),
           titleEn: 'SYSTEM MESSAGE', titleAr: 'رسالة النظام',
           bodyEn: 'Enter message text...', bodyAr: 'اكتب نص الرسالة...'
         });
         selectedMessageIdx = engineData.systemMessages.length - 1;
       } else {
         engineData.quests.push({
-          id: 'q_' + (engineData.quests.length + 1),
+          id: 'q_' + crypto.randomUUID(), metric: 'slayEnemies',
           titleEn: 'New Quest', titleAr: 'مهمة جديدة',
           objectiveEn: 'Defeat enemies', objectiveAr: 'اهزم الوحوش',
           targetCount: 5, rewardGold: 300, rewardShards: 10, rewardKeys: 1
@@ -897,9 +1527,17 @@ function wireEngineStudio() {
     }
     refreshEngineStudio();
   };
-  $('engine-export').onclick = () => downloadJson('engine.json', engineData);
+  $('engine-export').onclick = () => {
+    try {
+      validateEngineDraft(engineData);
+      downloadJson('engine.json', engineData);
+    } catch (error) {
+      studioMessage(error.message, true);
+    }
+  };
   $('engine-publish').onclick = () => publishStudio('engine');
-  $('add-map-btn').onclick = addCustomMapFromEngine;
+  $('add-map-btn').onclick = () => addCustomMapFromEngine();
+  $('duplicate-map-btn').onclick = () => addCustomMapFromEngine(true);
   $('delete-map-btn').onclick = deleteCustomMap;
   $('add-gate-btn').onclick = () => {
     if (!prepareRouteEdit()) return;

@@ -9,19 +9,28 @@ let simRaf = null;
 let simState = null;
 
 function simSkillCfg(id, fallback) {
-  return (typeof engineData !== 'undefined' && engineData?.skills?.[id]) || fallback;
+  if (typeof engineData === 'undefined') return fallback;
+  const slot = id === 'skill_domain' ? 'monarchBurst' : id.slice(6);
+  const bound = engineData.skillBindings?.[slot] ?? id;
+  return engineData.skills?.[bound] ?? fallback;
 }
 
 function openPlaySimulator() {
   const dlg = $('play-sim-dialog');
   if (!dlg) return;
+  try {
+    validateEngineDraft(engineData, undefined, selectedWaveGate);
+  } catch (error) {
+    studioMessage(error.message, true);
+    return;
+  }
   const canvas = $('play-sim-canvas');
   const enemies = [];
-  const gateWaves = (typeof engineData !== 'undefined' && engineData?.waves?.e?.waves) || [];
+  const gateWaves = engineData.waves?.[selectedWaveGate]?.waves ?? [];
   const waveDef = gateWaves[0]?.enemies || [{id: 'goblin', count: 4}];
   let idx = 0;
   for (const row of waveDef) {
-    const prefab = (typeof engineData !== 'undefined' && engineData?.prefabs?.['enemy.' + row.id]) || null;
+    const prefab = Object.hasOwn(engineData.prefabs, row.id) ? effectivePrefab(engineData.prefabs, row.id) : null;
     for (let i = 0; i < Math.min(row.count || 1, 6); i++) {
       const a = (idx++ / 6) * Math.PI * 2;
       enemies.push({
@@ -86,22 +95,28 @@ function simCast(kind) {
   if (!simState || simState.cds[kind] > 0) return;
   const s = simState;
   const cfg = simSkillCfg('skill_' + kind, {cooldown: 0.8, range: 2.6, damagePct: 100});
-  s.cds[kind] = Math.max(0.2, Number(cfg.cooldown) || 0.8);
-  s.action = kind === 'dash' ? 'dash' : 'skill_' + kind;
+  s.cds[kind] = Math.max(0.15, Number(cfg.cooldown) || 0.8);
+  const slot = kind === 'domain' ? 'monarchBurst' : kind;
+  const pattern = engineData.skillBindings?.[slot] ? cfg.pattern : null;
+  kind = {cone: 'slash', volley: 'storm', burst: 'domain', heal: 'heal'}[pattern] ?? kind;
+  s.action = cfg.animState || (kind === 'dash' ? 'dash' : 'skill_' + kind);
   s.actionStart = s.t;
-  s.actionDuration = {dash: 0.24, slash: 0.36, storm: 0.42, domain: 0.55}[kind];
+  s.actionDuration = {dash: 0.24, slash: 0.36, storm: 0.42, domain: 0.55, heal: 0.42}[kind];
   const rangePx = (Number(cfg.range) || 2.6) * 32;
-  const dmg = Math.max(5, Math.round(18 * ((Number(cfg.damagePct) || 100) / 100)));
-  if (kind === 'slash') {
+  const dmg = Math.round(18 * Number(cfg.damagePct ?? 100) / 100);
+  if (kind === 'heal') {
+    s.hp = Math.min(s.maxHp, s.hp + dmg);
+  } else if (kind === 'slash') {
     s.slashT = 0.25;
     hitSimEnemies(rangePx, dmg);
   } else if (kind === 'dash') {
     s.dashT = 0.18;
   } else if (kind === 'storm') {
     const baseAngle = Math.atan2(s.fy, s.fx);
-    for (let i = -2; i <= 2; i++) {
-      const a = baseAngle + i * 0.22;
-      s.proj.push({x: s.px, y: s.py, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, ttl: 1.1, dmg});
+    for (let i = 0; i < 6; i++) {
+      const a = baseAngle + (i - 2.5) * 0.22;
+      s.proj.push({x: s.px, y: s.py, vx: Math.cos(a) * 368, vy: Math.sin(a) * 368,
+        ttl: cfg.range == null ? 1.4 : cfg.range / 11.5, dmg});
     }
   } else if (kind === 'domain') {
     s.domainT = 0.55;
@@ -346,5 +361,9 @@ window.addEventListener('DOMContentLoaded', () => {
   const closeBtn = $('play-sim-close');
   if (closeBtn) closeBtn.onclick = () => $('play-sim-dialog').close();
   const resetBtn = $('play-sim-reset');
-  if (resetBtn) resetBtn.onclick = () => { $('play-sim-dialog').close(); openPlaySimulator(); };
+  if (resetBtn) resetBtn.onclick = () => {
+    const dialog = $('play-sim-dialog');
+    dialog.addEventListener('close', openPlaySimulator, {once: true});
+    dialog.close();
+  };
 });
