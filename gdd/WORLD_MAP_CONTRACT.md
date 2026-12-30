@@ -1,5 +1,13 @@
 # World map and travel contract v1
 
+**Build 16 · Collision and terrain** · Collision → Attach to → Share hitbox creates a stable `templateId` on a solid. Scene → object → Attach shared hitbox links another placement, including on another map. The local coordinates and radii must agree across copies. Changing the shape updates all placements in one undo step. Detach a copy for local changes. Transformations follow the existing ground anchor and scale. Removing a placement retains the other copies.
+
+Use a filled circle, ellipse or polygon with Role → Terrain mask. The last mask under the player's center determines the walking and dash speed multiplier. Mud gives 0.55×, ice 1.35× and grass 1×. Effective map speed is clamped to 0.1–5×. Masks require schema 6 and build 16 or later through debug import or a compatible development bundle. The standard publish guard protects older clients.
+
+Maps with 32 or more active zones keep compact coordinates locally and expand geometry by 16-unit cell. Up to 12 expanded cells stay cached per map. Bounds include the whole shape, and movement checks the complete sweep across seams. This is an internal runtime optimization. The validated world still downloads as one file within 64 KiB. [Tests](../test/world_editor_test.dart)
+
+**Build 16 · Optional shortcuts** · Story can link an enabled quest to a Scene door. The delivery validator removes every such shortcut from its reachability check and requires another path from each source to its destination. A mismatched world and engine keep travel available. The internal Android renderer indexes lists of at least 32 props by 16-unit cells to reduce per-frame work. Each cell includes art overhangs and updates after media changes. Authored map coordinates use the same format.
+
 The first M2.6 prototype uses compiled Dart definitions in [world_map.dart](../lib/core/models/world_map.dart). The JSON example documents the underlying world. The [Game Builder exchange](#game-builder-exchange-v3) supplies map dimensions, objects, spawns, solids, artwork and map rules for the debug game.
 
 ## Map data

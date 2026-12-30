@@ -151,7 +151,7 @@ function editor(git, {world = false, storage = draftStorage(), indexedDB} = {}) 
     },
     getContext: () => canvas, checkValidity: () => true,
     replaceChildren() { this.children = []; this.options = []; },
-    append(child) { this.children.push(child); },
+    append(...children) { this.children.push(...children); },
     querySelectorAll() { return [element(), element(), element()]; },
     pause() {},
     showModal() { this.open = true; },
@@ -275,7 +275,7 @@ test('balance sidebar switches the document and export action with the selected 
   const ui = editor(fakeGit(), {world: true});
   ui.wire();
   ui.modes.find(button => button.dataset.mode === 'catalogs').onclick();
-  assert.equal(ui.catalogTabs.length, 5);
+  assert.equal(ui.catalogTabs.length, 6);
   for (const tab of ui.catalogTabs) {
     tab.onclick();
     const name = tab.dataset.catTab;
@@ -285,6 +285,104 @@ test('balance sidebar switches the document and export action with the selected 
     assert.ok(ui.element('workspace-source').textContent.startsWith(name === 'locale' ? 'strings.json' : 'catalog.json'));
   }
   assert.equal(ui.run('hasStudioEdits()'), false);
+});
+
+test('shared hitboxes update linked placements, detach, survive history and export with terrain', () => {
+  const ui = editor(fakeGit(), {world: true});
+  ui.wire();
+  ui.run('selected = "city_main_guild_hall"; refresh()');
+  ui.element('add-body').onclick();
+  ui.element('share-hitbox').onclick();
+  const id = ui.run('zones()[zoneIndex].templateId');
+  assert.match(id, /^shape_/);
+  ui.run('mode = "scene"; selected = "city_main_plaza_fountain"; refresh()');
+  ui.element('shared-hitbox').onchange({target: {value: id}});
+  assert.equal(ui.run('zones().filter(z => z.templateId).length'), 2);
+  ui.run('const beforeShape = snapshot(); zones()[zoneIndex].radius = 1.25; commit(beforeShape)');
+  assert.equal(ui.run('zones().filter(z => z.radius === 1.25).length'), 2);
+  ui.run('restore(past, future); restore(future, past)');
+  assert.equal(ui.run('zones()[0].radius'), 1.25);
+  ui.element('share-hitbox').onclick();
+  assert.equal(ui.run('zones()[zoneIndex].templateId'), undefined);
+  ui.element('zone-role').value = 'terrain';
+  ui.element('zone-role').onchange();
+  ui.element('zone-surface').onchange({target: {value: 'ice'}});
+  const pkg = JSON.parse(ui.run('packageText(3)'));
+  assert.equal(pkg.schemaVersion, 6);
+  assert.equal(pkg.maps.city_main.solids.at(-1).surface, 'ice');
+  assert.equal(pkg.maps.city_main.solids[0].templateId, id);
+  assert.equal(ui.run('validateDelivery(JSON.parse(packageText(3)).maps)'), '');
+  ui.run('zones().at(-1).surface = "bad"');
+  assert.equal(ui.run('packageText(4)'), null);
+});
+
+test('class and gear editing preserves linked sets and names after simulated GitHub reopen', async () => {
+  const catalog = JSON.parse(fs.readFileSync('test/fixtures/engine/designs.json', 'utf8'));
+  catalog.classDesigns.warden.extra = 'keep';
+  const git = fakeGit({catalog});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadStudioDocuments()');
+  ui.run('mode = "catalogs"; catalogTab = "designs"; renderCatalogsStudio()');
+  const pane = ui.element('cat-pane-designs');
+  const card = pane.children[1];
+  card.oninput({target: {dataset: {key: 'attackPct'}, type: 'number', value: '25'}});
+  assert.equal(pane.children[3].children.at(-1).disabled, true);
+  card.children[1].onclick();
+  assert.equal(ui.run('Object.keys(catalogData.classDesigns).length'), 2);
+  pane.children[2].children[2].onclick();
+  for (const edit of ['c.classDesigns.warden.unlockLevel = 2', 'c.gearSets.dusk.pieces = 9',
+    'delete c.gearSets.dusk', 'c.gearDesigns.blade.rarity = "common"']) {
+    assert.throws(() => ui.run('{ const c = structuredClone(catalogData); ' + edit + '; validateCatalogDraft(c) }'));
+  }
+  await ui.run('commitStudioDocument("catalog", studioBases.get("catalog"))');
+  const reopened = editor(git);
+  await reopened.run('loadStudioDocuments()');
+  catalog.classDesigns.warden.attackPct = 25;
+  catalog.revision++;
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(catalogData)')), catalog);
+});
+
+test('timed Gate, map event and quick menu survive one engine publish and recheck the target world', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
+  const engine = JSON.parse(fs.readFileSync('test/fixtures/engine/encounter.json', 'utf8'));
+  engine.systemMessages = [{id: 'hello', titleAr: 'أهلا', titleEn: 'Hello', bodyAr: 'سافر', bodyEn: 'Travel'}];
+  const git = fakeGit({world, engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('mode = "waves"; renderWavesStudio()');
+  ui.element('wave-shape').onchange({target: {value: 'lanes'}});
+  ui.element('wave-entrance').onchange({target: {value: 'city_main/plaza'}});
+  ui.element('wave-open').oninput({target: {value: '5'}});
+  ui.element('wave-closed').oninput({target: {value: '2'}});
+  assert.match(ui.element('wave-cycle').textContent, /7/);
+  ui.run('mode = "prefabs"; engineSubTab = "hud"; renderPrefabsStudio()');
+  ui.element('hud-theme').onchange({target: {value: 'frost'}});
+  ui.element('hud-menu').onchange({target: {value: 'trade'}});
+  ui.run('mode = "quests"; selectedStoryTab = "messages"; renderQuestsStudio()');
+  const edit = (key, value, type) => {
+    const card = ui.element('quests-editor').children[0];
+    card.querySelector = () => null;
+    card.oninput({target: {dataset: {sm: key}, type, value}});
+  };
+  edit('eventTrigger', 'map', 'select-one');
+  edit('eventMap', 'city_main', 'select-one');
+  edit('eventKeys', '2', 'number');
+  assert.equal(ui.run('locationInUse("city_main", "plaza")'), true);
+  for (const edit of ['c.waves.e.entrance.openSeconds = 0', 'c.waves.e.entrance.spawnId = "gone"',
+    'c.waves.e.entrance.spawnId = "north_gate_arrival"',
+    'c.systemMessages[0].eventKeys = 200', 'c.menuOrder = "other"', 'c.hudTheme = "wrong"']) {
+    assert.throws(() => ui.run('{ const c = structuredClone(engineData); ' + edit + '; validateEngineDraft(c) }'));
+  }
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  const saved = git.read('engine');
+  assert.equal(saved.waves.e.entrance.openSeconds, 5);
+  assert.equal(saved.waves.e.layout, 'lanes');
+  assert.equal(saved.menuOrder, 'trade');
+  assert.equal(saved.hudTheme, 'frost');
+  assert.equal(saved.systemMessages[0].eventKeys, 2);
 });
 
 test('collision shows radius axes for ellipses and a separate width for walls', () => {

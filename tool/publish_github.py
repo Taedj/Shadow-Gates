@@ -80,9 +80,15 @@ def source_paths():
     tracked = git_output("diff", "--name-only", "--no-renames", "-z", "HEAD").split("\0")
     if any(path.split("/", 1)[0] in (*LIVE_CONTENT, "docs") for path in tracked):
         raise ValueError("Local delivery files have edits. Publish content in the Builder and edit Builder source in tool/world_editor.")
-    if any(path.startswith("validation/") or path == ".github/workflows/validate.yml" for path in tracked):
-        run("dart", "tool/sync_delivery_validator.dart", "--check")
+    untracked = set(git_output("ls-files", "--others", "--exclude-standard", "-z").split("\0"))
     paths = {path for path in tracked if path}
+    if any(path.startswith("validation/") or path == ".github/workflows/validate.yml"
+           for path in paths | untracked):
+        # The generated Pages commit is merged into this same checkout. Include
+        # verified new dependencies first so they cannot block its fast-forward.
+        generated = run("dart", "tool/sync_delivery_validator.dart", "--check",
+                        "--list-files", capture=True).splitlines()
+        paths.update(untracked.intersection(generated))
     # New files must be project sources. Keep worktrees, device settings,
     # credentials and generated output out of the public source branch.
     types = {
@@ -93,7 +99,7 @@ def source_paths():
         "tool": {".dart", ".py", ".html", ".js", ".css", ".json", ".yml"},
         "gdd": {".md"}, "audit": {".md"},
     }
-    for name in git_output("ls-files", "--others", "--exclude-standard", "-z").split("\0"):
+    for name in untracked:
         if not name or name.endswith("/"):
             continue
         file = Path(name)

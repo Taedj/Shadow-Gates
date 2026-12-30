@@ -52,7 +52,7 @@ class GameSimulation {
   bool get canUseCombatActions =>
       phase == GamePhase.inDungeon ||
       (phase == GamePhase.hub && _overworldMap.combat &&
-       !_overworldMap.solids.any((zone) => zone.gameplay &&
+       !_overworldMap.zonesAt(playerX, playerY).any((zone) => zone.gameplay &&
            zone.role == ZoneRole.noCombat && zone.overlapsHunter(playerX, playerY)));
 
   // Manual steering owns movement until release, then Auto-Battle waits briefly.
@@ -110,8 +110,9 @@ class GameSimulation {
   );
 
   bool _insideNpcZones(EngineNpc npc, ZoneRole role, {required bool fallback}) {
-    var matched = false;
-    for (final zone in _overworldMap.solids) {
+    final layer = _overworldMap.solids;
+    var matched = layer is ZoneChunks && layer.hasNamed(role, npc.prefab.id);
+    for (final zone in _overworldMap.zonesAt(playerX, playerY)) {
       if (!zone.gameplay || zone.role != role || zone.name != npc.prefab.id) continue;
       matched = true;
       if (zone.overlapsHunter(playerX, playerY)) return true;
@@ -126,6 +127,63 @@ class GameSimulation {
       if (point != null && _insideNpcZones(npc, ZoneRole.spawnZone, fallback: true)) {
         yield (npc: npc, point: point);
       }
+    }
+  }
+
+  double _explorationTime = 0;
+
+  Iterable<({TimedEntrance gate, WorldPosition point})> get visibleEntrances sync* {
+    if (phase != GamePhase.hub) return;
+    for (final gate in EngineConfig.active?.entrances ?? const <TimedEntrance>[]) {
+      if (gate.map != _overworldMapId || !gate.visible(_explorationTime)) continue;
+      final point = _overworldMap.spawnPoints[gate.spawn];
+      if (point != null && _overworldMap.canPlaceEntrance(point)) {
+        yield (gate: gate, point: point);
+      }
+    }
+  }
+
+  TimedEntrance? get nearbyEntrance {
+    if (paused || activeStoryTitle != null || nearbyTravelDoor != null) return null;
+    TimedEntrance? nearest;
+    var distance = 2.0;
+    for (final entry in visibleEntrances) {
+      final current = _dist(entry.point.x, entry.point.y, playerX, playerY);
+      if (current <= distance) {
+        nearest = entry.gate;
+        distance = current;
+      }
+    }
+    return nearest;
+  }
+
+  void _checkStoryEvents() {
+    for (final event in EngineConfig.active?.events ?? const <StoryEvent>[]) {
+      final eligible = switch (event.trigger) {
+        StoryTrigger.map => _overworldMapId == event.map,
+        StoryTrigger.level => level >= event.target,
+        StoryTrigger.totalGates => economy.totalGatesCleared >= event.target,
+        StoryTrigger.itemsCrafted => itemsCrafted >= event.target,
+      };
+      if (!eligible) continue;
+      final msg = event.message;
+      final id = 'event.${msg.id}';
+      if (seenStoryIds.contains(id) || seenStoryIds.length >= _maxSaveListItems ||
+          economy.gold + event.gold > _maxSaveCurrency ||
+          economy.gateKeys + event.keys > _maxSaveCurrency) {
+        continue;
+      }
+      economy.gold += event.gold;
+      economy.gateKeys += event.keys;
+      final body = [
+        AppLocale.isAr ? msg.bodyAr : msg.bodyEn,
+        if (event.gold > 0) '+${event.gold} ${AppLocale.t('gold')}',
+        if (event.keys > 0) '+${event.keys} ${AppLocale.t('keys')}',
+      ].join('\n');
+      _triggerStoryOnce(id, AppLocale.isAr ? msg.titleAr : msg.titleEn, body);
+      _stopMovement();
+      saveVersion++;
+      return;
     }
   }
 
@@ -303,6 +361,31 @@ class GameSimulation {
     return tiers * 0.006;
   }
   HunterClass hunterClass = HunterClass.novice;
+  String? classDesignId;
+
+  ClassDesign? get classDesign {
+    final design = GameCatalog.active?.classes[classDesignId];
+    return design != null && design.base == hunterClass && level >= design.unlockLevel
+        ? design : null;
+  }
+
+  String get className => classDesign?.name.localized(AppLocale.isAr) ??
+      AppLocale.t('class_${hunterClass.name}');
+
+  Iterable<GearSet> get activeGearSets sync* {
+    final catalog = GameCatalog.active;
+    if (catalog == null || catalog.sets.isEmpty) return;
+    final counts = <String, int>{};
+    for (final item in equipped.values) {
+      final id = item.design?.setId;
+      if (id != null) counts[id] = (counts[id] ?? 0) + 1;
+    }
+    for (final entry in counts.entries) {
+      final set = catalog.sets[entry.key];
+      if (set != null && entry.value >= set.pieces) yield set;
+    }
+  }
+
   SubEvolution subEvolution = SubEvolution.none;
   HunterStats baseStats = const HunterStats();
 
@@ -812,12 +895,14 @@ class GameSimulation {
           baseDerived.attack *
           (rarePlus >= 2 ? 1.12 : 1.0) *
           (1 + bladeRank * bladePer) *
-          (1 + masteryAttackBonus),
+          (1 + masteryAttackBonus) *
+          (1 + (classDesign?.attackPct ?? 0) / 100),
       skillPower:
           baseDerived.skillPower *
           (subEvolution == SubEvolution.frostWeaver ? 1.2 : 1.0) *
           (1 + arcRank * arcPer),
-      defense: baseDerived.defense,
+      defense: baseDerived.defense *
+          (1 + activeGearSets.fold<int>(0, (sum, set) => sum + set.defensePct) / 100),
       moveSpeed: (baseDerived.moveSpeed * (1 + swiftRank * swiftPer)).clamp(
         4.4,
         9.2,
@@ -865,6 +950,10 @@ class GameSimulation {
       case CommandType.arise:
         if (!_movementSuspended && canUseCombatActions) _tryArise();
       case CommandType.enterGate:
+        if (cmd.doorId != null) {
+          final gate = nearbyEntrance;
+          if (gate == null || gate.id != cmd.doorId || gate.rank != cmd.gateRank) return;
+        }
         if (cmd.gateRank != null) enterGate(cmd.gateRank!);
       case CommandType.returnHub:
         returnToHub();
@@ -876,18 +965,22 @@ class GameSimulation {
       case CommandType.changeClass:
         if (cmd.hunterClass != null) {
           final target = cmd.hunterClass!;
-          if (target != HunterClass.novice && level < 10) {
-            _banner(AppLocale.t('b_class_lv_req', {'lv': '10'}));
+          final design = GameCatalog.active?.classes[cmd.designId];
+          if (cmd.designId != null && design?.base != target) return;
+          final requiredLevel = design?.unlockLevel ?? 10;
+          if (target != HunterClass.novice && level < requiredLevel) {
+            _banner(AppLocale.t('b_class_lv_req', {'lv': '$requiredLevel'}));
             return;
           }
           hunterClass = target;
+          classDesignId = cmd.designId;
           if (hunterClass == HunterClass.novice) {
             subEvolution = SubEvolution.none;
           }
           _recomputeDerived();
           _banner(
             AppLocale.t('b_class_evolved', {
-              'c': AppLocale.t('class_${hunterClass.name}'),
+              'c': className,
             }),
           );
         }
@@ -931,7 +1024,7 @@ class GameSimulation {
       case CommandType.claimDailyBonus:
         _claimDailyBonus();
       case CommandType.craftGuaranteedGear:
-        if (cmd.targetRarity != null) _craftGuaranteedGear(cmd.targetRarity!);
+        if (cmd.targetRarity != null) _craftGuaranteedGear(cmd.targetRarity!, cmd.designId);
       case CommandType.salvageByRarity:
         if (cmd.targetRarity != null) _salvageByRarity(cmd.targetRarity!);
       case CommandType.claimQuestReward:
@@ -997,7 +1090,8 @@ class GameSimulation {
                     ? GateRank.a
                     : (currentTowerFloor >= 3 ? GateRank.c : GateRank.e)));
     layout = DungeonGenerator.generate(currentRank,
-        waveCount: _encounter?.waves.length, seed: _encounter?.layoutSeed);
+        waveCount: _encounter?.waves.length, seed: _encounter?.layoutSeed,
+        layout: _encounter?.layout ?? ArenaLayout.standard);
     _enterDungeon();
     currentWave = 1;
     comboCount = 0;
@@ -1109,6 +1203,7 @@ class GameSimulation {
       rank,
       waveCount: _gateConfig?.encounters[rank]?.waves.length,
       seed: _gateConfig?.encounters[rank]?.layoutSeed,
+      layout: _gateConfig?.encounters[rank]?.layout ?? ArenaLayout.standard,
     );
     _enterDungeon();
     currentWave = 1;
@@ -1408,8 +1503,10 @@ class GameSimulation {
       }
       _updateParticlesAndFx(dt);
       if (!_movementSuspended) {
+        _explorationTime += dt;
         _updateOverworldPlayer(dt);
         _checkNpcDialogue();
+        if (activeStoryTitle == null) _checkStoryEvents();
       }
       return;
     }
@@ -1584,7 +1681,7 @@ class GameSimulation {
     }
 
     if (canUseCombatActions && dashTimer > 0) {
-      final distance = _dashDistance(dt, _overworldMap.speed);
+      final distance = _dashDistance(dt, _overworldMap.speedAt(startX, startY));
       final clamped = _overworldMap.move(
         startX, startY,
         startX + dashDirX * distance,
@@ -1603,7 +1700,7 @@ class GameSimulation {
         );
       }
     } else {
-      final distance = derived.moveSpeed * _overworldMap.speed * dt;
+      final distance = derived.moveSpeed * _overworldMap.speedAt(startX, startY) * dt;
       final clamped = _overworldMap.move(
         startX, startY,
         startX + moveInputX * distance,
@@ -2817,11 +2914,7 @@ class GameSimulation {
     _recomputeDerived();
     _banner(
       AppLocale.t('b_equipped', {
-        'n': AppLocale.itemDisplayName(
-          slotName: item.slot.name,
-          rarityName: item.rarity.name,
-          fallback: item.name,
-        ),
+        'n': item.displayName,
       }),
     );
   }
@@ -2950,11 +3043,7 @@ class GameSimulation {
     itemsCrafted++;
     _banner(
       AppLocale.t('b_summoned', {
-        'n': AppLocale.itemDisplayName(
-          slotName: item.slot.name,
-          rarityName: item.rarity.name,
-          fallback: item.name,
-        ),
+        'n': item.displayName,
       }),
     );
   }
@@ -3007,7 +3096,9 @@ class GameSimulation {
     };
   }
 
-  void _craftGuaranteedGear(ItemRarity rarity) {
+  void _craftGuaranteedGear(ItemRarity rarity, String? designId) {
+    final design = GameCatalog.active?.gear[designId];
+    if (designId != null && design?.rarity != rarity) return;
     if (inventory.length >= _maxSaveListItems) {
       _banner(AppLocale.t('reward_full'));
       return;
@@ -3029,7 +3120,9 @@ class GameSimulation {
     final item = GearItem.generate(
       rng: _rng,
       level: max(level, rarity == ItemRarity.mythic ? 12 : 4),
-      forcedSlot: GameCatalog.active?.forge[rarity]?.slot,
+      designId: designId,
+      designName: design?.name.en,
+      forcedSlot: design?.slot ?? GameCatalog.active?.forge[rarity]?.slot,
       forcedQualityPct: GameCatalog.active?.forge[rarity]?.qualityPct,
       rarity: rarity,
       serial: _serial++,
@@ -3038,11 +3131,7 @@ class GameSimulation {
     itemsCrafted++;
     _banner(
       AppLocale.t('b_crafted', {
-        'n': AppLocale.itemDisplayName(
-          slotName: item.slot.name,
-          rarityName: item.rarity.name,
-          fallback: item.name,
-        ),
+        'n': item.displayName,
       }),
     );
   }
@@ -3092,6 +3181,7 @@ class GameSimulation {
       'skillPoints': skillPoints,
       'skillRanks': skillRanks.map((k, v) => MapEntry(k.name, v)),
       'hunterClass': hunterClass.name,
+      if (classDesignId != null) 'classDesignId': classDesignId,
       'subEvolution': subEvolution.name,
       'baseStats': baseStats.toJson(),
       'economy': {
@@ -3201,6 +3291,7 @@ class GameSimulation {
       ..clear()
       ..addAll(p.skillRanks ?? {for (final node in SkillNode.values) node: 0});
     hunterClass = p.hunterClass ?? HunterClass.novice;
+    classDesignId = p.classDesignId;
     subEvolution = p.subEvolution ?? SubEvolution.none;
     baseStats = p.baseStats ?? const HunterStats();
 
@@ -3350,11 +3441,7 @@ class GameSimulation {
     inventory.insert(0, item);
     _banner(
       AppLocale.t('b_dbg_epic', {
-        'n': AppLocale.itemDisplayName(
-          slotName: item.slot.name,
-          rarityName: item.rarity.name,
-          fallback: item.name,
-        ),
+        'n': item.displayName,
       }),
     );
   }
@@ -3523,6 +3610,8 @@ class GameSimulation {
       skillRanks[n] = 0;
     }
     hunterClass = HunterClass.novice;
+    classDesignId = null;
+    _explorationTime = 0;
     subEvolution = SubEvolution.none;
     baseStats = const HunterStats();
     equipped.clear();
@@ -3994,6 +4083,7 @@ class _ParsedSave {
   int skillPoints = 1;
   Map<SkillNode, int>? skillRanks;
   HunterClass? hunterClass;
+  String? classDesignId;
   SubEvolution? subEvolution;
   HunterStats? baseStats;
   _ParsedEconomy? economy;
@@ -4086,6 +4176,9 @@ class _ParsedSave {
       parsed.skillRanks = ranks;
     }
 
+    if (_hasValue(data, 'classDesignId')) {
+      parsed.classDesignId = _reqString(data, 'classDesignId', 'classDesignId', maxLength: 40);
+    }
     if (_hasValue(data, 'hunterClass')) {
       parsed.hunterClass = _parseEnum(
         HunterClass.values,
@@ -4831,6 +4924,8 @@ GearItem _parseGearItem(dynamic raw, String path) {
   );
   return GearItem(
     id: id,
+    designId: _hasValue(json, 'designId')
+        ? _reqString(json, 'designId', '$path.designId', maxLength: 40) : null,
     name: name,
     slot: slot,
     rarity: rarity,

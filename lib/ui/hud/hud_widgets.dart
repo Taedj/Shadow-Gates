@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../core/models/engine_config.dart';
 import '../design_system.dart';
 import 'hud_assets.dart';
 import 'hud_layout_spec.dart';
@@ -231,7 +232,11 @@ class _HudCircleButtonState extends State<HudCircleButton> {
   Widget build(BuildContext context) {
     final interactive = widget.interactive;
     final onCooldown = widget.onCooldown;
-    final accent = widget.accent;
+    final accent = switch (EngineConfig.active?.hudTheme) {
+      HudTheme.frost => const Color(0xFF7DEBFF),
+      HudTheme.ember => const Color(0xFFFFBA76),
+      _ => widget.accent,
+    };
     final visual = widget.visualSize;
     final borderColor = !interactive
         ? SgTokens.disabled.withValues(alpha: 0.55)

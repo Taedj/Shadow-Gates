@@ -7,11 +7,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
   <link rel="stylesheet" href="editor.css?v=17">
-  <script src="builder.js?v=17" defer></script>
-  <script src="studio.js?v=25" defer></script>
-  <script src="editor.js?v=21" defer></script>
-  <script src="hud_studio.js?v=1" defer></script>
-  <script src="engine_studio.js?v=14" defer></script>
+  <script src="builder.js?v=18" defer></script>
+  <script src="studio.js?v=26" defer></script>
+  <script src="editor.js?v=23" defer></script>
+  <script src="hud_studio.js?v=3" defer></script>
+  <script src="engine_studio.js?v=15" defer></script>
   <script src="play_and_merge.js?v=10" defer></script>
 </head>
 <body>
@@ -152,6 +152,7 @@
           <button type="button" data-cat-tab="gates" aria-pressed="true" data-ar="البوابات">Gates</button>
           <button type="button" data-cat-tab="enemies" aria-pressed="false" data-ar="الوحوش">Monsters</button>
           <button type="button" data-cat-tab="loot" aria-pressed="false" data-ar="الغنائم والحدادة">Loot &amp; Forge</button>
+          <button type="button" data-cat-tab="designs" aria-pressed="false" data-ar="الفئات والعتاد">Classes &amp; gear</button>
           <button type="button" data-cat-tab="skills" aria-pressed="false" data-ar="شجرة المهارات">Skill tree</button>
           <button type="button" data-cat-tab="locale" aria-pressed="false" data-ar="الترجمة AR/EN">AR / EN</button>
         </div>
@@ -235,6 +236,7 @@
               <input id="key-pack-cost" type="number" min="1" max="1000000" placeholder="40">
             </label>
           </div>
+          <div id="cat-pane-designs" hidden></div>
           <div id="cat-pane-skills" hidden>
             <h2 data-ar="شجرة المهارات">Skill Tree</h2>
             <p data-ar="اختر حدًا من 1 إلى 50. تبقى الرتب الزائدة محفوظة حتى ترفع الحد.">Set a cap from 1 to 50. Ranks above a lower cap stay saved until you raise it.</p>
@@ -331,6 +333,9 @@
         <p id="scene-art-source"></p>
         <button id="add-body" data-ar="إضافة جسم صلب">Add solid body</button>
         <button id="trace-body" data-ar="رسم منطقة تصادم">Draw hitbox</button>
+        <label id="shared-hitbox-wrap"><span data-ar="إرفاق منطقة تصادم مشتركة">Attach shared hitbox</span>
+          <select id="shared-hitbox"></select>
+        </label>
         <button id="delete-object" data-ar="حذف العنصر">Delete object</button>
       </section>
       <button id="reset" data-ar="إعادة الموضع">Reset position</button>
@@ -346,12 +351,24 @@
           <label><span data-ar="الدور">Role</span>
             <select id="zone-role">
               <option value="solid" data-ar="عائق صلب">Solid obstacle</option>
+              <option value="terrain" data-ar="قناع تضاريس · 16+">Terrain mask · 16+</option>
               <option value="boundary" data-ar="حد قابل للمشي">Walkable boundary</option>
               <option value="no_combat" data-ar="منطقة آمنة">No combat zone</option>
               <option value="trigger" data-ar="تفعيل حوار الشخصية">NPC dialogue trigger</option>
               <option value="spawn_zone" data-ar="منطقة ظهور الشخصية">NPC spawn zone</option>
             </select>
           </label>
+          <label id="terrain-wrap" hidden><span data-ar="السطح · يؤثر في المشي والاندفاع">Surface · affects walking and dashing</span>
+            <select id="zone-surface">
+              <option value="mud" data-ar="طين ×0.55">Mud ×0.55</option>
+              <option value="ice" data-ar="جليد ×1.35">Ice ×1.35</option>
+              <option value="grass" data-ar="عشب ×1">Grass ×1</option>
+            </select>
+          </label>
+          <div id="hitbox-links" hidden>
+            <button id="share-hitbox" type="button"></button>
+            <p id="hitbox-help"></p>
+          </div>
           <label id="zone-gameplay-wrap" hidden><input type="checkbox" id="zone-gameplay">
             <span data-ar="تفعيل في البناء 16 فأحدث · للحوار والظهور استخدم معرّف قالب الشخصية كاسم للمنطقة">Enable in build 16+ · For dialogue and spawn zones, name the zone with the NPC prefab ID.</span>
           </label>

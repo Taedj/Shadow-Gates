@@ -69,7 +69,8 @@ const hasRouteData = data => Object.entries(data).some(([id, map]) =>
   Object.hasOwn(map, 'doors') || Object.keys(map.spawns).some(spawn => !Object.hasOwn(templates[id].spawns, spawn)));
 let authorRoutes = false;
 const routesFrom = data => data.schemaVersion >= 5;
-const hasLandmarks = data => Object.values(data).some(map => Object.hasOwn(map, 'landmarks'));
+const needsSchema6 = data => Object.values(data).some(map => Object.hasOwn(map, 'landmarks') ||
+  (Array.isArray(map.solids) && map.solids.some(zone => zone?.role === 'terrain')));
 const needsSchema5 = (data, authored) => hasCustomMaps(data) || (authored && hasRouteData(data));
 let revision = 1;
 let mapId = 'city_main';
@@ -161,6 +162,8 @@ function validate(data) {
     }
     if (!validLayer(map)) return tr('Invalid collision or gameplay data.', 'بيانات التصادم أو اللعب غير صالحة.');
   }
+  if (!validSharedShapes(data)) return tr('Check shared hitbox attachments or detach a conflicting copy.',
+    'راجع روابط مناطق التصادم أو افصل النسخة المتعارضة.');
   return '';
 }
 
@@ -168,7 +171,7 @@ function validateDelivery(data, authored = authorRoutes) {
   const error = validate(data);
   if (error) return error;
   if (!completeWorld(data)) return tr('Both original maps are required.', 'الخريطتان الأصليتان مطلوبتان.');
-  if (needsSchema5(data, authored)) return validateRoutes(data);
+  if (needsSchema5(data, authored) || (needsSchema6(data) && !hasRouteData(data))) return validateRoutes(data);
   for (const [id, map] of Object.entries(data)) {
     if (Object.hasOwn(map, 'doors')) {
       return tr(`${id} · Review old links in Map rules → Door linker before delivery.`,
@@ -195,6 +198,7 @@ function snapshot() {
 }
 
 function commit(before) {
+  syncSharedShape(before);
   const worldChanged = JSON.stringify(before.maps) !== JSON.stringify(maps);
   if (worldChanged) {
     stopWalking();
@@ -287,9 +291,9 @@ function updateInputs() {
   const ready = gitEnabled ? tr('Map valid', 'الخريطة صالحة') : tr('Ready to export', 'جاهز للتصدير');
   if (typeof isStudioMode === 'function' && isStudioMode()) {
     status(studioNotice.text, studioNotice.error);
-  } else if (!error && hasLandmarks(maps)) {
-    status(tr('Landmarks · Debug import on build 16 or later',
-      'المعالم · استيراد تجريبي على البناء 16 أو أحدث'));
+  } else if (!error && needsSchema6(maps)) {
+    status(tr('Landmarks / terrain · Debug import on build 16 or later',
+      'المعالم والتضاريس · استيراد تجريبي على البناء 16 أو أحدث'));
   } else if (!error && needsSchema5(maps, authorRoutes)) {
     status(tr('Map valid · Requires game build 14 or later', 'الخريطة صالحة · تتطلب بناء اللعبة 14 أو أحدث'));
   } else {
@@ -340,7 +344,7 @@ $('add-spawn-btn').onclick = () => {
 };
 $('delete-spawn-btn').onclick = () => {
   if ($('delete-spawn-btn').hidden) return;
-  if (npcUsesSpawn(mapId, selected)) return;
+  if (locationInUse(mapId, selected)) return;
   for (const map of Object.values(maps)) {
     const gate = Object.entries(map.doors ?? {}).find(([, door]) =>
       door?.targetMapId === mapId && door.targetSpawnId === selected);
@@ -429,7 +433,7 @@ $('file').onchange = async () => {
     const error = validate(data.maps);
     if (error) return status(error, true);
     const incoming = {...structuredClone(templates), ...data.maps};
-    if (hasLandmarks(incoming) && data.schemaVersion !== 6) throw Error();
+    if (needsSchema6(incoming) && data.schemaVersion !== 6) throw Error();
     if (hasCustomMaps(incoming) && !routesFrom(data)) throw Error();
     const source = {revision: data.revision, schemaVersion: data.schemaVersion, maps: JSON.stringify(incoming)};
     if (hasEdits() && !deepEq(maps, incoming)) {
@@ -457,7 +461,7 @@ function packageText(next) {
     (map.solids ?? []).some(z =>
       z.type === 'ellipse' || z.fill === false || z.side === 'exterior' ||
       z.role !== undefined || z.name !== undefined || z.radiusY !== undefined || z.locked !== undefined));
-  const schemaVersion = hasLandmarks(maps) ? 6 : needsSchema5(maps, authorRoutes) ? 5 : v4 ? 4 : extended ? 3 : 2;
+  const schemaVersion = needsSchema6(maps) ? 6 : needsSchema5(maps, authorRoutes) ? 5 : v4 ? 4 : extended ? 3 : 2;
   const pkg = {schemaVersion, revision: next, maps};
   const text = JSON.stringify(pkg, null, extended || schemaVersion >= 5 ? 0 : 2) + '\n';
   if (new TextEncoder().encode(text).length <= 65536) return text;
@@ -693,7 +697,7 @@ $('revision-check').onclick = checkRevisions;
 
 function updateGitControls() {
   const dirty = hasEdits();
-  const unavailable = githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647 || hasLandmarks(maps);
+  const unavailable = githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647 || needsSchema6(maps);
   $('github-publish').disabled = unavailable || !dirty || Boolean(validateDelivery(maps));
   $('github-auto').disabled = unavailable;
   $('github-disconnect').hidden = !githubToken;
@@ -789,7 +793,7 @@ async function readPublishedWorld() {
   if (Object.keys(data).length !== 3 || ![1, 2, 3, 4, 5, 6].includes(data.schemaVersion) ||
       !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 2147483647 ||
       validate(data.maps) || !completeWorld(data.maps) ||
-      (hasLandmarks(data.maps) && data.schemaVersion !== 6) ||
+      (needsSchema6(data.maps) && data.schemaVersion !== 6) ||
       (hasCustomMaps(data.maps) && !routesFrom(data)) ||
       (routesFrom(data) && validateDelivery(data.maps, true))) throw Error();
   return {revision: data.revision, schemaVersion: data.schemaVersion, sha: file.sha, maps: JSON.stringify(data.maps)};
@@ -858,7 +862,7 @@ function reviewWorldConflict(base, incoming) {
 }
 
 async function publishWorld() {
-  if (drag || $('github-publish').disabled || hasLandmarks(maps)) return;
+  if (drag || $('github-publish').disabled || needsSchema6(maps)) return;
   if (studioPublishing) {
     if ($('github-auto').checked) schedulePublish();
     else status(tr('A GitHub operation is in progress.', 'المزامنة مع GitHub قيد التنفيذ.'), true);
@@ -873,7 +877,13 @@ async function publishWorld() {
   const data = packageText(next);
   if (!data) return;
   const submitted = JSON.stringify(maps);
-  const gateError = checkQuestGates(engineData.quests, JSON.parse(data).maps);
+  const publishedEngine = studioBases.get('engine')?.data;
+  const scenes = JSON.parse(data).maps;
+  const missingNpc = Object.values(publishedEngine?.prefabs ?? {}).some(p =>
+    p.kind === 'npc' && p.interactive && !Object.hasOwn(scenes[p.mapId]?.spawns ?? {}, p.spawnId));
+  const gateError = checkQuestGates(publishedEngine?.quests, scenes) || locationError(publishedEngine, scenes) ||
+    (missingNpc && tr('Move the published NPC before removing its spawn.',
+      'انقل الشخصية المنشورة قبل حذف نقطة ظهورها.'));
   if (gateError) {
     stopAutoPublish();
     return status(gateError, true);

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'world.dart';
@@ -9,7 +10,17 @@ enum SolidKind { circle, wall, polygon, ellipse }
 
 enum SolidSide { interior, exterior }
 
-enum ZoneRole { solid, boundary, noCombat, trigger, spawnZone }
+enum ZoneRole { solid, boundary, noCombat, trigger, spawnZone, terrain }
+
+enum TerrainSurface {
+  mud(0.55, 0x806B4528),
+  ice(1.35, 0x805ABDD8),
+  grass(1.0, 0x804D9952);
+
+  const TerrainSurface(this.speed, this.color);
+  final double speed;
+  final int color;
+}
 
 class SolidZone {
   SolidZone(
@@ -22,6 +33,8 @@ class SolidZone {
     this.role = ZoneRole.solid,
     this.name = '',
     this.gameplay = false,
+    this.surface,
+    this.templateId,
   }) : points = List.unmodifiable(vertices) {
     final ry = effectiveRadiusY;
     final padding = (kind == SolidKind.ellipse || kind == SolidKind.circle)
@@ -42,6 +55,8 @@ class SolidZone {
   final ZoneRole role;
   final String name;
   final bool gameplay;
+  final TerrainSurface? surface;
+  final String? templateId;
   late final double left, right, top, bottom;
 
   double get effectiveRadiusY =>
@@ -88,6 +103,13 @@ class SolidZone {
       if (d2 < best) best = d2;
     }
     return best;
+  }
+
+  bool containsGroundPoint(double x, double y) {
+    if (kind == SolidKind.polygon) return _pointInsidePolygon(x, y);
+    final dx = (x - points.first.x) / radius;
+    final dy = (y - points.first.y) / effectiveRadiusY;
+    return dx * dx + dy * dy <= 1;
   }
 
   bool covers(double x, double y) => blocksMovement && overlapsHunter(x, y);
@@ -278,4 +300,85 @@ WorldPosition moveAroundSolids(
     );
   }
   return WorldPosition(x, y);
+}
+
+
+/// Local, validated world data stays available offline. Only the most recently
+/// visited cells keep expanded vertices and collision bounds in memory.
+class ZoneChunks extends ListBase<SolidZone> {
+  ZoneChunks(List<SolidZone Function()> sources) {
+    final cells = <(int, int), _ZoneCell>{};
+    for (final load in sources) {
+      final zone = load();
+      final key = ((zone.left / 16).floor(), (zone.top / 16).floor());
+      final cell = cells.putIfAbsent(key, _ZoneCell.new);
+      _order.add((cell, cell.sources.length));
+      cell.indices.add(_order.length - 1);
+      cell.sources.add(load);
+      cell.left = math.min(cell.left, zone.left);
+      cell.top = math.min(cell.top, zone.top);
+      cell.right = math.max(cell.right, zone.right);
+      cell.bottom = math.max(cell.bottom, zone.bottom);
+      if (zone.side == SolidSide.exterior) cell.always = true;
+      if (zone.surface != null) cell.hasTerrain = true;
+      if (zone.gameplay) _named.add((zone.role, zone.name));
+    }
+    _cells.addAll(cells.values);
+  }
+
+  final _order = <(_ZoneCell, int)>[];
+  final _cells = <_ZoneCell>[];
+  final _named = <(ZoneRole, String)>{};
+  final _resident = <_ZoneCell, List<SolidZone>>{};
+  static const capacity = 12;
+  int get residentCount => _resident.length;
+  bool hasNamed(ZoneRole role, String name) => _named.contains((role, name));
+
+  List<SolidZone> _load(_ZoneCell cell) {
+    final cached = _resident.remove(cell);
+    if (_resident.length >= capacity) _resident.remove(_resident.keys.first);
+    return _resident[cell] = cached ?? [for (final load in cell.sources) load()];
+  }
+
+  List<SolidZone> query(double left, double top, double right, double bottom,
+      {bool terrainOnly = false}) {
+    final matches = <(int, SolidZone)>[];
+    for (final cell in _cells) {
+      if (terrainOnly && !cell.hasTerrain) continue;
+      if (!cell.always && (cell.right < left || cell.left > right ||
+          cell.bottom < top || cell.top > bottom)) {
+        continue;
+      }
+      // Load each intersecting cell once, even when the viewport spans more
+      // cells than the cache holds or the author interleaved their objects.
+      final zones = _load(cell);
+      for (var i = 0; i < zones.length; i++) {
+        matches.add((cell.indices[i], zones[i]));
+      }
+    }
+    // Paint order and simultaneous collision ties follow the authored list.
+    matches.sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final match in matches) match.$2];
+  }
+
+  @override
+  int get length => _order.length;
+  @override
+  set length(int value) => throw UnsupportedError('Immutable world');
+  @override
+  SolidZone operator [](int index) {
+    final (cell, local) = _order[index];
+    return _load(cell)[local];
+  }
+  @override
+  void operator []=(int index, SolidZone value) => throw UnsupportedError('Immutable world');
+}
+
+class _ZoneCell {
+  final indices = <int>[];
+  final sources = <SolidZone Function()>[];
+  double left = double.infinity, top = double.infinity;
+  double right = double.negativeInfinity, bottom = double.negativeInfinity;
+  bool always = false;
+  bool hasTerrain = false;
 }

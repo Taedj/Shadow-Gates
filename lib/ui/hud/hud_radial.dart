@@ -77,7 +77,7 @@ class HudRadialCluster extends StatelessWidget {
     final labelScale = metrics.unit * (EngineConfig.active?.largeActionLabels == true ? 1.3 : 1);
     // Peaceful maps show only the contextual travel button.
     if (sim.phase == GamePhase.hub && !sim.canUseCombatActions) {
-      if (sim.nearbyTravelDoor == null) return const SizedBox.shrink();
+      if (sim.nearbyTravelDoor == null && sim.nearbyEntrance == null) return const SizedBox.shrink();
       final primaryData = _hubPrimary();
       return SizedBox.fromSize(
         size: layout.size,
@@ -116,7 +116,7 @@ class HudRadialCluster extends StatelessWidget {
 
     // Combat maps swap the primary action for Travel near a door.
     final isAtOverworldDoor =
-        sim.phase == GamePhase.hub && sim.nearbyTravelDoor != null;
+        sim.phase == GamePhase.hub && (sim.nearbyTravelDoor != null || sim.nearbyEntrance != null);
     final primaryData = isAtOverworldDoor ? _hubPrimary() : _dungeonPrimary();
     final actions = _dungeonSecondaries(context);
     final secondaryData = EngineConfig.active?.hudPreset == 'reversed'
@@ -205,9 +205,10 @@ class HudRadialCluster extends StatelessWidget {
         child: const Icon(Icons.door_front_door_outlined),
       );
     }
+    final gate = controller.sim.nearbyEntrance;
     return _RadialActionData(
       actionId: 'enter_gate',
-      label: AppLocale.t('enter_gate'),
+      label: [AppLocale.t('enter_gate'), ?gate?.rank.label].join(' '),
       iconAssetId: HudLayoutSpec.assetIconGate,
       accent: SgTokens.spectralCyan,
       semanticValue: 'primary',

@@ -264,6 +264,12 @@ class HudMinimapPainter extends CustomPainter {
       );
     }
 
+    for (final entry in sim.visibleEntrances) {
+      final pos = project(entry.point.x, entry.point.y);
+      canvas.drawCircle(pos, math.max(3.0, rect.width * 0.032),
+          Paint()..color = Color(entry.gate.rank.colorHex));
+    }
+
     // Discovered landmarks (always-visible + discovered).
     final landmarkPaint = Paint()..color = SgTokens.emberGold;
     for (final marker in sim.visibleMapLandmarks) {

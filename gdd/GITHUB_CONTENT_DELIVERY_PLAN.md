@@ -1,5 +1,7 @@
 # GitHub content delivery plan
 
+**Build 16 · Standard media cache** · Android debug startup restores the last complete manifest from preferences and verifies its private media files before a network refresh. Files with published digests can be reused across attempts. A failed replacement keeps the complete set available. Successful refreshes retire unused images and sound overrides. Independent world, strings, catalog and engine updates can still arrive at different times. The isolated dev channel pins all documents together.
+
 Standard Android builds use five content loaders and an APK updater. The local [Builder](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) uses loaded GitHub revisions, explicit conflict review and one commit per media upload with its manifest. Settings offers **Apply** for a queued map in the standard path. [Development bundle mode](#development-bundle-mode) stages a complete update for the next launch. On 29 December 2026, GitHub main `e1680d7` deployed Builder cache key `studio.js?v=19`; dev revision 1 and standard Android debug build `1.0.11+12` are published. Main has no branch protection. [Observed rollout](../audit/BUILDER_PIPELINE_REVIEW.md#hosted-rollout-and-standard-apk--29-december-2026)
 
 ## Goal
@@ -8,17 +10,17 @@ Starting with Android debug build 3, edits to the published world can reach the 
 
 ## No-code Game Builder
 
-The [hosted Builder](https://taedj.github.io/Shadow-Gates/) serves commit `e1680d7`. Dev channel revision 1 contains world 68, manifest 51 and eight images. All ten payload files match the declared bytes and SHA-256 values. Content validation and Pages deployment passed. GitHub main has no branch protection, so other authorized writers can bypass the local reviewed promotion tool. Check [task.md](../task.md#handoff-between-models) for Android device status. For an asset conflict, save the staged file, compare the incoming manifest and re-stage deliberately.
+The [hosted Builder](https://taedj.github.io/Shadow-Gates/) uses GitHub main for authoring. The baseline at `75d56c3` contains world 92 and manifest 67. Dev channel revision 1 contains world 68, manifest 51 and eight images. All ten payload files match the declared bytes and SHA-256 values. Content validation and Pages deployment passed. GitHub main has no branch protection, so other authorized writers can bypass the local reviewed promotion tool. Check [task.md](../task.md#handoff-between-models) for Android device status. For an asset conflict, save the staged file, compare the incoming manifest and re-stage deliberately.
 
 | Area | Evidence | Editing goal |
 | --- | --- | --- |
 | Scene, collision and gameplay | `Implemented` | Edit both maps, select built-in art, draw solid bodies, preview walking, set movement and combat rules. |
-| Asset library and reusable objects | `Unit-Tested` | [Asset coverage](../audit/BUILDER_ASSET_REVIEW.md) includes staging, exports, atlas rows, image decoding and WAV checks. The debug bundle restores media offline. Recovery of unpublished Builder uploads is `Pending`. |
-| Worlds and travel | `Unit-Tested` locally | The local Builder keeps new spawns and gate links on temporary maps. It blocks delivery of legacy drafts with extra spawn IDs until the author removes them. The hosted version still has the audited export gaps. |
-| NPCs, enemies and encounters | `Source-Verified` | Known monster stats and Gate wave counts are tunable. New NPCs, patrols and encounter definitions are `Planned`. |
-| Items, abilities and progression | `Unit-Tested` | **Balance & text → Skill tree → Max Rank** accepts 1–50 in local source. The updated Android reader preserves earned ranks across lower caps and offline fallback. Deployment and phone checks are `Pending` (R-19). |
-| Quests and event logic | `Planned` | Connect triggers, conditions and actions visually. A first example is entering a zone with a quest item to open a door and update an objective. |
-| Interface and localization | `Source-Verified` | AR/EN string overrides exist. Visual mobile HUD composition and new action bindings are `Planned`. |
+| Asset library and reusable objects | `Unit-Tested` | [Asset coverage](../audit/BUILDER_ASSET_REVIEW.md) includes staging, exports, atlas rows, image decoding and WAV checks. The debug bundle restores media offline. Per-tab upload recovery is `Unit-Tested`. |
+| Worlds and travel | `Unit-Tested` | Create and duplicate maps, link named arrivals and draw shared hitboxes. Terrain and landmarks require schema 6 through debug import or a compatible development bundle. |
+| NPCs, enemies and encounters | `Unit-Tested` | Author interactive NPCs, variants, waves, boss phases, pillar layouts and timed entrances. |
+| Items, abilities and progression | `Unit-Tested` | Class designs, skill caps, prerequisites, bindings, recipes and named sets preserve earned ranks and gear on rollback. |
+| Quests and event logic | `Unit-Tested` | Add a choice, shortcut, NPC clue or one-time reward on a map visit or counter threshold. |
+| Interface and localization | `Unit-Tested` | Edit Arabic and English strings, HUD anchors, label size, theme and quick menu order. |
 
 ## What can update remotely
 

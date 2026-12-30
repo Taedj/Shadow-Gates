@@ -58,6 +58,13 @@ class PublisherTest(unittest.TestCase):
         def local_commands(*args, **kwargs):
             if args[0] == "git":
                 return real_run(*args, **kwargs)
+            if args[0] == "dart" and "--list-files" in args:
+                self.assertIn("--check", args)
+                return "validation/lib/core/models/quest.dart"
+            if args[:2] == ("dart", "tool/sync_delivery_validator.dart") and "--check" not in args:
+                target = Path(args[2]) / "validation/lib/core/models/quest.dart"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("verified dependency", encoding="utf-8")
             if args[0] not in {"gh", "dart", "flutter", "node"}:
                 self.fail(f"Unexpected command {args[0]}")
 
@@ -128,6 +135,8 @@ class PublisherTest(unittest.TestCase):
         return self.files[url.split("/")[-1]]
 
     def test_one_click_retry_preserves_online_content_and_only_pushes_main(self):
+        self.write("validation/lib/core/models/quest.dart", "verified dependency")
+        self.write("validation/lib/private.dart", "unrelated")
         with self.assertRaisesRegex(OSError, "lost upload"):
             publisher.publish(False, False)
         publisher.publish(False, False)
@@ -140,6 +149,9 @@ class PublisherTest(unittest.TestCase):
         self.assertEqual(self.git("show", "main:channels/dev.json", cwd=self.remote), "1")
         self.assertEqual(self.git("show", "main:docs/studio.js", cwd=self.remote), "new controls")
         self.assertEqual(self.git("show", "main:lib/new.dart", cwd=self.remote), "game")
+        self.assertEqual(self.git("show", "main:validation/lib/core/models/quest.dart", cwd=self.remote),
+                         "verified dependency")
+        self.assertEqual(self.git("ls-files", "validation/lib/private.dart"), "")
         self.assertEqual(self.git("ls-files", ".kilo", "android/key.properties"), "")
 
     def test_live_content_edit_stops_before_build(self):

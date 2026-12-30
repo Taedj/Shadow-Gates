@@ -6,7 +6,15 @@ const hudControls = {
   arise: ['Arise', 'انهض'], auto: ['Auto', 'تلقائي'], hp_potion: ['HP', 'صحة'], mp_potion: ['MP', 'مانا']
 };
 
+const hudThemes = {standard: ['Standard', 'عادي'], frost: ['Frost', 'جليد'], ember: ['Ember', 'جمر']};
+const menuOrders = {
+  standard: ['Gates first', 'البوابات أولًا'], progression: ['Character first', 'الشخصية أولًا'],
+  trade: ['Forge first', 'الحدادة أولًا']
+};
+
 function validateHud(data) {
+  if (!Object.hasOwn(hudThemes, data.hudTheme ?? 'standard') ||
+      !Object.hasOwn(menuOrders, data.menuOrder ?? 'standard')) throw Error('HUD');
   const anchors = data.hudAnchors ?? {};
   if (typeof anchors !== 'object' || Array.isArray(anchors) ||
       typeof (data.largeActionLabels ?? false) !== 'boolean') throw Error('HUD');
@@ -59,6 +67,8 @@ function renderHudStudio(wrap) {
       <label>${tr('Button order', 'ترتيب الأزرار')}
         <select id="hud-preset">${engineOptions({standard: ['Standard', 'عادي'], reversed: ['Reversed', 'معكوس']}, engineData.hudPreset)}</select>
       </label>
+      <label>${tr('Theme', 'السمة')}<select id="hud-theme">${engineOptions(hudThemes, engineData.hudTheme)}</select></label>
+      <label>${tr('Quick menu', 'القائمة السريعة')}<select id="hud-menu">${engineOptions(menuOrders, engineData.menuOrder)}</select></label>
       <label>${tr('Preview', 'معاينة')}<select id="hud-screen"><option>844 × 390</option><option>1280 × 720</option></select></label>
       <label><input id="hud-large" type="checkbox" ${engineData.largeActionLabels ? 'checked' : ''}>${tr('Larger labels', 'عناوين أكبر')}</label>
       <button type="button" id="hud-reset">${tr('Reset positions', 'إعادة ضبط المواضع')}</button>
@@ -79,12 +89,27 @@ function renderHudStudio(wrap) {
     controls = hudPreview(width, height, engineData);
     ctx.fillStyle = '#0b1220';
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#203048';
+    const theme = engineData.hudTheme ?? 'standard';
+    const panel = {standard: '#203048', frost: '#08273c', ember: '#331b19'}[theme];
+    const accent = {standard: '#244b71', frost: '#166786', ember: '#914126'}[theme];
+    ctx.fillStyle = panel;
     ctx.fillRect(width * 0.365, height - 48 - height * 0.018, width * 0.27, 48);
     ctx.fillRect(0, 0, width, height * 0.27);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = arabic ? 'rtl' : 'ltr';
+    const labels = {
+      gates: tr('Gates', 'البوابات'), character: tr('Character', 'الشخصية'),
+      forge: tr('Forge', 'الحدادة'), quests: tr('Quests', 'المهام'), shop: tr('Shop', 'المتجر')
+    };
+    const menu = {
+      standard: Object.keys(labels),
+      progression: ['character', 'quests', 'gates', 'forge', 'shop'],
+      trade: ['forge', 'shop', 'character', 'quests', 'gates']
+    }[engineData.menuOrder ?? 'standard'];
+    ctx.fillStyle = '#fff';
+    ctx.font = '15px sans-serif';
+    ctx.fillText(menu.map(key => labels[key]).join(' · '), width / 2, height * 0.13, width * 0.9);
     const overflow = [];
     for (const control of controls) {
       const {x, y, name, radius} = control;
@@ -94,7 +119,7 @@ function renderHudStudio(wrap) {
       const label = skill?.[arabic ? 'labelAr' : 'labelEn'] || tr(...hudControls[name]);
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = overlap ? '#9b343a' : engineData.hudAnchors?.[name] ? '#096e6b' : '#244b71';
+      ctx.fillStyle = overlap ? '#9b343a' : engineData.hudAnchors?.[name] ? '#096e6b' : accent;
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.font = (engineData.largeActionLabels ? 15 : 12) + 'px sans-serif';
@@ -130,6 +155,8 @@ function renderHudStudio(wrap) {
   };
   canvas.onlostpointercapture = event => dragging.delete(event.pointerId);
   $('hud-screen').onchange = draw;
+  $('hud-theme').onchange = event => { engineData.hudTheme = event.target.value; draw(); };
+  $('hud-menu').onchange = event => { engineData.menuOrder = event.target.value; draw(); };
   $('hud-preset').onchange = event => { engineData.hudPreset = event.target.value; draw(); };
   $('hud-large').onchange = event => { engineData.largeActionLabels = event.target.checked; draw(); };
   $('hud-reset').onclick = () => { delete engineData.hudAnchors; draw(); };

@@ -1,5 +1,9 @@
 # 05 — Quests, Achievements, UI Screens & Controls
 
+**Build 16 · Menu and events** · HUD → Theme selects Standard, Frost or Ember for circular controls and the quick menu. Quick menu can start with Gates, Character or Forge. The phone and tablet tests exercise both languages, timed Gate selection, class selection and a named Forge craft. Story events use the existing modal and save receipts. [HUD checks](../test/hud_design_system_test.dart)
+
+**Build 16 · Story and HUD** · A System Message can award crystals and shards once for a selected achievement counter. The HUD tab previews phone and tablet layouts. Drag the joystick, primary or secondary controls and enable larger labels. Android checks hit areas and fixed panels after applying safe insets. A collision restores the automatic positions for that viewport. The hub story banner fits beside moved controls.
+
 **Build 16 · Quest Book** · Enabled quests extend the compiled list using lifetime counters. Claims can grant gold, shards and keys. A prerequisite references an earlier enabled quest. A shared choice group allows one outcome per save. The claim command checks capacity before granting the reward and recording the receipt. A linked message opens after claiming. Enable the same IDs at a later revision to resume existing progress. [Both branches](../test/fixtures/engine/gameplay.json)
 
 **Combat HUD** · Standard and reversed secondary orders keep the physical anchor and touch sizes. Each action carries its cooldown, accessibility label and command. Artwork uses the current HUD slot overrides with procedural fallbacks. [Asset bindings](../audit/BUILDER_ASSET_REVIEW.md#what-reaches-the-game)

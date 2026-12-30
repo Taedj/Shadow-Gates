@@ -57,6 +57,15 @@ class DungeonPainter extends CustomPainter {
       final regionId = sim.overworldRegionId;
       _overworld.paintGround(canvas, size, proj, regionId,
           map: sim.overworldMap, doors: sim.visibleTravelDoors);
+      for (final entry in sim.visibleEntrances) {
+        final prop = WorldObject(
+          id: entry.gate.id, regionId: regionId, kind: WorldObjectKind.gateArch,
+          x: entry.point.x, y: entry.point.y, radius: 1.4, height: 3.2,
+          scale: 1, variant: 'hub_portal', authored: true,
+        );
+        drawables.add(WorldDrawable(prop.y, () => _drawHubGatePortal(canvas, proj, prop),
+            id: prop.id, priority: 2));
+      }
       for (final entry in sim.visibleNpcs) {
         final point = entry.point;
         final slot = entry.npc.prefab.assetSlot;

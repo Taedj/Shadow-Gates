@@ -25,10 +25,11 @@ String readText(String path) =>
     File(path).readAsStringSync().replaceAll('\r\n', '\n');
 
 void main(List<String> args) {
-  final paths = args.where((arg) => arg != '--check').toList();
+  final listFiles = args.contains('--list-files');
+  final paths = args.where((arg) => arg != '--check' && arg != '--list-files').toList();
   if (paths.length > 1 || paths.any((arg) => arg.startsWith('-'))) {
     stderr.writeln(
-      'Usage: dart tool/sync_delivery_validator.dart [--check] [delivery-root]',
+      'Usage: dart tool/sync_delivery_validator.dart [--check] [--list-files] [delivery-root]',
     );
     exitCode = 64;
     return;
@@ -39,7 +40,7 @@ void main(List<String> args) {
     exitCode = 1;
     return;
   }
-  final check = args.contains('--check');
+  final check = args.contains('--check') || listFiles;
   final sdk = RegExp(
     r'^environment:\n  sdk: \^(\d+\.\d+\.\d+)$',
     multiLine: true,
@@ -69,6 +70,6 @@ void main(List<String> args) {
     }
   }
   if (exitCode == 0) {
-    stdout.writeln('Delivery validator matches game source at $root.');
+    stdout.writeln(listFiles ? files.keys.join('\n') : 'Delivery validator matches game source at $root.');
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'capability_registry.dart';
 import 'solid_zone.dart';
@@ -60,6 +61,7 @@ class WorldMapPatch {
     final builder = schema >= 3;
     final multiMap = schema >= multiMapSchema;
     final authoredLinks = <String, List<TravelDoor>>{};
+    final hitboxes = <String, String>{};
     for (final entry in (json['maps'] as Map<String, dynamic>).entries) {
       final bundled = worldMaps[entry.key];
       final originalObjects =
@@ -322,7 +324,7 @@ class WorldMapPatch {
         terrain: rules['terrain'] as String? ?? base.terrain,
         weather: rules['weather'] as String? ?? base.weather,
         weatherDensity: rule('weatherDensity', base.weatherDensity, 0, 1),
-        solids: _solids(edits['solids'], authored, insideTerritory),
+        solids: _solids(edits['solids'], authored, insideTerritory, hitboxes, schema),
         spawnPoints: Map.unmodifiable(spawns),
         travelDoors: List.unmodifiable(
           doors.where((door) => insideTerritory(door.position)),
@@ -419,7 +421,7 @@ class WorldMapPatch {
       final clamped = map.clampWalkable(point.x, point.y);
       return clamped.x == point.x &&
           clamped.y == point.y &&
-          !map.solids.any((zone) => zone.covers(point.x, point.y));
+          !map.blockedAt(point.x, point.y);
     }
 
     for (final entry in authoredLinks.entries) {
@@ -517,13 +519,16 @@ class WorldMapPatch {
     Object? raw,
     List<WorldObject>? objects,
     bool Function(WorldPosition point) inside,
+    Map<String, String> hitboxes,
+    int schema,
   ) {
     if (raw == null) return const [];
     if (raw is! List || objects == null) {
       throw const FormatException('Invalid solid layer.');
     }
     final anchors = {for (final obj in objects) obj.id: obj};
-    final result = <SolidZone>[];
+    final result = <SolidZone Function()>[];
+    final attached = <(String, String)>{};
     for (final entry in raw) {
       if (entry is! Map<String, dynamic>) {
         throw const FormatException('Invalid solid.');
@@ -566,10 +571,29 @@ class WorldMapPatch {
         'no_combat' => ZoneRole.noCombat,
         'trigger' => ZoneRole.trigger,
         'spawn_zone' => ZoneRole.spawnZone,
+        'terrain' when schema >= landmarkSchema => ZoneRole.terrain,
         _ => ZoneRole.solid,
       };
+      final surface = role == ZoneRole.terrain
+          ? TerrainSurface.values.asNameMap()[entry['surface']] : null;
+      if (entry['role'] == 'terrain' && (surface == null || type == SolidKind.wall ||
+          rawFill == false || side == SolidSide.exterior)) {
+        throw const FormatException('Invalid terrain mask.');
+      }
+      final template = entry['templateId'];
+      if (template != null) {
+        if (template is! String || !_placementId.hasMatch(template) || anchor == null ||
+            role != ZoneRole.solid || !attached.add((anchor.id, template))) {
+          throw const FormatException('Invalid shared hitbox attachment.');
+        }
+        final geometry = jsonEncode([type.name, points, radius, rawRadiusY, rawFill ?? true, side.name]);
+        if (hitboxes.putIfAbsent(template, () => geometry) != geometry) {
+          throw FormatException('Conflicting shared hitbox: $template');
+        }
+      }
       final scale = anchor?.scale ?? 1.0;
-      final transformed = <WorldPosition>[];
+      final coordinates = Float64List(points.length * 2);
+      var offset = 0;
       for (final pair in points) {
         if (pair is! List ||
             pair.length != 2 ||
@@ -581,7 +605,8 @@ class WorldMapPatch {
         if (!x.isFinite || !y.isFinite) {
           throw const FormatException('Invalid solid position.');
         }
-        transformed.add(WorldPosition(x, y));
+        coordinates[offset++] = x;
+        coordinates[offset++] = y;
       }
       if (entry['enabled'] == false ||
           (anchor != null && !inside(WorldPosition(anchor.x, anchor.y)))) {
@@ -590,23 +615,27 @@ class WorldMapPatch {
       if (!(radius * scale).isFinite) {
         throw const FormatException('Invalid solid radius.');
       }
-      result.add(
-        SolidZone(
-          type,
-          transformed,
-          radius.toDouble() * scale,
-          radiusY: rawRadiusY != null
-              ? (rawRadiusY as num).toDouble() * scale
-              : null,
-          fill: rawFill as bool? ?? true,
-          side: side,
-          role: role,
-          gameplay: entry['gameplay'] == true,
-          name: entry['name'] is String ? entry['name'] as String : '',
-        ),
-      );
+      final gameplay = entry['gameplay'] == true;
+      final name = entry['name'] is String ? entry['name'] as String : '';
+      result.add(() => SolidZone(
+        type,
+        [
+          for (var i = 0; i < coordinates.length; i += 2)
+            WorldPosition(coordinates[i], coordinates[i + 1]),
+        ],
+        radius.toDouble() * scale,
+        radiusY: rawRadiusY != null ? (rawRadiusY as num).toDouble() * scale : null,
+        fill: rawFill as bool? ?? true,
+        side: side,
+        role: role,
+        surface: surface,
+        templateId: template as String?,
+        gameplay: gameplay,
+        name: name,
+      ));
     }
-    return List.unmodifiable(result);
+    if (result.length >= 32) return ZoneChunks(result);
+    return List.unmodifiable(result.map((load) => load()));
   }
 
   static List<WorldObject> _objects(

@@ -1,5 +1,9 @@
 # 04 — Items, Loot, Shadows, Forge & Economy
 
+**Build 16 · Classes & gear** · Named equipment uses the selected slot and the Epic, Legendary or Mythic recipe's price and quality. Open Forge → Craft and select the design or the original recipe. Sets can grant 0–100% defense for 2–6 equipped pieces in distinct slots. Set percentages add before multiplication. Save data retains the generated stats, quality, ID and fallback name through enhancement and catalog removal. A matching ID, slot and rarity restore the localized label and set membership. [Example](../test/fixtures/engine/designs.json)
+
+**Build 16 · Crafted quality** · A rarity recipe can set quality from 80% to 120%. The Forge displays the value before crafting. Blank restores the existing random roll. Created gear keeps its saved quality through equipment changes, enhancement and catalog rollback.
+
 **Build 16 · Loot & Forge** · An optional equipment slot on a rarity recipe fixes the crafted item type while preserving generated stats. Clearing the slot restores random selection. The shop charges `keyPackCost` crystals for five keys (1–1,000,000, default 40). The displayed cost and transaction use the same getter. Existing gear keeps its saved slot when the catalog changes. [Fixture](../test/fixtures/engine/economy.json)
 
 > **Source files:** `lib/core/models/item.dart`, `lib/core/models/shadow_unit.dart`, `lib/core/models/economy.dart`, `lib/core/systems/simulation.dart`

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 
+import '../core/models/solid_zone.dart';
 import '../core/models/world.dart';
 import '../core/models/world_content.dart';
 import '../core/models/world_map.dart';
@@ -81,6 +82,39 @@ class OverworldRenderer {
 
     final region = map ?? worldMaps[activeRegionId];
     if (region == null) return;
+    _paintGroundLayer(canvas, viewport, projection, region, doors);
+    if (region.solids.isEmpty || projection.scale <= 0) return;
+    final sx = projection.scale, sy = sx * IsoProjection.ySquash;
+    final origin = projection.project(0, 0);
+    final zones = region.zonesIn(-origin.dx / sx, -origin.dy / sy,
+        (size.width - origin.dx) / sx, (size.height - origin.dy) / sy, terrainOnly: true);
+    if (!zones.any((zone) => zone.surface != null)) return;
+    canvas.save();
+    canvas.clipPath(Path()..addOval(_groundRect(projection, region.bounds)));
+    canvas.translate(origin.dx, origin.dy);
+    canvas.scale(sx, sy);
+    final tint = Paint();
+    for (final zone in zones) {
+      final surface = zone.surface;
+      if (surface == null) continue;
+      tint.color = Color(surface.color);
+      final first = zone.points.first;
+      if (zone.kind == SolidKind.polygon) {
+        final path = Path()..fillType = PathFillType.evenOdd..moveTo(first.x, first.y);
+        for (final point in zone.points.skip(1)) {
+          path.lineTo(point.x, point.y);
+        }
+        canvas.drawPath(path..close(), tint);
+      } else {
+        canvas.drawOval(Rect.fromCenter(center: Offset(first.x, first.y),
+            width: zone.radius * 2, height: zone.effectiveRadiusY * 2), tint);
+      }
+    }
+    canvas.restore();
+  }
+
+  void _paintGroundLayer(Canvas canvas, Rect viewport, IsoProjection projection,
+      WorldMap region, Iterable<TravelDoor>? doors) {
     final ground = _groundRect(projection, region.bounds);
     final visible = ground.intersect(viewport);
     if (visible.isEmpty) return;

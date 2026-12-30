@@ -95,6 +95,63 @@ class EngineSystemMessage {
   final String bodyAr;
 }
 
+enum HudTheme { standard, frost, ember }
+enum MenuOrder { standard, progression, trade }
+
+class TimedEntrance {
+  const TimedEntrance(this.rank, this.map, this.spawn, this.open, this.closed);
+  final GateRank rank;
+  final String map;
+  final String spawn;
+  final int open;
+  final int closed;
+
+  String get id => 'timed.${rank.name}';
+  bool visible(double elapsed) => elapsed % (open + closed) < open;
+
+  factory TimedEntrance.parse(GateRank? rank, Object? raw) {
+    if (rank == null || raw is! Map) throw const FormatException('Invalid entrance.');
+    final map = raw['mapId'];
+    final spawn = raw['spawnId'];
+    final open = raw['openSeconds'] ?? 60;
+    final closed = raw['closedSeconds'] ?? 30;
+    if (map is! String || map.isEmpty || spawn is! String || spawn.isEmpty ||
+        open is! int || open < 5 || open > 3600 ||
+        closed is! int || closed < 0 || closed > 3600) {
+      throw FormatException('Invalid entrance for ${rank.name}');
+    }
+    return TimedEntrance(rank, map, spawn, open, closed);
+  }
+}
+
+enum StoryTrigger { map, level, totalGates, itemsCrafted }
+
+class StoryEvent {
+  const StoryEvent(this.message, this.trigger, this.map, this.target, this.gold, this.keys);
+  final EngineSystemMessage message;
+  final StoryTrigger trigger;
+  final String? map;
+  final int target;
+  final int gold;
+  final int keys;
+
+  factory StoryEvent.parse(EngineSystemMessage message, Map<String, dynamic> data) {
+    final trigger = StoryTrigger.values.asNameMap()[data['eventTrigger']];
+    final map = data['eventMap'];
+    final target = data['eventTarget'] ?? 1;
+    final gold = data['eventGold'] ?? 0;
+    final keys = data['eventKeys'] ?? 0;
+    if (trigger == null || (trigger == StoryTrigger.map && (map is! String || map.isEmpty)) ||
+        target is! int || target < 1 || target > 10000 ||
+        gold is! int || gold < 0 || gold > 100000 ||
+        keys is! int || keys < 0 || keys > 100) {
+      throw FormatException('Invalid event: ${message.id}');
+    }
+    return StoryEvent(message, trigger, trigger == StoryTrigger.map ? map as String : null,
+        target, gold, keys);
+  }
+}
+
 class EngineNpc {
   const EngineNpc(this.prefab, this.map, this.spawn, this.message, this.radius);
 
@@ -120,6 +177,10 @@ class EngineConfig {
     this.bindings = const {},
     this.quests = const [],
     this.npcs = const [],
+    this.entrances = const [],
+    this.events = const [],
+    this.hudTheme = HudTheme.standard,
+    this.menuOrder = MenuOrder.standard,
     this.achievements = const [],
     this.codex = const [],
     this.hudPreset = 'standard',
@@ -144,6 +205,10 @@ class EngineConfig {
   final Map<SkillId, EngineSkillDef> bindings;
   final List<QuestDef> quests;
   final List<EngineNpc> npcs;
+  final List<TimedEntrance> entrances;
+  final List<StoryEvent> events;
+  final HudTheme hudTheme;
+  final MenuOrder menuOrder;
   final List<AchievementDef> achievements;
   final List<EngineSystemMessage> codex;
   final String hudPreset;
@@ -156,10 +221,31 @@ class EngineConfig {
 
   bool get requiresBuild16 => encounters.isNotEmpty || towerEncounters.isNotEmpty ||
       bindings.isNotEmpty || quests.isNotEmpty || npcs.isNotEmpty || hudPreset != 'standard' ||
+      entrances.isNotEmpty || events.isNotEmpty ||
+      hudTheme != HudTheme.standard || menuOrder != MenuOrder.standard ||
       achievements.isNotEmpty || codex.isNotEmpty || hudAnchors.isNotEmpty || largeActionLabels;
 
   void checkWorld(Map<String, WorldMap> maps) {
     resolveGateQuests(maps);
+    for (final event in events) {
+      if (event.map != null && !maps.containsKey(event.map)) {
+        throw FormatException('Missing story map: ${event.map}');
+      }
+    }
+    for (final gate in entrances) {
+      final map = maps[gate.map];
+      final point = map?.spawnPoints[gate.spawn];
+      if (map == null || point == null || !map.canPlaceEntrance(point)) {
+        throw FormatException('Missing or blocked entrance: ${gate.id}');
+      }
+      for (final other in entrances) {
+        if (other == gate || other.map != gate.map) continue;
+        final p = map.spawnPoints[other.spawn];
+        if (p != null && p.x == point.x && p.y == point.y) {
+          throw FormatException('Overlapping entrances: ${gate.id}');
+        }
+      }
+    }
     for (final npc in npcs) {
       if (maps[npc.map]?.spawnPoints.containsKey(npc.spawn) != true) {
         throw FormatException('Missing NPC spawn: ${npc.map} / ${npc.spawn}');
@@ -282,11 +368,14 @@ class EngineConfig {
         miniBossId: mini == null || mini == '' ? null : enemy(mini),
       ));
     }
+    final layout = ArenaLayout.values.asNameMap()[gate['layout'] ?? 'standard'];
+    if (layout == null) invalid();
     final seed = gate['layoutSeed'];
     if (seed != null && (seed is! int || seed < 0 || seed > 2147483647)) invalid();
     final encounter = EncounterDef(
       id: id,
       layoutSeed: seed as int?,
+      layout: layout,
       waves: List.unmodifiable(waves),
       bossId: enemy(gate['bossId'] ?? 'boss', boss: true),
       bossPhaseThresholds: List.unmodifiable(phases.cast<num>().map((v) => v.toDouble())),
@@ -426,6 +515,9 @@ class EngineConfig {
       }
       bindings[slot] = skill;
     }
+    final hudTheme = HudTheme.values.asNameMap()[decoded['hudTheme'] ?? 'standard'];
+    final menuOrder = MenuOrder.values.asNameMap()[decoded['menuOrder'] ?? 'standard'];
+    if (hudTheme == null || menuOrder == null) throw const FormatException('Invalid HUD style.');
     final hudPreset = decoded['hudPreset'] ?? 'standard';
     if (hudPreset != 'standard' && hudPreset != 'reversed') {
       throw const FormatException('Invalid HUD preset.');
@@ -446,6 +538,7 @@ class EngineConfig {
       anchors[entry.key] = ((point[0] as num).toDouble(), (point[1] as num).toDouble());
     }
     final waves = <GateRank, List<EngineWaveDef>>{};
+    final entrances = <TimedEntrance>[];
     final encounters = <GateRank, EncounterDef>{};
     final tower = <GateRank, EncounterDef>{};
     final rawWaves = decoded['waves'];
@@ -454,6 +547,9 @@ class EngineConfig {
         final rank = _parseRank(entry.key);
         if (entry.value is! Map<String, dynamic>) continue;
         final gateObj = entry.value as Map<String, dynamic>;
+        if (gateObj['entrance'] != null) {
+          entrances.add(TimedEntrance.parse(rank, gateObj['entrance']));
+        }
         if (gateObj['enabled'] == true || gateObj['tower'] == true) {
           if (rank == null) throw FormatException('Unknown rank: ${entry.key}');
           final encounter = _encounter(entry.key, gateObj, prefabs);
@@ -498,6 +594,7 @@ class EngineConfig {
       }
     }
 
+    final events = <StoryEvent>[];
     final messages = <EngineSystemMessage>[];
     final achievements = <AchievementDef>[];
     final codex = <EngineSystemMessage>[];
@@ -507,7 +604,7 @@ class EngineConfig {
         if (item is! Map<String, dynamic>) continue;
         final id = item['id'];
         if (id is! String || id.isEmpty) {
-          if (item['inCodex'] == true || item['achievement'] == true) {
+          if (item['inCodex'] == true || item['achievement'] == true || item['eventTrigger'] != null) {
             throw const FormatException('Missing journal ID.');
           }
           continue;
@@ -522,12 +619,16 @@ class EngineConfig {
           bodyAr: _text(item, 'bodyAr') ?? body,
         );
         messages.add(message);
-        if (item['inCodex'] != true && item['achievement'] != true) continue;
+        if (item['inCodex'] != true && item['achievement'] != true && item['eventTrigger'] == null) continue;
         if (!RegExp(r'^[A-Za-z0-9_.-]{1,64}$').hasMatch(id) ||
             rawMessages.where((m) => m is Map && m['id'] == id).length != 1 ||
             ['titleEn', 'titleAr', 'bodyEn', 'bodyAr'].any((key) =>
                 _text(item, key)?.trim().isNotEmpty != true)) {
           throw FormatException('Invalid journal entry: $id');
+        }
+        if (item['eventTrigger'] != null) {
+          if (events.length >= 64) throw const FormatException('Too many story events.');
+          events.add(StoryEvent.parse(message, item));
         }
         if (item['inCodex'] == true) codex.add(message);
         if (item['achievement'] == true) {
@@ -582,6 +683,10 @@ class EngineConfig {
       npcs: List.unmodifiable(npcs),
       achievements: List.unmodifiable(achievements),
       codex: List.unmodifiable(codex),
+      hudTheme: hudTheme,
+      menuOrder: menuOrder,
+      entrances: List.unmodifiable(entrances),
+      events: List.unmodifiable(events),
       hudPreset: hudPreset,
       hudAnchors: Map.unmodifiable(anchors),
       largeActionLabels: largeLabels,

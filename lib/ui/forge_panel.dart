@@ -148,7 +148,8 @@ class ForgePanel extends StatelessWidget {
                                                 GameSimulation.craftShardCost(rarity) &&
                                             eco.gold >=
                                                 GameSimulation.craftGoldCost(rarity),
-                                        onCraft: () => controller.send(GameCommand(
+                                        onCraft: (designId) => controller.send(GameCommand(
+                                          designId: designId,
                                           type: CommandType.craftGuaranteedGear,
                                           targetRarity: rarity,
                                         )),
@@ -378,11 +379,44 @@ class _CraftCard extends StatelessWidget {
   final int shards;
   final int gold;
   final bool canAfford;
-  final VoidCallback onCraft;
+  final ValueChanged<String?> onCraft;
+
+  Future<void> _chooseDesign(BuildContext context, List<MapEntry<String, GearDesign>> designs) async {
+    if (designs.isEmpty) {
+      onCraft(null);
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(AppLocale.t('craft')),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, ''),
+            child: Text(AppLocale.t('rarity_${rarity.name}')),
+          ),
+          for (final entry in designs)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, entry.key),
+              child: Text([
+                entry.value.name.localized(AppLocale.isAr),
+                AppLocale.t('slot_${entry.value.slot.name}'),
+                if (GameCatalog.active?.sets[entry.value.setId] case final set?)
+                  '${set.name.localized(AppLocale.isAr)} ×${set.pieces} · '
+                  '${AppLocale.isAr ? 'دفاع' : 'DEF'} +${set.defensePct}%',
+              ].join(' · ')),
+            ),
+        ],
+      ),
+    );
+    if (context.mounted && choice != null) onCraft(choice.isEmpty ? null : choice);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = Color(rarity.colorHex);
+    final designs = (GameCatalog.active?.gear ?? const <String, GearDesign>{})
+        .entries.where((entry) => entry.value.rarity == rarity).toList();
     return Container(
       padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
@@ -418,14 +452,14 @@ class _CraftCard extends StatelessWidget {
             width: double.infinity,
             height: 24,
             child: ElevatedButton(
-              onPressed: canAfford ? onCraft : null,
+              onPressed: canAfford ? () => _chooseDesign(context, designs) : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: c,
                 foregroundColor: Colors.black,
                 padding: EdgeInsets.zero,
               ),
               child: Text(
-                AppLocale.t('craft'),
+                designs.isEmpty ? AppLocale.t('craft') : '${AppLocale.t('craft')} ▾',
                 style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900),
               ),
             ),

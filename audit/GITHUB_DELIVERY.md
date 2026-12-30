@@ -2,6 +2,12 @@
 
 ## Single branch publisher
 
+**30 December 2026 · `Unit-Tested`** · The offline publisher staged 12 Builder files, validated world 92 and manifest 67, and checked 46 cases with both validator copies. Three simulations exercised retries, including new untracked validator dependencies after the interrupted source commit `36ba23f`. New generated files enter the source commit only after allowlist and content verification. The isolated promotion fixture passed source pinning, stale job rejection and retry.
+
+**Published baseline** · `Source-Verified` · GitHub main `75d56c3` passed [content validation](https://github.com/Taedj/Shadow-Gates/actions/runs/52591297682) and [Pages deployment](https://github.com/Taedj/Shadow-Gates/actions/runs/52591296288). The staged v1.0.14 APK matches GitHub's 157,830,884 bytes and SHA-256 `510d85c5a848e43e200185ebcbb15a8288f9e74f344d3d5882c3356917c5d29b`.
+
+**Local candidate** · `Build-Verified` · Debug `1.0.15+16` · `com.shadowgates.shadow_gates` · 175,303,986 bytes · SHA-256 `F229C6873B0D95DF40BF87D0C9332D21E770D6AC29D8E73BFFAC507EB3AAF0B8`. Android Build Tools 36.0.0 verified v2 signing. The debug certificate SHA-256 for both artifacts is `faec9846a84d6e0d4d567d5efc67c6611ffffd2e01fefb8ea794f0b59ad1419c`. Hosted build 16, its Actions run, and Android upgrade checks are `Pending`. The user runs [publish_github.bat](../publish_github.bat) to release.
+
 **29 December 2026 · `Implemented` and `Unit-Tested`.** Local `main` tracks `origin/main`. Merge `34470e0` joins source `12ba4ae` and delivery `cd98cb4`. Git confirmed identical `content/`, `channels/` and `bundles/` trees. Local commit `1cbab0c` contains the generated Builder and validator update. The former source branch `3.1` was deleted locally and remotely after its history was merged into `main`.
 
 The [batch](../publish_github.bat) runs the [publisher](../tool/publish_github.py) on user request. Source and Pages changes go to `main` with a fast-forward push. The release tag targets that commit. Version, build code, title labels and the Android properties update together. The publisher records the source fingerprint and APK digest under `build/github-publish/` to resume interrupted uploads and verification.

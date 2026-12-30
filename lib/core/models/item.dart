@@ -1,6 +1,8 @@
 import 'dart:math';
 
+import '../i18n/app_locale.dart';
 import 'enums.dart';
+import 'game_catalog.dart';
 import 'stats.dart';
 
 class GearItem {
@@ -9,6 +11,7 @@ class GearItem {
   const GearItem({
     required this.id,
     required this.name,
+    this.designId,
     required this.slot,
     required this.rarity,
     required this.level,
@@ -22,6 +25,18 @@ class GearItem {
 
   final String id;
   final String name;
+  final String? designId;
+
+  GearDesign? get design {
+    final value = GameCatalog.active?.gear[designId];
+    return value != null && value.slot == slot && value.rarity == rarity ? value : null;
+  }
+
+  String get displayName {
+    if (designId != null) return design?.name.localized(AppLocale.isAr) ?? name;
+    return AppLocale.itemDisplayName(slotName: slot.name, rarityName: rarity.name, fallback: name);
+  }
+
   final EquipmentSlot slot;
   final ItemRarity rarity;
   final int level;
@@ -88,6 +103,7 @@ class GearItem {
   GearItem enhanced() => GearItem(
         id: id,
         name: name,
+        designId: designId,
         slot: slot,
         rarity: rarity,
         level: level,
@@ -102,6 +118,7 @@ class GearItem {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        if (designId != null) 'designId': designId,
         'slot': slot.name,
         'rarity': rarity.name,
         'level': level,
@@ -120,6 +137,7 @@ class GearItem {
   factory GearItem.fromJson(Map<String, dynamic> json) => GearItem(
         id: json['id'] as String,
         name: json['name'] as String,
+        designId: json['designId'] as String?,
         slot: EquipmentSlot.values.byName(json['slot'] as String),
         rarity: ItemRarity.values.byName(json['rarity'] as String),
         level: json['level'] as int,
@@ -192,6 +210,8 @@ class GearItem {
     required ItemRarity rarity,
     EquipmentSlot? forcedSlot,
     int? forcedQualityPct,
+    String? designId,
+    String? designName,
     required int serial,
   }) {
     final slot = forcedSlot ??
@@ -221,7 +241,8 @@ class GearItem {
 
     return GearItem(
       id: 'item_${serial}_${rng.nextInt(99999)}',
-      name: '${rarity.label} $baseName',
+      designId: designId,
+      name: designName ?? '${rarity.label} $baseName',
       slot: slot,
       rarity: rarity,
       level: level,

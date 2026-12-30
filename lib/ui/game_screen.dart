@@ -34,7 +34,7 @@ import 'shop_panel.dart';
 import 'story_dialog.dart';
 import 'system_theme.dart';
 
-enum _ActiveModal { none, gates, character, forge, quests, shop, settings, map }
+enum _ActiveModal { none, gates, entrance, character, forge, quests, shop, settings, map }
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, this.worldSync, this.assetSync});
@@ -642,7 +642,7 @@ class _GameScreenState extends State<GameScreen>
                   key: ValueKey(inputEpoch),
                   controller: _controller,
                   layout: layout,
-                  onOpenGates: () => _setModal(_ActiveModal.gates),
+                  onOpenGates: () => _setModal(_ActiveModal.entrance),
                   onOpenCharacter: _openCharacter,
                   onOpenForge: () => _setModal(_ActiveModal.forge),
                   onOpenShop: () => _setModal(_ActiveModal.shop),
@@ -774,7 +774,8 @@ class _GameScreenState extends State<GameScreen>
                 child: Container(
                   color: Colors.black54,
                   child: switch (_modal) {
-                    _ActiveModal.gates => GateSelectPanel(
+                    _ActiveModal.gates || _ActiveModal.entrance => GateSelectPanel(
+                        entranceOnly: _modal == _ActiveModal.entrance,
                         controller: _controller,
                         onClose: () => _setModal(_ActiveModal.none),
                       ),
@@ -997,11 +998,7 @@ class _ResultOverlay extends StatelessWidget {
                               ),
                             ),
                             child: Text(
-                              AppLocale.itemDisplayName(
-                                slotName: item.slot.name,
-                                rarityName: item.rarity.name,
-                                fallback: item.name,
-                              ),
+                              item.displayName,
                               style: TextStyle(
                                 color: Color(item.rarity.colorHex),
                                 fontSize: 11,

@@ -1,5 +1,9 @@
 # 02 — Classes, Stats, Formulas & Skills
 
+**Build 16 · Classes & gear** · Add a bilingual class based on Assassin, Battlemage or Monarch. It inherits that class's combat, artwork and rank limits. Choose a level from 10 to 200 and an attack bonus of 0–100%. The Character panel lists the name, unlock level and bonus. A missing or incompatible design falls back to the saved base class. Reinstating the same ID and base restores the bonus at the required level. [Catalog fixture](../test/fixtures/engine/designs.json)
+
+**Build 16 · Skill tree** · Each node can require a rank in an earlier node for purchases. Each class can override the shared rank cap from 1 to 50. Switching class preserves earned ranks. Attack bindings accept frontal strike, six projectiles, area burst or self-heal. Healing scales with skill power and stops at maximum health. The bound button supplies the mana cost and cooldown. Dash retains its movement handler.
+
 **Build 16 · Skill bindings** · Bind an authored skill to Slash, Dash, Storm or Domain. Original costs, input actions and class modifiers apply. Slash damage uses attack, Storm uses skill power per dagger and Domain uses skill power before the existing evolution modifier. Damage accepts 0–2000%. Range accepts 0.5–25 world units. Dash moves over 0.2 seconds subject to collision. Storm range measures travel after launch. Bound effects, animation and sound use the supplied slot, state and cue. Unbound legacy built-ins retain cooldown overrides. Monarch Will adds one slot every three ranks. [Example](../test/fixtures/engine/gameplay.json)
 
 > **Source files:** `lib/core/models/enums.dart`, `lib/core/models/stats.dart`, `lib/core/systems/simulation.dart`

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/i18n/app_locale.dart';
 import '../core/models/commands.dart';
 import '../core/models/enums.dart';
+import '../core/models/game_catalog.dart';
 import '../core/models/item.dart';
 import '../core/models/shadow_unit.dart';
 import '../engine/game_controller.dart';
@@ -45,7 +46,7 @@ class CharacterPanel extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        '${AppLocale.t('lv')}${sim.level} ${AppLocale.t('class_${sim.hunterClass.name}')}',
+                        '${AppLocale.t('lv')}${sim.level} ${sim.className}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
@@ -275,13 +276,27 @@ class _StatsTab extends StatelessWidget {
                     for (final c in HunterClass.values)
                       _MiniChip(
                         label: AppLocale.t('class_${c.name}'),
-                        selected: sim.hunterClass == c,
+                        selected: sim.hunterClass == c && sim.classDesign == null,
                         color: (c == HunterClass.novice || sim.level >= 10)
                             ? SgTokens.arcaneViolet
                             : Colors.white24,
                         onTap: () => controller.send(GameCommand(
                           type: CommandType.changeClass,
                           hunterClass: c,
+                        )),
+                      ),
+                    for (final entry in (GameCatalog.active?.classes ?? const <String, ClassDesign>{}).entries)
+                      _MiniChip(
+                        label: '${entry.value.name.localized(AppLocale.isAr)} · '
+                            '${AppLocale.t('lv')}${entry.value.unlockLevel} · '
+                            '${AppLocale.t('atk')} +${entry.value.attackPct}%',
+                        selected: sim.classDesign == entry.value,
+                        color: sim.level >= entry.value.unlockLevel
+                            ? SgTokens.arcaneViolet : Colors.white24,
+                        onTap: () => controller.send(GameCommand(
+                          type: CommandType.changeClass,
+                          hunterClass: entry.value.base,
+                          designId: entry.key,
                         )),
                       ),
                   ],
@@ -611,7 +626,7 @@ class _GearTabState extends State<_GearTab> {
                             Text(
                               selectedItem == null
                                   ? '${AppLocale.t('slot_${_selectedSlot.name}')}: ${AppLocale.t('empty')}'
-                                  : '${AppLocale.itemDisplayName(slotName: selectedItem.slot.name, rarityName: selectedItem.rarity.name, fallback: selectedItem.name)} +${selectedItem.enhanceLevel}',
+                                  : '${selectedItem.displayName} +${selectedItem.enhanceLevel}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -661,7 +676,7 @@ class _GearTabState extends State<_GearTab> {
                     ],
                   ),
                 ),
-                if (sim.activeSetBonusKeys.isNotEmpty)
+                if (sim.activeSetBonusKeys.isNotEmpty || sim.activeGearSets.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Wrap(
@@ -669,7 +684,11 @@ class _GearTabState extends State<_GearTab> {
                       runSpacing: 2,
                       alignment: WrapAlignment.center,
                       children: [
-                        for (final key in sim.activeSetBonusKeys)
+                        for (final label in [
+                          ...sim.activeSetBonusKeys.map((key) => AppLocale.t(key)),
+                          for (final set in sim.activeGearSets)
+                            '${set.name.localized(AppLocale.isAr)} · ${AppLocale.isAr ? 'دفاع' : 'DEF'} +${set.defensePct}%',
+                        ])
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
@@ -678,7 +697,7 @@ class _GearTabState extends State<_GearTab> {
                               border: Border.all(color: SgTokens.arcaneViolet.withValues(alpha: 0.7)),
                             ),
                             child: Text(
-                              AppLocale.t(key),
+                              label,
                               style: const TextStyle(
                                 color: Color(0xFFE9D5FF),
                                 fontSize: 8.5,
@@ -964,11 +983,7 @@ class _InventoryCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  AppLocale.itemDisplayName(
-                    slotName: item.slot.name,
-                    rarityName: item.rarity.name,
-                    fallback: item.name,
-                  ),
+                  item.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 9.5),

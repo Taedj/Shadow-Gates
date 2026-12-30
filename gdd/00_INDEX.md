@@ -2,6 +2,8 @@
 
 **2026-12-30 · Local Android build 16** · [Roadmap and device acceptance](../task.md#builder-completion-roadmap) · [Builder paths](GAME_ENGINE_MASTER_PLAN.md#quick-guide-for-the-current-builder) · [Validation](../audit/BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
 
+The Builder and runtime are `Unit-Tested` locally. Android debug `1.0.15+16` is `Build-Verified` with the same signer as the prior release. Hosted rollout and on-device acceptance are `Pending`.
+
 > **Source of Truth:** Extracted directly from the live verified codebase in `d:\work\Dev\Game\` (`lib/`, `server/`, `assets/`, `tool/`, `test/`).  
 > **Map support** · The hosted Builder and Android build 14 support same-map travel and cross-map gates. Phone checks are `Pending`. [Create and link travel gates](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5)
 >
@@ -9,7 +11,7 @@
 >
 > **One-click release** · Work on `main`. Double-click [publish_github.bat](../publish_github.bat) when ready to publish the game source, hosted Builder and Android debug APK. [Release workflow](GITHUB_CONTENT_DELIVERY_PLAN.md#publish-the-apk-and-builder-together)
 >
-> **GitHub delivery** · [Android debug 1.0.13+14](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.13) is the latest `Build-Verified` APK. Builder commit `e1f9292` deployed with world 68, manifest 51 and dev revision 1 preserved. [Delivery evidence](../audit/GITHUB_DELIVERY.md)
+> **GitHub delivery** · [Android debug 1.0.14+15](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.14) is the latest published APK. GitHub main `75d56c3` contains world 92, manifest 67 and dev revision 1. [Delivery evidence](../audit/GITHUB_DELIVERY.md)
 >
 > **[Hosted Game Builder](https://taedj.github.io/Shadow-Gates/)** · [Quick guide and current limits](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) · [Setup](GITHUB_CONTENT_DELIVERY_PLAN.md#github-publishing-workflow) · [Cross-model workflow](GAME_ENGINE_MASTER_PLAN.md#assistant-workflow)
 >

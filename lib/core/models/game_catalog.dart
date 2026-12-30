@@ -2,6 +2,37 @@ import 'dart:convert';
 
 import 'enums.dart';
 
+class CatalogName {
+  const CatalogName(this.en, this.ar);
+  final String en;
+  final String ar;
+
+  String localized(bool arabic) => arabic ? ar : en;
+}
+
+class ClassDesign {
+  const ClassDesign(this.name, this.base, this.unlockLevel, this.attackPct);
+  final CatalogName name;
+  final HunterClass base;
+  final int unlockLevel;
+  final int attackPct;
+}
+
+class GearDesign {
+  const GearDesign(this.name, this.rarity, this.slot, this.setId);
+  final CatalogName name;
+  final ItemRarity rarity;
+  final EquipmentSlot slot;
+  final String? setId;
+}
+
+class GearSet {
+  const GearSet(this.name, this.pieces, this.defensePct);
+  final CatalogName name;
+  final int pieces;
+  final int defensePct;
+}
+
 /// Remote-overridable gate progression row from `content/gameplay/catalog.json`.
 class GateCatalogOverride {
   const GateCatalogOverride({
@@ -70,6 +101,9 @@ class GameCatalog {
   const GameCatalog({
     required this.schemaVersion,
     required this.revision,
+    this.classes = const {},
+    this.gear = const {},
+    this.sets = const {},
     this.gates = const {},
     this.enemies = const {},
     this.dropOdds = const {},
@@ -86,13 +120,16 @@ class GameCatalog {
 
   final int schemaVersion;
   final int revision;
+  final Map<String, ClassDesign> classes;
+  final Map<String, GearDesign> gear;
+  final Map<String, GearSet> sets;
   final Map<GateRank, GateCatalogOverride> gates;
   final Map<String, EnemyCatalogOverride> enemies;
   final Map<GateRank, Map<ItemRarity, double>> dropOdds;
   final Map<ItemRarity, ForgeCostOverride> forge;
   final int? keyPackCost;
   bool get requiresBuild16 =>
-      keyPackCost != null ||
+      classes.isNotEmpty || gear.isNotEmpty || sets.isNotEmpty || keyPackCost != null ||
       forge.values.any((recipe) => recipe.slot != null || recipe.qualityPct != null) ||
       skills.values.any((skill) => skill.classCaps.isNotEmpty || skill.requiresNode != null);
   final Map<String, SkillCatalogOverride> skills;
@@ -140,6 +177,30 @@ class GameCatalog {
     if (revision is! int || revision < 1) {
       throw FormatException('Invalid catalog revision: $revision');
     }
+
+    final classes = _definitions(decoded, 'classDesigns', (row, name) {
+      final base = HunterClass.values.asNameMap()[row['base']];
+      if (base == null || base == HunterClass.novice) {
+        throw const FormatException('Invalid class base.');
+      }
+      return ClassDesign(name, base,
+          _optInt(row['unlockLevel'], 10, 200, 'unlockLevel') ?? 10,
+          _optInt(row['attackPct'], 0, 100, 'attackPct') ?? 0);
+    });
+    final sets = _definitions(decoded, 'gearSets', (row, name) => GearSet(
+      name, _optInt(row['pieces'], 2, 6, 'pieces') ?? 2,
+      _optInt(row['defensePct'], 0, 100, 'defensePct') ?? 0,
+    ));
+    final gear = _definitions(decoded, 'gearDesigns', (row, name) {
+      final slot = EquipmentSlot.values.asNameMap()[row['slot']];
+      final rarity = ItemRarity.values.asNameMap()[row['rarity']];
+      final set = row['setId'];
+      if (slot == null || rarity == null || rarity.index < ItemRarity.epic.index ||
+          (set != null && !sets.containsKey(set))) {
+        throw const FormatException('Check the item slot, rarity and set.');
+      }
+      return GearDesign(name, rarity, slot, set as String?);
+    });
 
     final gates = <GateRank, GateCatalogOverride>{};
     final rawGates = decoded['gates'];
@@ -269,6 +330,9 @@ class GameCatalog {
     return GameCatalog(
       schemaVersion: schemaVersion,
       revision: revision,
+      classes: classes,
+      sets: sets,
+      gear: gear,
       gates: Map.unmodifiable(gates),
       enemies: Map.unmodifiable(enemies),
       dropOdds: Map.unmodifiable(dropOdds),
@@ -276,6 +340,33 @@ class GameCatalog {
       keyPackCost: _optInt(decoded['keyPackCost'], 1, 1000000, 'keyPackCost'),
       skills: Map.unmodifiable(skills),
     );
+  }
+
+  static Map<String, T> _definitions<T>(
+    Map<String, dynamic> data, String key,
+    T Function(Map<String, dynamic>, CatalogName) parse,
+  ) {
+    final rows = data[key] ?? <String, dynamic>{};
+    if (rows is! Map<String, dynamic> || rows.length > 32) {
+      throw FormatException('Invalid definitions: $key');
+    }
+    final result = <String, T>{};
+    for (final entry in rows.entries) {
+      final row = entry.value;
+      if (row is! Map<String, dynamic> || entry.key == 'constructor' ||
+          !RegExp(r'^[a-z][a-z0-9_]{0,39}$').hasMatch(entry.key)) {
+        throw FormatException('Invalid $key ID: ${entry.key}');
+      }
+      String label(String field) {
+        final value = row[field];
+        if (value is! String || value.trim().isEmpty || value.length > 32) {
+          throw FormatException('Invalid $key.${entry.key}.$field');
+        }
+        return value.trim();
+      }
+      result[entry.key] = parse(row, CatalogName(label('en'), label('ar')));
+    }
+    return Map.unmodifiable(result);
   }
 
   static int? _optInt(Object? raw, int min, int max, String field) {

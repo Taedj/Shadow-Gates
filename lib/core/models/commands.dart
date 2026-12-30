@@ -49,6 +49,7 @@ class GameCommand {
     this.gateRank,
     this.statKey,
     this.hunterClass,
+    this.designId,
     this.subEvolution,
     this.itemId,
     this.slot,
@@ -71,6 +72,7 @@ class GameCommand {
   final GateRank? gateRank;
   final String? statKey;
   final HunterClass? hunterClass;
+  final String? designId;
   final SubEvolution? subEvolution;
   final String? itemId;
   final EquipmentSlot? slot;
@@ -92,6 +94,7 @@ class GameCommand {
         if (skill != null) 'skill': skill!.name,
         if (gateRank != null) 'gateRank': gateRank!.name,
         if (statKey != null) 'statKey': statKey,
+        if (designId != null) 'designId': designId,
         if (hunterClass != null) 'hunterClass': hunterClass!.name,
         if (subEvolution != null) 'subEvolution': subEvolution!.name,
         if (itemId != null) 'itemId': itemId,
@@ -128,6 +131,7 @@ class GameCommand {
       skill: _enumByName(SkillId.values, json['skill']),
       gateRank: _enumByName(GateRank.values, json['gateRank']),
       statKey: json['statKey'] as String?,
+      designId: json['designId'] as String?,
       hunterClass: _enumByName(HunterClass.values, json['hunterClass']),
       subEvolution: _enumByName(SubEvolution.values, json['subEvolution']),
       itemId: json['itemId'] as String?,

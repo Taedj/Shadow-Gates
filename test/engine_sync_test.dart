@@ -23,6 +23,124 @@ void main() {
     final gameplay = File('test/fixtures/engine/gameplay.json').readAsStringSync();
     final economy = File('test/fixtures/engine/economy.json').readAsStringSync();
 
+    test('named classes and set gear restore bonuses after a catalog rollback', () {
+      final catalog = GameCatalog.parse(File('test/fixtures/engine/designs.json').readAsStringSync());
+      GameCatalog.apply(catalog);
+      final sim = GameSimulation()..level = 11;
+      const choose = GameCommand(type: CommandType.changeClass,
+          hunterClass: HunterClass.monarch, designId: 'warden');
+      sim.applyCommand(choose);
+      expect(sim.hunterClass, HunterClass.novice);
+      sim.level = 12;
+      sim.applyCommand(GameCommand.fromJson(choose.toJson()));
+      expect(sim.className, AppLocale.isAr ? 'الحارس' : 'Warden');
+      final gold = sim.economy.gold;
+      sim.economy.shadowShards = 5;
+      for (final id in ['missing', 'blade', 'ring']) {
+        sim.applyCommand(GameCommand(type: CommandType.craftGuaranteedGear,
+            targetRarity: ItemRarity.epic, designId: id));
+        if (id == 'missing') {
+          expect(sim.economy.gold, gold);
+          continue;
+        }
+        final item = sim.inventory.first;
+        expect(item.qualityPct, 120);
+        expect(item.enhanced().designId, id);
+        sim.applyCommand(GameCommand(type: CommandType.equipItem, itemId: item.id));
+      }
+      expect(sim.economy.gold, gold - 24);
+      expect(sim.activeGearSets.single.pieces, 2);
+      final stats = sim.derived;
+      final save = sim.exportSaveJson();
+      GameCatalog.clear();
+      final restored = GameSimulation();
+      expect(restored.importSaveJson(save), isTrue);
+      expect(restored.classDesignId, 'warden');
+      expect(restored.hunterClass, HunterClass.monarch);
+      expect(restored.activeGearSets, isEmpty);
+      expect(restored.equipped[EquipmentSlot.weapon]!.displayName, 'Gleam');
+      expect(restored.derived.attack * 1.15, closeTo(stats.attack, 1e-6));
+      expect(restored.derived.defense * 1.2, closeTo(stats.defense, 1e-6));
+      GameCatalog.apply(catalog);
+      restored.tick(0);
+      expect(restored.derived.defense, stats.defense);
+      expect(restored.derived.attack, stats.attack);
+      expect(restored.equipped[EquipmentSlot.weapon]!.displayName, AppLocale.isAr ? 'الوميض' : 'Gleam');
+    });
+
+    test('timed entrance closes, rejects stale taps and returns to its overworld position', () {
+      final data = jsonDecode(authored);
+      final gate = data['waves']['e'];
+      gate['entrance'] = {'mapId': 'city_main', 'spawnId': 'plaza', 'openSeconds': 5, 'closedSeconds': 2};
+      gate['layout'] = 'lanes';
+      EngineConfig.apply(EngineConfig.parse(jsonEncode(data)));
+      final sim = GameSimulation();
+      final routes = WorldMapPatch.parsePublished(
+          File('test/fixtures/engine/portal_routes.json').readAsStringSync());
+      final overlap = jsonDecode(jsonEncode(data));
+      overlap['waves']['e']['entrance']['spawnId'] = 'north_gate_arrival';
+      final conflicting = EngineConfig.parse(jsonEncode(overlap));
+      expect(() => conflicting.checkWorld(routes.maps), throwsFormatException);
+      EngineConfig.apply(conflicting);
+      sim.applyMapPatch(routes);
+      expect(sim.visibleEntrances, isEmpty);
+      EngineConfig.apply(EngineConfig.parse(jsonEncode(data)));
+      final point = (sim.playerX, sim.playerY);
+      const command = GameCommand(type: CommandType.enterGate, gateRank: GateRank.e, doorId: 'timed.e');
+      expect(sim.nearbyEntrance?.id, 'timed.e');
+      for (var i = 0; i < 101; i++) {
+        sim.tick(0.05);
+      }
+      expect(sim.visibleEntrances, isEmpty);
+      final keys = sim.economy.gateKeys;
+      sim.applyCommand(command);
+      expect(sim.phase, GamePhase.hub);
+      expect(sim.economy.gateKeys, keys);
+      for (var i = 0; i < 40; i++) {
+        sim.tick(0.05);
+      }
+      sim.applyCommand(command);
+      expect(sim.phase, GamePhase.inDungeon);
+      expect(sim.layout.pillars, hasLength(6));
+      expect(sim.layout.seed, 47);
+      sim.returnToHub();
+      expect((sim.playerX, sim.playerY), point);
+      gate['layout'] = 'open';
+      EngineConfig.apply(EngineConfig.parse(jsonEncode(data)));
+      sim.enterGate(GateRank.e);
+      expect(sim.layout.pillars, isEmpty);
+    });
+
+    test('map visit and counter events serialize receipts and wait for reward capacity', () {
+      final data = jsonDecode(gameplay);
+      data['prefabs'] = {};
+      data['systemMessages'][0].addAll({'eventTrigger': 'map', 'eventMap': 'city_main',
+        'eventGold': 100, 'eventKeys': 2});
+      data['systemMessages'][1].addAll({'eventTrigger': 'level', 'eventTarget': 5, 'eventGold': 7});
+      EngineConfig.apply(EngineConfig.parse(jsonEncode(data)));
+      final sim = GameSimulation();
+      final gold = sim.economy.gold, keys = sim.economy.gateKeys;
+      sim.economy.gold = 1000000000;
+      sim.tick(0.05);
+      expect(sim.activeStoryTitle, isNull);
+      expect(sim.economy.gateKeys, keys);
+      sim.economy.gold = gold;
+      sim.tick(0.05);
+      expect(sim.activeStoryBody, contains('+100'));
+      final restored = GameSimulation();
+      expect(restored.importSaveJson(sim.exportSaveJson()), isTrue);
+      restored.tick(0.05);
+      expect(restored.activeStoryTitle, isNull);
+      expect(restored.economy.gateKeys, keys + 2);
+      restored.level = 5;
+      restored.tick(0.05);
+      expect(restored.activeStoryBody, contains('+7'));
+      restored.dismissStory();
+      restored.tick(0.05);
+      expect(restored.economy.gold, gold + 107);
+      expect(restored.activeStoryTitle, isNull);
+    });
+
     test('active encounters inherit parent changes and retain overrides after retirement', () {
       final data = jsonDecode(authored);
       final parent = data['prefabs']['enemy.bow'];

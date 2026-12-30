@@ -238,6 +238,7 @@ function validateQuestDrafts(data) {
 function validateEncounter(rank, gate, prefabs) {
   const fail = field => { throw Error(tr('Check encounter ', 'راجع المواجهة ') + rank + ' · ' + field); };
   if (!Object.hasOwn(DEFAULT_CATALOG.gates, rank)) fail('rank');
+  if (!Object.hasOwn(arenaLayouts, gate.layout ?? 'standard')) fail('layout');
   if (gate.layoutSeed != null && (!Number.isInteger(gate.layoutSeed) ||
       gate.layoutSeed < 0 || gate.layoutSeed > 2147483647)) fail('layoutSeed');
   function enemy(id, boss) {
@@ -270,16 +271,75 @@ function validateEncounter(rank, gate, prefabs) {
   }
 }
 
+const arenaLayouts = {
+  standard: ['Standard', 'عادي'], lanes: ['Two rows', 'صفّان'], open: ['Open arena', 'ساحة مفتوحة']
+};
+const storyTriggers = {
+  map: ['Visit a map', 'زيارة خريطة'], level: ['Reach a level', 'بلوغ مستوى'],
+  totalGates: ['Clear Gates', 'إنهاء البوابات'], itemsCrafted: ['Craft items', 'صنع العتاد']
+};
+
+function overlapsTravelDoor(id, map, point) {
+  const doors = {...map.doors};
+  const original = originalDoors[id]?.gate;
+  if (original && !Object.hasOwn(doors, original)) {
+    doors[original] = {radius: map.rules?.doorRadius ?? 2};
+  }
+  return Object.entries(doors).some(([key, door]) => {
+    if (!map.objects[key]) return false;
+    const position = coordinates(map.objects[key]);
+    const [w, h] = map.size;
+    return (2 * position[0] / w) ** 2 + (2 * position[1] / h) ** 2 <= 1 &&
+      distance(position, point) <= (door?.radius ?? 2);
+  });
+}
+
+function locationError(data, scenes) {
+  const occupied = new Set();
+  for (const [rank, gate] of Object.entries(data?.waves ?? {})) {
+    const entry = gate?.entrance;
+    if (entry == null) continue;
+    const open = entry.openSeconds ?? 60, closed = entry.closedSeconds ?? 30;
+    const map = scenes?.[entry.mapId];
+    const point = map?.spawns?.[entry.spawnId];
+    const key = entry.mapId + '/' + point;
+    if (!Object.hasOwn(DEFAULT_CATALOG.gates, rank) || typeof entry.mapId !== 'string' ||
+        !entry.mapId || typeof entry.spawnId !== 'string' || !entry.spawnId ||
+        !Number.isInteger(open) || open < 5 || open > 3600 ||
+        !Number.isInteger(closed) || closed < 0 || closed > 3600 ||
+        (scenes && (!Array.isArray(point) || !mapClearance(map)(point) || occupied.has(key) ||
+          overlapsTravelDoor(entry.mapId, map, point)))) {
+      return tr('Check the entrance and timer for Gate ', 'راجع المدخل والتوقيت للبوابة ') + rank;
+    }
+    occupied.add(key);
+  }
+  for (const msg of data?.systemMessages ?? []) {
+    if (msg.eventTrigger === 'map' && (!msg.eventMap || typeof msg.eventMap !== 'string' ||
+        (scenes && !Object.hasOwn(scenes, msg.eventMap)))) {
+      return tr('Select an event map for ', 'اختر خريطة الحدث ') + msg.id;
+    }
+  }
+  return '';
+}
+
 function validateEngineDraft(data, scenes = typeof maps === 'undefined' ? null : maps, previewRank) {
   validateQuestDrafts(data);
-  const gateError = checkQuestGates(data.quests, scenes);
+  const gateError = checkQuestGates(data.quests, scenes) || locationError(data, scenes);
+  let eventCount = 0;
   if (gateError) throw Error(gateError);
   for (const msg of data.systemMessages) {
-    if (msg.achievement !== true && msg.inCodex !== true) continue;
+    if (msg.achievement !== true && msg.inCodex !== true && msg.eventTrigger == null) continue;
     const fail = () => { throw Error(tr('Check journal entry ', 'راجع السجل ') + msg.id); };
     if (typeof msg.id !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(msg.id) ||
         data.systemMessages.filter(m => m.id === msg.id).length !== 1 ||
         ['titleEn', 'titleAr', 'bodyEn', 'bodyAr'].some(k => typeof msg[k] !== 'string' || !msg[k].trim())) fail();
+    if (msg.eventTrigger != null) {
+      if (++eventCount > 64 || !Object.hasOwn(storyTriggers, msg.eventTrigger)) fail();
+      for (const [field, min, max] of [['eventTarget', 1, 10000], ['eventGold', 0, 100000], ['eventKeys', 0, 100]]) {
+        const value = msg[field] ?? min;
+        if (!Number.isInteger(value) || value < min || value > max) fail();
+      }
+    }
     if (msg.achievement === true) {
       if (!Object.hasOwn(achievementMetrics, msg.metric)) fail();
       for (const [key, min] of [['targetCount', 1], ['rewardCrystals', 0], ['rewardShards', 0]]) {
@@ -621,6 +681,20 @@ function renderPrefabsStudio() {
   }
 }
 
+function sceneChoices(selected, spawns = false) {
+  const options = {};
+  for (const [id, map] of Object.entries(typeof maps === 'undefined' ? {} : maps)) {
+    if (spawns) {
+      for (const spawn of Object.keys(map.spawns)) {
+        const key = id + '/' + spawn;
+        options[key] = [key, key];
+      }
+    } else options[id] = [id, id];
+  }
+  if (selected && !Object.hasOwn(options, selected)) options[selected] = [selected, selected];
+  return engineOptions(options, selected);
+}
+
 function renderWavesStudio() {
   const wrap = $('waves-editor');
   if (!wrap) return;
@@ -643,18 +717,54 @@ function renderWavesStudio() {
       <datalist id="wave-prefabs">${choices.map(id => `<option value="${htmlText(id)}"></option>`).join('')}</datalist>
       <label>${tr('Arena seed · blank for random', 'بذرة الساحة · اتركها فارغة للعشوائية')}
         <input type="number" id="wave-seed" min="0" max="2147483647" value="${htmlText(gate.layoutSeed ?? '')}"></label>
+      <label>${tr('Pillars', 'الأعمدة')}<select id="wave-shape">${engineOptions(arenaLayouts, gate.layout)}</select></label>
       <output id="wave-layout"></output>
+      <label>${tr('Dungeon entrance · Scene spawn', 'مدخل الزنزانة · نقطة ظهور')}
+        <select id="wave-entrance"><option value="">${tr('Menu only', 'القائمة فقط')}</option>
+          ${sceneChoices(gate.entrance && gate.entrance.mapId + '/' + gate.entrance.spawnId, true)}</select></label>
+      ${gate.entrance ? `
+        <label>${tr('Open (s)', 'الفتح (ث)')}<input id="wave-open" type="number" min="5" max="3600" value="${htmlText(gate.entrance.openSeconds ?? 60)}"></label>
+        <label>${tr('Closed (s)', 'الإغلاق (ث)')}<input id="wave-closed" type="number" min="0" max="3600" value="${htmlText(gate.entrance.closedSeconds ?? 30)}"></label>
+        <output id="wave-cycle"></output>
+        <p>${tr('Use a clear spawn away from travel doors. The timer runs while exploring. Set closed to 0 to keep it open.',
+          'اختر نقطة خالية بعيدة عن أبواب السفر. يعمل المؤقت أثناء الاستكشاف. أدخل صفرًا للإغلاق ليبقى المدخل مفتوحًا.')}</p>` : ''}
       <label>${tr('Boss Prefab', 'زعيم البوابة')}<input type="text" list="wave-prefabs" id="wave-boss-id" value="${htmlText(gate.bossId ?? 'enemy.boss')}"></label>
       <label>${tr('Phase HP Ratios', 'عتبات غضب الزعيم')}<input type="text" id="wave-boss-phases" value="${htmlText((gate.bossPhases ?? [0.5]).join(', '))}"></label>
     </div>`;
   wrap.append(head);
   function previewLayout() {
-    const pillars = ['b', 'a', 's', 'red'].includes(selectedWaveGate) ? 6 : 4;
+    const pillars = gate.layout === 'open' ? 0 :
+      gate.layout === 'lanes' || ['b', 'a', 's', 'red'].includes(selectedWaveGate) ? 6 : 4;
+    if (gate.entrance) {
+      const seconds = (gate.entrance.openSeconds ?? 60) + (gate.entrance.closedSeconds ?? 30);
+      $('wave-cycle').textContent = gate.entrance.closedSeconds === 0
+        ? tr('Always open', 'مفتوح دائمًا') : tr('Repeats every ', 'يتكرر كل ') + seconds + tr(' s', ' ث');
+    }
     $('wave-layout').textContent = pillars + tr(' pillars · ', ' أعمدة · ') +
       (gate.layoutSeed == null ? tr('Random placement', 'مواضع عشوائية') :
         tr('Fixed placement #', 'مواضع ثابتة #') + gate.layoutSeed);
   }
   previewLayout();
+  $('wave-shape').onchange = e => {
+    engineData.waves[selectedWaveGate] = gate;
+    gate.layout = e.target.value;
+    previewLayout();
+  };
+  $('wave-entrance').onchange = e => {
+    engineData.waves[selectedWaveGate] = gate;
+    const [mapId, spawnId] = e.target.value.split('/');
+    if (!mapId) delete gate.entrance;
+    else gate.entrance = {...gate.entrance, mapId, spawnId};
+    renderWavesStudio();
+  };
+  if (gate.entrance) {
+    for (const field of ['open', 'closed']) {
+      $('wave-' + field).oninput = e => {
+        gate.entrance[field + 'Seconds'] = Number(e.target.value);
+        previewLayout();
+      };
+    }
+  }
   $('wave-seed').oninput = e => {
     if (e.target.value === '') delete gate.layoutSeed;
     else gate.layoutSeed = Number(e.target.value);
@@ -775,6 +885,17 @@ function renderQuestsStudio() {
           <label>${tr('Shards', 'الشظايا')}<input type="number" min="0" max="10000" data-sm="rewardShards" value="${htmlText(msg.rewardShards ?? 0)}"></label>
         ` : ''}
       </div>
+      <div class="eng-grid">
+        <label>${tr('One-time event · 16+', 'حدث لمرة واحدة · 16+')}<select data-sm="eventTrigger">
+          <option value="">${tr('Disabled', 'معطّل')}</option>${engineOptions(storyTriggers, msg.eventTrigger)}</select></label>
+        ${msg.eventTrigger ? `
+          ${msg.eventTrigger === 'map' ? `<label>${tr('Map', 'الخريطة')}<select data-sm="eventMap">
+            <option value="">—</option>${sceneChoices(msg.eventMap)}</select></label>` :
+          `<label>${tr('Target', 'الهدف')}<input type="number" min="1" max="10000" data-sm="eventTarget" value="${htmlText(msg.eventTarget ?? 1)}"></label>`}
+          <label>${tr('Gold', 'الذهب')}<input type="number" min="0" max="100000" data-sm="eventGold" value="${htmlText(msg.eventGold ?? 0)}"></label>
+          <label>${tr('Keys', 'المفاتيح')}<input type="number" min="0" max="100" data-sm="eventKeys" value="${htmlText(msg.eventKeys ?? 0)}"></label>
+          <p>${tr('Displays this message and grants rewards once per save while exploring.', 'تعرض الرسالة وتمنح المكافآت مرة لكل ملف حفظ أثناء الاستكشاف.')}</p>` : ''}
+      </div>
       <div class="eng-msg-preview" dir="${arabic ? 'rtl' : 'ltr'}">
         <div class="eng-msg-title">${htmlText(arabic ? msg.titleAr : msg.titleEn)}</div>
         <div class="eng-msg-body">${htmlText(arabic ? msg.bodyAr : msg.bodyEn)}</div>
@@ -790,6 +911,11 @@ function renderQuestsStudio() {
         return;
       }
       msg[f] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+      if (f === 'eventTrigger') {
+        if (!msg.eventTrigger) delete msg.eventTrigger;
+        renderQuestsStudio();
+        return;
+      }
       const pv = card.querySelector('.eng-msg-preview');
       if (pv) {
         pv.querySelector('.eng-msg-title').textContent = arabic ? msg.titleAr : msg.titleEn;
@@ -800,6 +926,7 @@ function renderQuestsStudio() {
     $('eng-dup-story').onclick = () => {
       engineData.systemMessages.push({...structuredClone(msg), id: 'msg_' + crypto.randomUUID(),
         inCodex: false, achievement: false});
+      delete engineData.systemMessages.at(-1).eventTrigger;
       selectedMessageIdx = engineData.systemMessages.length - 1;
       refreshEngineStudio();
     };
@@ -1083,7 +1210,13 @@ function duplicateMapLayout(id) {
   return copy;
 }
 
-function npcUsesSpawn(region, spawn) {
+function locationInUse(region, spawn) {
+  if (Object.values(engineData.waves ?? {}).some(g => g.entrance?.mapId === region &&
+      (spawn == null || g.entrance.spawnId === spawn)) ||
+      (spawn == null && engineData.systemMessages.some(m => m.eventTrigger === 'map' && m.eventMap === region))) {
+    status(tr('Move the dungeon entrance or story event first.', 'انقل مدخل الزنزانة أو حدث القصة أولاً.'), true);
+    return true;
+  }
   const entry = Object.entries(engineData.prefabs).find(([, p]) =>
     p.kind === 'npc' && p.mapId === region && (spawn == null || p.spawnId === spawn));
   if (!entry) return false;
@@ -1093,7 +1226,7 @@ function npcUsesSpawn(region, spawn) {
 
 function deleteCustomMap() {
   if (Object.hasOwn(templates, mapId)) return;
-  if (npcUsesSpawn(mapId)) return;
+  if (locationInUse(mapId)) return;
   const candidate = structuredClone(maps);
   delete candidate[mapId];
   for (const [sourceId, map] of Object.entries(candidate)) {
@@ -1108,7 +1241,7 @@ function deleteCustomMap() {
     }
     const returnGate = active().doors?.[mapId + '_gate'];
     if (returnGate?.targetMapId === sourceId && returnGate.targetSpawnId === 'from_' + mapId) {
-      if (npcUsesSpawn(sourceId, returnGate.targetSpawnId)) return;
+      if (locationInUse(sourceId, returnGate.targetSpawnId)) return;
       delete map.spawns[returnGate.targetSpawnId];
     }
   }

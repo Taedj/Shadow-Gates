@@ -89,18 +89,53 @@ class WorldMap {
     return nx * nx + ny * ny <= 1;
   }
 
+  List<SolidZone> zonesIn(double left, double top, double right, double bottom,
+      {bool terrainOnly = false}) {
+    final layer = solids;
+    return layer is ZoneChunks
+        ? layer.query(left, top, right, bottom, terrainOnly: terrainOnly) : layer;
+  }
+
+  List<SolidZone> zonesAt(double x, double y) => zonesIn(x, y, x, y);
+
+  bool blockedAt(double x, double y) => zonesAt(x, y).any((zone) => zone.covers(x, y));
+
+  bool canPlaceEntrance(WorldPosition point) {
+    final clamped = clampWalkable(point.x, point.y);
+    if (clamped.x != point.x || clamped.y != point.y || blockedAt(point.x, point.y)) return false;
+    for (final door in travelDoors) {
+      final dx = point.x - door.position.x;
+      final dy = point.y - door.position.y;
+      if (dx * dx + dy * dy <= door.radius * door.radius) return false;
+    }
+    return true;
+  }
+
+  double speedAt(double x, double y) {
+    for (final zone in zonesIn(x, y, x, y, terrainOnly: true).reversed) {
+      if (zone.surface != null && zone.containsGroundPoint(x, y)) {
+        return (speed * zone.surface!.speed).clamp(0.1, 5.0);
+      }
+    }
+    return speed;
+  }
+
   WorldPosition move(double x, double y, double nextX, double nextY) {
     final target = clampWalkable(nextX, nextY);
     if (solids.isEmpty) return target;
     // An entirely blocked map has no valid arrival. Keep the hunter stationary.
-    if (solids.any((zone) => zone.covers(x, y))) return WorldPosition(x, y);
-    return moveAroundSolids(solids, x, y, target, clampWalkable);
+    // Sliding can change direction, but cannot extend the requested travel.
+    final dx = target.x - x, dy = target.y - y;
+    final reach = math.sqrt(dx * dx + dy * dy);
+    final nearby = zonesIn(x - reach, y - reach, x + reach, y + reach);
+    if (nearby.any((zone) => zone.covers(x, y))) return WorldPosition(x, y);
+    return moveAroundSolids(nearby, x, y, target, clampWalkable);
   }
 
   // Authored arrivals may overlap solid art. Search outwards only on entry.
   WorldPosition arrival(WorldPosition spawn) {
     final start = clampWalkable(spawn.x, spawn.y);
-    bool clear(WorldPosition p) => !solids.any((zone) => zone.covers(p.x, p.y));
+    bool clear(WorldPosition p) => !blockedAt(p.x, p.y);
     if (clear(start)) return start;
     final limit = math.max(radiusX, radiusY) * 2;
     for (

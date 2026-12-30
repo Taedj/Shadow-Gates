@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/i18n/app_locale.dart';
+import '../../core/models/engine_config.dart';
 import '../design_system.dart';
 import 'hud_assets.dart';
 import 'hud_layout.dart';
@@ -111,6 +112,19 @@ class HudQuickMenu extends StatelessWidget {
         ),
     ];
 
+    final order = switch (EngineConfig.active?.menuOrder) {
+      MenuOrder.progression => ['character', 'quests', 'gates', 'forge', 'shop', 'return_city'],
+      MenuOrder.trade => ['forge', 'shop', 'character', 'quests', 'gates', 'return_city'],
+      _ => null,
+    };
+    if (order != null) {
+      rows.sort((a, b) => order.indexOf(a.id).compareTo(order.indexOf(b.id)));
+    }
+    final background = switch (EngineConfig.active?.hudTheme) {
+      HudTheme.frost => const Color(0xF008273C),
+      HudTheme.ember => const Color(0xF0331B19),
+      _ => const Color(0xF00B1222),
+    };
     final maxHeight = math.max(120.0, layout.size.height - baseRect.top - 10.0);
     final rowHeight =
         ((baseRect.height - 10.0) / 5).clamp(32.0, 44.0).toDouble();
@@ -140,7 +154,7 @@ class HudQuickMenu extends StatelessWidget {
             key: const Key('hud_quick_menu'),
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
-              color: const Color(0xF00B1222),
+              color: background,
               borderRadius: BorderRadius.circular(13),
               border: Border.all(
                 color: SgTokens.emberGold.withValues(alpha: 0.55),

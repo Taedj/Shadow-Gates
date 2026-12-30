@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "classDesigns": {
+    "warden": {"en": "Warden", "ar": "الحارس", "base": "monarch", "unlockLevel": 12, "attackPct": 15}
+  },
+  "gearSets": {
+    "dusk": {"en": "Dusk", "ar": "الغسق", "pieces": 2, "defensePct": 20}
+  },
+  "gearDesigns": {
+    "blade": {"en": "Gleam", "ar": "الوميض", "slot": "weapon", "rarity": "epic", "setId": "dusk"},
+    "ring": {"en": "Ember", "ar": "الجمر", "slot": "ring", "rarity": "epic", "setId": "dusk"}
+  },
+  "forge": {"epic": {"qualityPct": 120, "gold": 12, "shards": 1}}
+}

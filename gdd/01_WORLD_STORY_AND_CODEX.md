@@ -1,5 +1,9 @@
 # 01 — World, Story & Codex
 
+**Build 16 · Story events** · In Story → System Messages, choose a map visit or a threshold for level, Gates cleared or items crafted. The first eligible event displays during exploration after pending dialogue. Its gold and key rewards and the receipt use one save update. A full balance defers the event. [Event tests](../test/engine_sync_test.dart)
+
+**Build 16 · Journal and shortcuts** · A bilingual System Message can appear in the Codex and supply an achievement. A quest can reveal an authored gate by map and object ID. Claiming the chosen branch reveals the shortcut in the world, minimap and travel action. All destinations must remain reachable with every quest shortcut hidden.
+
 **Build 16 · NPCs and discovery** · Place an interactive NPC at a named Scene spawn, select a System Message and choose the talk radius (0.5–10, default 2). The NPC follows the spawn. Entering range displays the localized clue once per save. A missing spawn suppresses the NPC until the matching world is available. Gameplay-enabled trigger and spawn zones use the prefab ID for the zone name. A trigger replaces the proximity check. A spawn zone limits visibility. Scene landmarks support separate Arabic and English labels, discovery radius and always-visible mode. [Map format](WORLD_MAP_CONTRACT.md)
 
 > **Source files:** `lib/core/models/codex.dart`, `lib/core/systems/simulation.dart`, `lib/core/i18n/app_locale.dart`

@@ -1506,10 +1506,159 @@ async function offerStudioMerge(kind, base) {
 const lootRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 const forgeSlots = {weapon: 'سلاح', armor: 'درع', cloak: 'عباءة', relic: 'أثر', ring: 'خاتم', amulet: 'تميمة'};
 
+const designTitles = {
+  classDesigns: ['Classes', 'الفئات'], gearSets: ['Equipment sets', 'مجموعات العتاد'],
+  gearDesigns: ['Forge items', 'عناصر الحدادة']
+};
+const classBases = {assassin: 'قاتل', battlemage: 'ساحر قتال', monarch: 'ملك'};
+const craftedRarities = {epic: 'ملحمي', legendary: 'أسطوري', mythic: 'خرافي'};
+
+function validateDesigns(data, fail) {
+  for (const section of Object.keys(designTitles)) {
+    const rows = data[section] ?? {};
+    if (typeof rows !== 'object' || Array.isArray(rows) || Object.keys(rows).length > 32) fail(section);
+    for (const [id, row] of Object.entries(rows)) {
+      const check = (field, min, max) => {
+        const value = row[field] ?? min;
+        if (!Number.isInteger(value) || value < min || value > max) fail(id + '.' + field);
+      };
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(id) || id === 'constructor' ||
+          ['en', 'ar'].some(k => typeof row?.[k] !== 'string' || !row[k].trim() || row[k].length > 32)) fail(id);
+      if (section === 'classDesigns') {
+        if (!Object.hasOwn(classBases, row.base)) fail(id);
+        check('unlockLevel', 10, 200);
+        check('attackPct', 0, 100);
+      } else if (section === 'gearSets') {
+        check('pieces', 2, 6);
+        check('defensePct', 0, 100);
+      } else if (!Object.hasOwn(forgeSlots, row.slot) || !Object.hasOwn(craftedRarities, row.rarity) ||
+          (row.setId != null && !Object.hasOwn(data.gearSets ?? {}, row.setId))) fail(id);
+    }
+  }
+}
+
+function renderDesigns() {
+  const pane = $('cat-pane-designs');
+  pane.replaceChildren();
+  const defaults = {
+    classDesigns: {base: 'assassin', unlockLevel: 10, attackPct: 0},
+    gearSets: {pieces: 2, defensePct: 0},
+    gearDesigns: {rarity: 'epic', slot: 'weapon'}
+  };
+  const hints = {
+    classDesigns: ['Inherit abilities and class limits. Set the unlock level and attack bonus.',
+      'ترث الفئة القدرات والحدود. حدّد مستوى الفتح ومكافأة الهجوم.'],
+    gearSets: ['Equip different slots from the same set to gain defense.',
+      'جهّز خانات مختلفة من المجموعة نفسها لرفع الدفاع.'],
+    gearDesigns: ['Choose this item under Craft. Price and quality follow the rarity recipe.',
+      'اختر العنصر عند التصنيع. تحدد وصفة الندرة السعر والجودة.']
+  };
+  function commit() {
+    queueStudioSave('catalog');
+    renderDesigns();
+  }
+  const setPreviews = [];
+  for (const [section, title] of Object.entries(designTitles)) {
+    const rows = catalogData[section] ?? {};
+    function add(source) {
+      const id = 'def_' + crypto.randomUUID().replaceAll('-', '');
+      catalogData[section] ??= {};
+      catalogData[section][id] = structuredClone(source);
+      commit();
+    }
+    const header = document.createElement('div');
+    header.innerHTML = '<h2>' + tr(...title) + ' · 16+</h2><p>' + tr(...hints[section]) + '</p>';
+    const create = document.createElement('button');
+    create.textContent = tr('+ Add', '+ إضافة');
+    create.disabled = Object.keys(rows).length >= 32;
+    create.onclick = () => add({...defaults[section], en: '', ar: ''});
+    header.append(create);
+    pane.append(header);
+    for (const [id, row] of Object.entries(rows)) {
+      const card = document.createElement('div');
+      card.className = 'eng-card';
+      const field = (key, label, options, min, max) => {
+        const selected = row[key] ?? defaults[section][key] ?? '';
+        const input = options
+          ? '<select data-key="' + key + '">' + Object.entries(options).map(([value, text]) =>
+              '<option value="' + htmlText(value) + '"' + (value === selected ? ' selected' : '') + '>' +
+              htmlText(key === 'setId' ? text : tr(value, text)) + '</option>').join('') + '</select>'
+          : '<input data-key="' + key + '" value="' + htmlText(selected) + '" ' +
+            (min == null ? 'maxlength="32" dir="auto"' : 'type="number" min="' + min + '" max="' + max + '"') + '>';
+        return '<label>' + label + input + '</label>';
+      };
+      let fields = field('en', 'English') + field('ar', 'العربية');
+      if (section === 'classDesigns') {
+        fields += field('base', tr('Base', 'الأساس'), classBases) +
+          field('unlockLevel', tr('Level', 'المستوى'), null, 10, 200) +
+          field('attackPct', tr('Attack %', 'الهجوم ٪'), null, 0, 100);
+      } else if (section === 'gearSets') {
+        fields += field('pieces', tr('Pieces', 'القطع'), null, 2, 6) +
+          field('defensePct', tr('Defense %', 'الدفاع ٪'), null, 0, 100);
+      } else {
+        const sets = {'': tr('No set', 'بدون مجموعة')};
+        for (const [key, set] of Object.entries(catalogData.gearSets ?? {})) sets[key] = (arabic ? set.ar : set.en) || key;
+        fields += field('rarity', tr('Rarity', 'الندرة'), craftedRarities) +
+          field('slot', tr('Slot', 'الخانة'), forgeSlots) + field('setId', tr('Set', 'المجموعة'), sets);
+      }
+      card.innerHTML = '<code>' + htmlText(id) + '</code><div class="eng-grid">' + fields + '</div>';
+      const preview = document.createElement('output');
+      const refresh = () => {
+        const name = arabic ? row.ar : row.en;
+        let details;
+        if (section === 'classDesigns') details = tr(row.base, classBases[row.base]) + ' · ' +
+          tr('Level ', 'المستوى ') + (row.unlockLevel ?? 10) + ' · +' + (row.attackPct ?? 0) + '%';
+        else if (section === 'gearSets') {
+          const slots = new Set(Object.values(catalogData.gearDesigns ?? {}).filter(g => g.setId === id).map(g => g.slot));
+          details = slots.size + '/' + (row.pieces ?? 2) + tr(' slots', ' خانات') + ' · +' + (row.defensePct ?? 0) + '%';
+        } else details = tr(row.rarity, craftedRarities[row.rarity]) + ' · ' + tr(row.slot, forgeSlots[row.slot]);
+        preview.textContent = [name, details].join(' · ');
+      };
+      refresh();
+      card.oninput = e => {
+        const input = e.target;
+        const key = input.dataset.key;
+        if (!key) return;
+        if (key === 'setId' && !input.value) delete row.setId;
+        else row[key] = input.type === 'number' ? Number(input.value) : input.value;
+        refresh();
+      };
+      const copy = document.createElement('button');
+      copy.textContent = tr('Duplicate', 'نسخ');
+      copy.disabled = create.disabled;
+      copy.onclick = () => add(row);
+      const remove = document.createElement('button');
+      remove.textContent = tr('Delete', 'حذف');
+      if (section === 'gearSets') {
+        const update = () => {
+          refresh();
+          remove.disabled = Object.values(catalogData.gearDesigns ?? {}).some(g => g.setId === id);
+        };
+        setPreviews.push(update);
+        update();
+      }
+      card.onchange = e => {
+        if (section === 'gearDesigns') setPreviews.forEach(update => update());
+        if (section !== 'gearSets' || !['en', 'ar'].includes(e.target.dataset.key)) return;
+        for (const option of pane.querySelectorAll('select[data-key="setId"] option')) {
+          if (option.value === id) option.textContent = (arabic ? row.ar : row.en) || id;
+        }
+      };
+      remove.onclick = () => {
+        delete rows[id];
+        commit();
+      };
+      card.append(preview, copy, remove);
+      pane.append(card);
+    }
+  }
+}
+
 function validateCatalogDraft(data) {
   const fail = path => { throw Error(tr('Check the value for ', 'تحقق من قيمة ') + path); };
   if (data.keyPackCost != null && (!Number.isInteger(data.keyPackCost) ||
       data.keyPackCost < 1 || data.keyPackCost > 1000000)) fail('keyPackCost');
+  validateDesigns(data, fail);
   const limits = {
     gates: {unlockLevel: [0, 200, true], prevClears: [0, 1000, true], waves: [1, 20, true]},
     enemies: {baseHp: [1, 1e7], baseDmg: [0, 1e6], speed: [0.1, 25]},
@@ -1601,7 +1750,8 @@ async function commitStudioDocument(kind, base, action = {}) {
   data.revision = base.sha ? base.data.revision + 1 : 1;
   if (kind === 'engine') {
     const hasNpc = Object.values(data.prefabs).some(p => p.kind === 'npc' && p.interactive === true);
-    const needsWorld = hasNpc || data.quests.some(q => q?.enabled === true && q.revealGate != null);
+    const needsWorld = hasNpc || Object.values(data.waves ?? {}).some(g => g?.entrance != null) ||
+      data.systemMessages.some(m => m.eventTrigger === 'map') || data.quests.some(q => q?.enabled === true && q.revealGate != null);
     const worldSha = current.files.get('content/maps/world.json');
     if (needsWorld && !worldSha) {
       throw Error(tr('Publish the referenced map first.', 'انشر الخريطة المرتبطة أولاً.'));
@@ -1683,11 +1833,12 @@ function renderCatalogsStudio() {
   for (const btn of document.querySelectorAll('[data-cat-tab]')) {
     btn.setAttribute('aria-pressed', btn.dataset.catTab === catalogTab);
   }
-  for (const name of ['gates', 'enemies', 'loot', 'skills', 'locale']) {
+  for (const name of ['gates', 'enemies', 'loot', 'designs', 'skills', 'locale']) {
     const pane = $('cat-pane-' + name);
     if (pane) pane.hidden = name !== catalogTab;
   }
 
+  if (catalogTab === 'designs') renderDesigns();
   const gatesBody = $('catalog-gates-body');
   gatesBody.replaceChildren();
   for (const [key, g] of Object.entries(catalogData.gates ?? {})) {

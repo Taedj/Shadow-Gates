@@ -26,12 +26,15 @@ class EncounterWaveDef {
   }
 }
 
+enum ArenaLayout { standard, lanes, open }
+
 class EncounterDef {
   const EncounterDef({
     required this.id,
     required this.waves,
     this.bossId,
     this.layoutSeed,
+    this.layout = ArenaLayout.standard,
     this.bossPhaseThresholds = const [0.5],
   });
 
@@ -39,6 +42,8 @@ class EncounterDef {
   final List<EncounterWaveDef> waves;
   final String? bossId;
   final int? layoutSeed;
+  final ArenaLayout layout;
+
   /// Strictly descending HP ratios in `(0, 1)` where boss phase shifts fire.
   final List<double> bossPhaseThresholds;
 

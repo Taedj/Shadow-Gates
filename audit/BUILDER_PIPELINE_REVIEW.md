@@ -2,7 +2,7 @@
 
 ## Roadmap verification · 2026-12-30
 
-The local Builder and Android candidate target build 16. The delivery baseline at `6256794` uses world 74 and manifest 53. All authored examples below use isolated fixtures. The user controls publication through `publish_github.bat`.
+The local Builder and Android candidate target build 16. GitHub main `75d56c3` uses world 92 and manifest 67. Local main starts at `36ba23f`. All authored examples below use isolated fixtures. The user controls publication through `publish_github.bat`.
 
 | Operation | Result |
 | --- | --- |
@@ -11,7 +11,14 @@ The local Builder and Android candidate target build 16. The delivery baseline a
 | Combat and economy | `Unit-Tested` · A bound Storm variant produces six projectiles with authored power, sound, animation and lifetime. A recipe creates a rare weapon. Equipping, respec, key purchases and save reload after catalog rollback passed. |
 | NPCs, zones and choices | `Unit-Tested` · NPC spawn and trigger zones, safe area, one-time translated clue, both exclusive branches, prerequisite visibility, full-currency rejection, replay and rollback passed. |
 | HUD | `Unit-Tested` · Secondary order and skill labels at 844×390 Arabic and 1280×720 English. The suite also checks touch, Auto-Battle, modals, cancellation, cooldown and lifecycle behavior. |
-| Source checks | `Unit-Tested` · 454 Flutter tests, 52 simulated Builder operations, 33 game/delivery cases including stale-copy detection. Capability and delivery drift checks passed. The isolated checkout accepted world 14 with schema 6, manifest 17, catalog 5 and engine 8. Live tree comparison passed. |
+| Drafts and media | `Unit-Tested` · IndexedDB restores a copy of per-tab Studio drafts, compares loaded revisions and checks staged media digests. Standard Android media reuse preserves the complete active set on interrupted replacement. Offline reopen, retry of only missing signed media, storage failure, corrupted cache recovery and native sound rejection passed in tests. |
+| Templates and maps | `Unit-Tested` · Linked combat variants inherit blank fields and preserve overrides after retirement. Cycles block preview. The renderer groups large prop lists into 16-unit cells and keeps tilted images crossing the cell edge visible. Asset replacement invalidates cached extents. |
+| Gameplay and HUD | `Unit-Tested` · Seeded Gate and Tower layout, bound skill patterns, class caps and prerequisites, saved Forge quality, achievements and Codex. Both quest choices were replayed after save reload. The chosen quest alone reveals its optional gate. Both reference landscape sizes exercised moveable HUD anchors, collision fallback and larger labels. |
+| New map layers | `Unit-Tested` · Shared hitbox edits, undo, redo, detach, scaling and geometry conflicts. Terrain masks apply to walking and dashing. The large-map case revisits evicted cells and crosses a thin wall spanning adjacent cells. The 64 KiB world limit still applies. |
+| New gameplay | `Unit-Tested` · Timed entrance closure, stale taps, overlap rejection and position restoration. Named classes and set gear survive catalog rollback. Story events wait for capacity and pay once after reload. Phone and tablet widgets cover class selection, Forge choice, entrance confirmation, theme and menu order in Arabic and English. |
+| Source checks | `Unit-Tested` · Flutter analysis clean, 475 Flutter tests, 59 Builder tests, 46 game/delivery parity cases and 3 publisher simulations. Isolated promotion rejected stale jobs and supported retry. Earlier isolated world 92 checks decoded all 14 images offline and exercised both Sahara and Shadow Forest return trips. |
+
+**Build evidence** · `Build-Verified` · Debug `1.0.15+16` · `com.shadowgates.shadow_gates` · 175,303,986 bytes · SHA-256 `F229C6873B0D95DF40BF87D0C9332D21E770D6AC29D8E73BFFAC507EB3AAF0B8`. The Android archive passed an integrity check. Its v2 signer matches the GitHub v1.0.14 APK. ADB returned zero devices and the Android SDK has no emulator installed. The publisher's offline staging and validation passed for the current changes. [GitHub evidence](GITHUB_DELIVERY.md#single-branch-publisher)
 
 **Rollback** · Remove bindings or clear enable flags and deliver a higher compatible revision. For dev bundles, use a new revision containing the last complete payload. Keep the same quest, group and NPC IDs to preserve receipts. Build 15 uses schema 5 or earlier. A signed APK correction needs a higher version code.
 

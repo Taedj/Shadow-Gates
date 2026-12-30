@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
 import 'package:shadow_gates/core/models/enums.dart';
 import 'package:shadow_gates/core/models/engine_config.dart';
+import 'package:shadow_gates/core/models/game_catalog.dart';
 import 'package:shadow_gates/core/models/quest.dart';
 import 'package:shadow_gates/engine/game_controller.dart';
 import 'package:shadow_gates/engine/iso_projection.dart';
@@ -126,6 +128,68 @@ void main() {
     );
   });
   tearDown(SaveStore.resetForTesting);
+
+  for (final size in const [Size(844, 390), Size(1280, 720)]) {
+    for (final language in AppLanguage.values) {
+      testWidgets('choose class and Forge design at $size in ${language.name}', (tester) async {
+        addTearDown(GameCatalog.clear);
+        GameCatalog.apply(GameCatalog.parse(
+            File('test/fixtures/engine/designs.json').readAsStringSync()));
+        final controller = await pumpGame(tester, size: size, language: language);
+        final sim = controller.sim;
+        sim.level = 12;
+        sim.economy.shadowShards = 5;
+        await tester.tap(find.byKey(const Key('hud_menu')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('hud_menu_item_character')));
+        await tester.pump();
+        final label = AppLocale.isAr ? 'الحارس' : 'Warden';
+        final chip = find.textContaining(label);
+        await tester.ensureVisible(chip.first);
+        await tester.pump();
+        await tester.tap(chip.first);
+        await tester.pump();
+        expect(sim.classDesignId, 'warden');
+        await closeModal(tester);
+        await tester.tap(find.byKey(const Key('hud_menu')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('hud_menu_item_forge')));
+        await tester.pump();
+        final craft = find.text('${AppLocale.t('craft')} ▾');
+        await tester.tap(craft);
+        await pumpFrames(tester, 16);
+        expect(sim.itemsCrafted, 0);
+        await tester.tap(find.textContaining(AppLocale.isAr ? 'الوميض' : 'Gleam'));
+        await pumpFrames(tester, 16);
+        expect(sim.inventory.first.designId, 'blade');
+        expect(sim.itemsCrafted, 1);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('timed entrance and themed quick menu at $size in ${language.name}', (tester) async {
+        addTearDown(EngineConfig.clear);
+        EngineConfig.apply(EngineConfig.parse('''
+          {"schemaVersion":1,"revision":1,"hudTheme":"ember","menuOrder":"trade",
+           "waves":{"e":{"entrance":{"mapId":"city_main","spawnId":"plaza"}}}}
+        '''));
+        final controller = await pumpGame(tester, size: size, language: language);
+        expect(controller.sim.nearbyEntrance, isNotNull);
+        await tester.tap(find.byKey(const Key('hud_primary_action')));
+        await tester.pump();
+        expect(tester.widget<GateSelectPanel>(find.byType(GateSelectPanel)).entranceOnly, isTrue);
+        await tester.tap(find.byIcon(Icons.close).first);
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('hud_menu')));
+        await tester.pump();
+        final menu = tester.widget<Container>(find.byKey(const Key('hud_quick_menu')));
+        expect((menu.decoration as BoxDecoration).color, const Color(0xF0331B19));
+        final forge = tester.getCenter(find.byKey(const Key('hud_menu_item_forge')));
+        final gates = tester.getCenter(find.byKey(const Key('hud_menu_item_gates')));
+        expect(forge.dy, lessThan(gates.dy));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 
   group('Responsive HUD geometry', () {
     for (final viewport in kRequiredViewports) {

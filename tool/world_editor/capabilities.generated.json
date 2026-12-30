@@ -48,6 +48,106 @@
       "helpAr": "عيّن إطارات مستقلة للأمام والخلف والجانبين في لوحة الحركات."
     },
     {
+      "id": "prop.sharedHitbox",
+      "path": "maps.<mapId>.solids[].templateId",
+      "type": "shapeId",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Share local ground geometry across placed objects. Detach a copy to edit independently.",
+      "helpAr": "شارك شكل التصادم بين العناصر وافصل نسخة لتعديلها بمفردها."
+    },
+    {
+      "id": "map.surface",
+      "path": "maps.<mapId>.solids[].surface",
+      "type": "enum",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Paint mud, ice or grass on a closed terrain mask. The last mask wins.",
+      "helpAr": "ارسم الطين أو الجليد أو العشب داخل قناع مغلق. الأولوية لآخر قناع."
+    },
+    {
+      "id": "encounter.layout",
+      "path": "waves.<rank>.layout",
+      "type": "enum",
+      "default": "standard",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Choose the standard pillars, two lanes or an open arena.",
+      "helpAr": "اختر الأعمدة المعتادة أو صفّين أو ساحة مفتوحة."
+    },
+    {
+      "id": "encounter.entrance",
+      "path": "waves.<rank>.entrance",
+      "type": "timedEntrance",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Choose a clear spawn and set the open and closed durations in seconds.",
+      "helpAr": "اختر نقطة ظهور خالية وحدد مدتي الفتح والإغلاق بالثواني."
+    },
+    {
+      "id": "class.design",
+      "path": "classDesigns.<id>",
+      "type": "classDesign",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Set a base class, level requirement and attack bonus.",
+      "helpAr": "اختر فئة أساسية ومستوى الفتح ومكافأة الهجوم."
+    },
+    {
+      "id": "forge.design",
+      "path": "gearDesigns.<id>",
+      "type": "gearDesign",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Add a named choice to a rarity recipe and optionally select a set.",
+      "helpAr": "أضف خيارًا باسم لوصفة ندرة واختر مجموعة عند الحاجة."
+    },
+    {
+      "id": "gear.set",
+      "path": "gearSets.<id>",
+      "type": "gearSet",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Equip two to six pieces to unlock a defense bonus.",
+      "helpAr": "جهّز قطعتين إلى ست قطع لفتح مكافأة الدفاع."
+    },
+    {
+      "id": "story.event",
+      "path": "systemMessages[].eventTrigger",
+      "type": "enum",
+      "default": null,
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Show a one-time message and grant gold or keys on a map visit or progress threshold.",
+      "helpAr": "اعرض رسالة وامنح الذهب أو المفاتيح مرة واحدة عند زيارة خريطة أو تحقيق هدف."
+    },
+    {
+      "id": "hud.theme",
+      "path": "hudTheme",
+      "type": "enum",
+      "default": "standard",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Apply a theme to HUD controls and the quick menu.",
+      "helpAr": "اختر سمة لأزرار الواجهة والقائمة السريعة."
+    },
+    {
+      "id": "hud.menu",
+      "path": "menuOrder",
+      "type": "enum",
+      "default": "standard",
+      "support": "live",
+      "minBuild": "1.0.15+16",
+      "helpEn": "Place Gates, Character or Forge first in the quick menu.",
+      "helpAr": "ابدأ القائمة السريعة بالبوابات أو الشخصية أو الحدادة."
+    },
+    {
       "id": "prefab.retired",
       "path": "prefabs.<id>.retired",
       "type": "boolean",

@@ -12,19 +12,22 @@ import 'system_theme.dart';
 class GateSelectPanel extends StatelessWidget {
   const GateSelectPanel({
     super.key,
+    this.entranceOnly = false,
     required this.controller,
     required this.onClose,
   });
 
   final GameController controller;
   final VoidCallback onClose;
+  final bool entranceOnly;
 
   @override
   Widget build(BuildContext context) {
     final sim = controller.sim;
+    final entrance = entranceOnly ? sim.nearbyEntrance : null;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 800, maxHeight: 364),
+        constraints: BoxConstraints(maxWidth: entranceOnly ? 360 : 800, maxHeight: entranceOnly ? 252 : 364),
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -74,8 +77,19 @@ class GateSelectPanel extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // 4×2 grid: 7 Gate cards + Featured Endless Abyss Tower card
-              Expanded(
+              if (entranceOnly)
+                Expanded(
+                  child: entrance == null
+                      ? Center(child: Text(AppLocale.t('gate_locked')))
+                      : _GateTile(
+                          rank: entrance.rank,
+                          doorId: entrance.id,
+                          controller: controller,
+                          onClose: onClose,
+                        ),
+                )
+              else
+                Expanded(
                 child: Column(
                   children: [
                     Expanded(
@@ -133,7 +147,10 @@ class GateSelectPanel extends StatelessWidget {
 }
 
 class _GateTile extends StatelessWidget {
+  final String? doorId;
+
   const _GateTile({
+    this.doorId,
     required this.rank,
     required this.controller,
     required this.onClose,
@@ -273,6 +290,7 @@ class _GateTile extends StatelessWidget {
                       controller.send(GameCommand(
                         type: CommandType.enterGate,
                         gateRank: rank,
+                        doorId: doorId,
                       ));
                       onClose();
                     }

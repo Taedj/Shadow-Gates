@@ -1,5 +1,9 @@
 # 03 — Gates, Tower & Bestiary
 
+**Build 16 · Dungeon entrances** · Waves → rank → Dungeon entrance links one spawn per rank. Place it outside travel door radii on clear ground. The timer advances during exploration for 5–3600 seconds open and 0–3600 seconds closed, default 60 and 30. Zero closed time keeps it visible. Approach within two units and confirm the rank and cost. Stale entrance commands fail before charging. Normal menu access and instance returns still apply. Enabled encounters support standard pillars, two rows of three or an open arena.
+
+**Build 16 · Variants and arena layout** · Combat variants inherit fields from a parent of the same kind. Retiring a parent hides it from new suggestions and preserves active waves and child overrides. Cycles and missing parents block publication. An optional arena seed from 0 to 2147483647 repeats pillar placement. Clearing the seed restores randomized layouts. [Encounter fixture](../test/fixtures/engine/encounter.json)
+
 **Build 16 · Encounters** · Enable a rank separately for Gates and Tower floors. The instance pins the definition on entry. Each of 1–20 waves queues up to 100 regular enemies, in groups of 1–25. The concurrent cap is 1–40. Elites count toward the regular group. The optional mini-boss follows the group and the last wave adds the boss. Boss stage thresholds are 1–6 strictly descending HP fractions. Tower floors retain their level scaling, progression and loot. Disabling a definition restores generated waves on the next entry. [Example](../test/fixtures/engine/encounter.json)
 
 > **Source files:** `lib/core/models/enums.dart`, `lib/core/models/entity.dart`, `lib/core/systems/dungeon_generator.dart`, `lib/core/systems/simulation.dart`, `lib/engine/dungeon_painter.dart`, `lib/engine/procedural_rig.dart`

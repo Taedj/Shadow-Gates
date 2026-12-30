@@ -1,6 +1,10 @@
 # Game Builder assets and Android · 2026-12-28
 
+**2026-12-30 · Shared placement geometry** · `Unit-Tested` for attach, propagation, undo, redo, detachment, scaled ground coordinates and conflict rejection. A template belongs to the world layer. Replacing media in the same slot keeps its linked bodies. Android art alignment and touch acceptance remain `Pending`. [Placement controls](../gdd/WORLD_MAP_CONTRACT.md)
+
 **2026-12-30 · Build 16** · `Source-Verified` paths for the 14 HUD and six VFX slots previously limited to preview. The active action, class, map and equipment determine which artwork appears. Device-specific art verification is `Pending`. [Builder slots](../tool/world_editor/studio.js) · [Runtime registry](../lib/engine/world_art_assets.dart)
+
+**Local follow-up** · `Unit-Tested` · Combat variants keep inheritance through retirement. The standard debug APK source restores cached assets, reuses verified files after interruption, and stages replacement sounds together. The Studio stores document and media drafts per tab and verifies restored upload digests. [Current evidence](BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
 
 ## Asset library
 

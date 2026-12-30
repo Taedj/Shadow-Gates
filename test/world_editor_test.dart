@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
 import 'package:shadow_gates/core/models/commands.dart';
 import 'package:shadow_gates/core/models/enums.dart';
+import 'package:shadow_gates/core/models/solid_zone.dart';
 import 'package:shadow_gates/core/models/world_map_patch.dart';
 import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/game_controller.dart';
@@ -61,6 +62,56 @@ const exported = '''
 
 void main() {
   final portals = File('test/fixtures/engine/portal_routes.json').readAsStringSync();
+  test('linked shapes scale with placements and reject conflicting geometry', () {
+    final data = jsonDecode(portals);
+    final city = data['maps']['city_main'];
+    for (final index in [1, 2]) {
+      city['objects']['rock_$index'] = {
+        'position': [index * 5, 5], 'radius': 1, 'height': 2, 'scale': index, 'kind': 'rock',
+      };
+    }
+    city['solids'] = [
+      for (final index in [1, 2])
+        {'objectId': 'rock_$index', 'templateId': 'feet', 'type': 'circle',
+          'points': [[0, 1]], 'radius': 1},
+    ];
+    final map = WorldMapPatch.parsePublished(jsonEncode(data)).maps['city_main']!;
+    expect(map.solids.last.templateId, 'feet');
+    expect(map.solids.last.radius, 2);
+    expect(map.solids.last.points.first.y, 7);
+    expect(map.blockedAt(10, 8.8), isTrue);
+    city['solids'][0]['radius'] = 2;
+    expect(() => WorldMapPatch.parsePublished(jsonEncode(data)), throwsFormatException);
+  });
+
+  test('local zone pages evict, reopen, and preserve seams and terrain order', () {
+    final data = jsonDecode(portals);
+    data['schemaVersion'] = 6;
+    final city = data['maps']['city_main'];
+    city['size'] = [512, 512];
+    city['solids'] = [
+      for (var i = 0; i < 40; i++)
+        {'type': 'circle', 'points': [[(i % 20 - 10) * 16, 42 + (i ~/ 20) * 16]], 'radius': 1},
+      {'type': 'wall', 'points': [[-60, 18], [60, 18]], 'radius': 0.1},
+      {'type': 'ellipse', 'points': [[0, 0]], 'radius': 6, 'radiusY': 3, 'role': 'terrain', 'surface': 'mud'},
+      {'type': 'polygon', 'points': [[0, 0], [3, 0], [0, 3]], 'radius': 0, 'role': 'terrain', 'surface': 'ice'},
+    ];
+    final map = WorldMapPatch.parsePublished(jsonEncode(data)).maps['city_main']!;
+    final pages = map.solids as ZoneChunks;
+    for (var i = 0; i < 20; i++) {
+      expect(map.blockedAt((i - 10) * 16, 42), isTrue);
+    }
+    expect(pages.residentCount, lessThanOrEqualTo(ZoneChunks.capacity));
+    expect(map.blockedAt(-160, 42), isTrue);
+    expect(map.move(16, 15, 16, 22).y, lessThan(18));
+    expect(map.speedAt(1, 1), closeTo(map.speed * 1.35, 0.0001));
+    expect(map.speedAt(-2, 0), closeTo(map.speed * 0.55, 0.0001));
+    expect(map.speedAt(15, 0), map.speed);
+    expect(map.blockedAt(1, 1), isFalse);
+    data['schemaVersion'] = 5;
+    expect(() => WorldMapPatch.parsePublished(jsonEncode(data)), throwsFormatException);
+  });
+
   test('same-map portal snaps camera, other gates travel and return independently', () async {
     final cached = <String>[];
     final sync = WorldMapSync(
