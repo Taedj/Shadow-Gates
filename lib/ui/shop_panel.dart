@@ -94,7 +94,7 @@ class ShopPanel extends StatelessWidget {
                           _CompactShopCard(
                             title: '${AppLocale.t('hunter_pass')} ${AppLocale.t('lv')}${eco.seasonLevel}',
                             subtitle: '${AppLocale.t('gates_cleared')}: ${eco.totalGatesCleared} • XP ${(eco.seasonProgress * 100).round()}%',
-                            buttonLabel: AppLocale.t('buy_keys'),
+                            buttonLabel: AppLocale.t('buy_keys', {'cost': '${sim.keyPackCost}'}),
                             accent: SgTokens.spectralCyan,
                             onTap: () => controller.send(const GameCommand(type: CommandType.buyKeyPack)),
                           ),

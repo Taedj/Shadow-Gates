@@ -27,12 +27,16 @@ class MapLandmark {
     this.position,
     this.labelKey, {
     this.always = false,
+    this.nameEn,
+    this.nameAr,
   });
 
   final String id;
   final WorldPosition position;
   final String labelKey;
   final bool always;
+  final String? nameEn;
+  final String? nameAr;
 }
 
 class WorldMap {

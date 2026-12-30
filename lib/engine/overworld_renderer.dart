@@ -9,8 +9,59 @@ import '../core/models/world_object.dart';
 import 'iso_projection.dart';
 import 'world_art_assets.dart';
 
+class _PropChunk {
+  final indices = <int>[];
+  Rect? bounds;
+}
+
 class OverworldRenderer {
   final _paint = Paint();
+  List<WorldObject>? _indexedProps;
+  int _artRevision = -1;
+  final _chunks = <(int, int), _PropChunk>{};
+
+  // Patch lists are immutable. Store each prop once, growing its cell to
+  // cover overhanging art so even very wide or tilted images cross seams.
+  void _indexProps(List<WorldObject> props) {
+    _chunks.clear();
+    for (var i = 0; i < props.length; i++) {
+      final prop = props[i];
+      if (prop.kind == WorldObjectKind.road) continue;
+      final cell = ((prop.x / 16).floor(), (prop.y / 16).floor());
+      final chunk = _chunks.putIfAbsent(cell, _PropChunk.new);
+      final radius = prop.radius * prop.scale;
+      final depth = radius * IsoProjection.ySquash;
+      final footprint = Rect.fromLTRB(
+          -radius, -prop.height * prop.scale * 0.9 - depth, radius, depth);
+      var image = _localImageRect(prop, 1) ?? footprint;
+      if (prop.hasOrientation) {
+        image = MatrixUtils.transformRect(IsoProjection.propOrientation(prop), image);
+      }
+      final bounds = footprint.expandToInclude(image)
+          .shift(Offset(prop.x, prop.y * IsoProjection.ySquash));
+      chunk.bounds = chunk.bounds?.expandToInclude(bounds) ?? bounds;
+      chunk.indices.add(i);
+    }
+    _indexedProps = props;
+    _artRevision = WorldArtAssets.geometryRevision;
+  }
+
+  Iterable<WorldObject> _candidates(
+    List<WorldObject> props, IsoProjection projection, Rect viewport,
+  ) {
+    if (props.length < 32 || projection.scale <= 0) return props;
+    if (!identical(props, _indexedProps) || _artRevision != WorldArtAssets.geometryRevision) {
+      _indexProps(props);
+    }
+    final camera = Offset(projection.cameraX, projection.cameraY * IsoProjection.ySquash);
+    Offset unproject(Offset p) => (p - projection.center) / projection.scale + camera;
+    final view = Rect.fromPoints(unproject(viewport.topLeft), unproject(viewport.bottomRight));
+    final indices = <int>[
+      for (final chunk in _chunks.values)
+        if (chunk.bounds!.overlaps(view)) ...chunk.indices,
+    ]..sort();
+    return indices.map((index) => props[index]);
+  }
 
   void paintGround(
     Canvas canvas,
@@ -18,6 +69,7 @@ class OverworldRenderer {
     IsoProjection projection,
     String? activeRegionId, {
     WorldMap? map,
+    Iterable<TravelDoor>? doors,
   }) {
     final viewport = Offset.zero & size;
     _paint.color = const Color(0xFFFFFFFF);
@@ -193,7 +245,7 @@ class OverworldRenderer {
     );
 
     // Glowing rune beacons at travel doors so region exits are immediately visible.
-    for (final door in region.travelDoors) {
+    for (final door in doors ?? region.travelDoors) {
       final dp = projection.project(door.position.x, door.position.y);
       if (!viewport.inflate(60).contains(dp)) continue;
       final w = projection.scale * 3.8;
@@ -292,7 +344,7 @@ class OverworldRenderer {
     final props =
         objects ?? WorldCatalog.kInitialWorldContent[activeRegionId]?.objects;
     if (props == null) return;
-    for (final prop in props) {
+    for (final prop in _candidates(props, projection, viewport)) {
       if (prop.kind == WorldObjectKind.road ||
           (map != null && !map.containsTerritory(prop.x, prop.y))) {
         continue;

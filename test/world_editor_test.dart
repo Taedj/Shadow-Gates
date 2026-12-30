@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
 import 'package:shadow_gates/core/models/commands.dart';
+import 'package:shadow_gates/core/models/enums.dart';
 import 'package:shadow_gates/core/models/world_map_patch.dart';
 import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/game_controller.dart';
@@ -14,6 +15,8 @@ import 'package:shadow_gates/engine/iso_projection.dart';
 import 'package:shadow_gates/engine/overworld_renderer.dart';
 import 'package:shadow_gates/engine/save_store.dart';
 import 'package:shadow_gates/engine/world_map_sync.dart';
+import 'package:shadow_gates/ui/design_system.dart';
+import 'package:shadow_gates/ui/hud/hud_minimap.dart';
 import 'package:shadow_gates/ui/settings_panel.dart';
 
 // Exported by the browser editor after dragging the city door, moving the
@@ -133,6 +136,144 @@ void main() {
     expect(sim.overworldRegionId, 'city_main');
     expect(sim.exportSaveJson(), save);
   });
+
+  test('a Builder copy keeps its collision and travels within and back to its source', () {
+    final patch = WorldMapPatch.parsePublished(
+      File('test/fixtures/engine/duplicate_map.json').readAsStringSync(),
+    );
+    final sim = GameSimulation()..applyMapPatch(patch);
+    void travel(String id) {
+      final gate = sim.overworldMap.travelDoors.singleWhere(
+        (door) => door.id == id,
+      );
+      sim.playerX = gate.position.x;
+      sim.playerY = gate.position.y;
+      expect(sim.nearbyTravelDoor?.id, id);
+      sim.applyCommand(GameCommand(type: CommandType.travelDoor, doorId: id));
+    }
+
+    travel('to_shadow_forest');
+    travel('to_shadow_forest_copy');
+    expect(sim.overworldRegionId, 'shadow_forest_copy');
+    expect(sim.overworldMap.speed, 0.85);
+    final tree = sim.overworldObjects.singleWhere(
+      (object) => object.id == 'shadow_forest_tree',
+    );
+    expect(sim.overworldMap.solids.single.covers(tree.x, tree.y), isTrue);
+    travel('local_portal');
+    expect(sim.overworldRegionId, 'shadow_forest_copy');
+    expect((sim.playerX, sim.playerY), (0, 0));
+    travel('shadow_forest_copy_gate');
+    expect(sim.overworldRegionId, 'shadow_forest');
+    final arrival = sim.overworldMap.spawnPoints['from_shadow_forest_copy']!;
+    expect((sim.playerX, sim.playerY), (arrival.x, arrival.y));
+  });
+
+  for (final size in [const Size(844, 390), const Size(1280, 720)]) {
+    test('custom map camera, minimap and instance returns at $size', () {
+      SaveStore.resetForTesting();
+      SaveStore.configureForTesting(writer: (_, _) async => true);
+      addTearDown(SaveStore.resetForTesting);
+      final data = jsonDecode(
+        File('test/fixtures/engine/duplicate_map.json').readAsStringSync(),
+      );
+      final copy = data['maps']['shadow_forest_copy'];
+      copy['size'] = [128, 80];
+      copy['spawns']['start'] = [52, -12];
+      final patch = WorldMapPatch.parsePublished(jsonEncode(data));
+      final sim = GameSimulation()..applyMapPatch(patch);
+      final controller = GameController(simulation: sim);
+      addTearDown(controller.dispose);
+      const scale = 26.0;
+      controller.updateViewport(size.width, size.height, scale);
+
+      void travel(String id) {
+        final door = sim.overworldMap.travelDoors.singleWhere(
+          (door) => door.id == id,
+        );
+        sim.playerX = door.position.x;
+        sim.playerY = door.position.y;
+        controller.send(GameCommand(type: CommandType.travelDoor, doorId: id));
+      }
+
+      void expectCopyArrival() {
+        expect(sim.overworldRegionId, 'shadow_forest_copy');
+        expect((sim.playerX, sim.playerY), (52, -12));
+        final rightLimit = 64 - size.width / (2 * scale);
+        expect(controller.cameraSnapshot.x, closeTo(rightLimit, 1e-9));
+        expect(controller.cameraSnapshot.y, -12);
+      }
+
+      travel('to_shadow_forest');
+      travel('to_shadow_forest_copy');
+      expectCopyArrival();
+
+      // Record the actual portal rings painted on the resized minimap.
+      final painter = HudMinimapPainter(
+        sim,
+        accent: SgTokens.spectralCyan,
+        repaint: controller.frameTick,
+      );
+      final canvas = TestRecordingCanvas();
+      painter.paint(canvas, const Size.square(128));
+      final markers = canvas.invocations
+          .map((record) => record.invocation)
+          .where((call) {
+            if (call.memberName != #drawCircle) return false;
+            final paint = call.positionalArguments[2] as Paint;
+            return paint.style == PaintingStyle.stroke &&
+                paint.color.toARGB32() == SgTokens.manaCyan.toARGB32();
+          })
+          .map((call) => call.positionalArguments.first as Offset);
+      expect(markers, hasLength(2));
+      for (final gate in [const Offset(14, 12), const Offset(2, 6)]) {
+        final expected = const Offset(64, 64) + gate * 0.88;
+        expect(markers, contains(offsetMoreOrLessEquals(expected)));
+      }
+      final player = canvas.invocations
+          .map((record) => record.invocation)
+          .singleWhere((call) => call.memberName == #translate)
+          .positionalArguments;
+      expect(player[0], closeTo(64 + 52 * 0.88, 1e-9));
+      expect(player[1], closeTo(64 - 12 * 0.88, 1e-9));
+
+      controller.send(const GameCommand(type: CommandType.move, dx: 1));
+      travel('local_portal');
+      expectCopyArrival();
+      expect((sim.moveInputX, sim.moveInputY), (0, 0));
+
+      const gate = GameCommand(type: CommandType.enterGate, gateRank: GateRank.e);
+      const tower = GameCommand(type: CommandType.enterTowerFloor);
+      const exit = GameCommand(type: CommandType.returnHub);
+      controller.send(gate);
+      expect(sim.phase, GamePhase.inDungeon);
+      expect(controller.cameraSnapshot.x, 0);
+      sim.dismissStory();
+      sim.phase = GamePhase.defeat;
+      controller.send(gate);
+      expect(sim.phase, GamePhase.inDungeon);
+      controller.send(exit);
+      expectCopyArrival();
+      controller.send(tower);
+      expect(sim.phase, GamePhase.inDungeon);
+      expect(controller.cameraSnapshot.x, 0);
+      sim.enemies.clear();
+      sim.tick(0.05);
+      expect(sim.phase, GamePhase.victory);
+      expect(sim.currentTowerFloor, 2);
+      controller.send(tower);
+      expect(sim.phase, GamePhase.inDungeon);
+      controller.send(exit);
+      expectCopyArrival();
+
+      controller.applyMapPatch(WorldMapPatch.parsePublished(threeMaps));
+      expect(sim.overworldRegionId, 'city_main');
+      expect(controller.cameraSnapshot.x, 0);
+      expect(sim.overworldMap.travelDoors.any(
+        (door) => door.targetMapId == 'shadow_forest_copy',
+      ), isFalse);
+    });
+  }
 
   test('custom routes require compatible schema, safe arrivals and return', () {
     for (final mutate in <void Function(dynamic)>[
@@ -485,7 +626,10 @@ void main() {
     final sim = GameSimulation()..applyMapPatch(WorldMapPatch.parse(exported));
     final active = sim.overworldMap;
     for (final invalid in [
-      exported.replaceFirst('"schemaVersion": 1', '"schemaVersion": 6'),
+      exported.replaceFirst(
+        '"schemaVersion": 1',
+        '"schemaVersion": ${WorldMapPatch.landmarkSchema + 1}',
+      ),
       exported.replaceFirst('north_gate_arrival', 'unknown'),
       exported.replaceFirst('[6, -28]', '[0, -30]'),
       exported.replaceFirst('[8, 53]', '[0, 56]'),

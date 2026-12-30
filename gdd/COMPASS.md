@@ -40,15 +40,17 @@ Every agent working on this repository **MUST** follow these rules without excep
 
 ---
 
-> **Last Updated** · `2026-12-29`
+> **Last Updated** · `2026-12-30`
 >
 > **Active Platform Focus** · Android mobile only. See `AGENTS.md`.
+>
+> **Development roadmap** · The local build 16 source connects landmarks, NPCs and zones, Gate/Tower encounters, skill bindings, Forge/Shop settings, branching quests and HUD visuals. `Unit-Tested` evidence and remaining work are tracked by phase. Hosted rollout and device acceptance are `Pending`. [Roadmap](../task.md#builder-completion-roadmap)
 >
 > **Release workflow** · Work on `main`. The user runs [publish_github.bat](../publish_github.bat) to commit and publish game source, update Pages and release the Android debug APK. [Single branch checks](../audit/GITHUB_DELIVERY.md#single-branch-publisher)
 >
 > **Current stage** · M2.5 complete. M2.6 [map travel and Game Builder](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4) `Implemented`. M2.2 WAV recovery is `Unit-Tested` locally. M2.3 dev revision 1 and Builder are deployed and `Source-Verified`, with exact payload byte checks and passing Actions. GitHub main has no protection rule. M2.4 Android acceptance is `Pending`. Dynamic Gates remain `Planned`.
 >
-> **Builder verification** · GitHub main `cd98cb4` has world 74 and manifest 53. The local asset library is `Unit-Tested` against a copy of this configuration. Deployment and device checks are `Pending`. Use the hosted Builder for authoring. [Asset review](../audit/BUILDER_ASSET_REVIEW.md#asset-library)
+> **Builder verification** · GitHub main `6256794` serves the asset library with world 74 and manifest 53. Local map duplication and bilingual display names are `Unit-Tested`. Hosted rollout and device checks are `Pending`. Use the hosted Builder for authoring. [Map review](../audit/BUILDER_PIPELINE_REVIEW.md#map-names--2026-12-29)
 >
 > **M2.2–M2.3 delivery** · `Unit-Tested` locally and hosted bytes `Source-Verified`. Dev revision 1 serves world 68, manifest 51 and eight images; all ten payload files match their GitHub digests. Content validation and Pages Actions passed. GitHub main has no protection rule. Android playback, offline restart and A → B → A are `Pending`. [Handoff](../task.md#handoff-between-models)
 >
@@ -56,7 +58,7 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Local orientation work** · `Unit-Tested` · Scene supports X tilt, Y turn and Z roll. Master sheets support four actor views. Directional art and Android verification are `Pending`. [Orientation review](../audit/BUILDER_ASSET_REVIEW.md#three-axis-props-and-four-way-actors--2026-12-28)
 >
-> **Delivery baseline** · [v1.0.13](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.13) Android debug build 14 is the latest published and `Build-Verified` APK. World 68, manifest 51 and dev revision 1 remain published. Phone checks are `Pending`. [Delivery history](../audit/GITHUB_DELIVERY.md)
+> **Delivery baseline** · [v1.0.14](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.14) Android debug build 15 is the latest published APK. The standard feed is at world 74 and manifest 53. Dev revision 1 remains published. Phone checks are `Pending`. [Delivery history](../audit/GITHUB_DELIVERY.md)
 >
 > **Evidence labels:** `Implemented` (code exists) • `Source-Verified` (inspected/analyzed, not executed on target) • `Unit-Tested` (automated tests with mocks/unit/widget harnesses) • `Build-Verified` (build artifact produced) • `Device-Verified` (real target device run) • `Browser-Verified` (browser run) • `Production-Ready` (release-hardened) • `Blocked` (requires an unapproved decision/redesign) • `Pending` (not yet executed). `Planned` marks unstarted backlog items.
 >
@@ -68,7 +70,7 @@ Every agent working on this repository **MUST** follow these rules without excep
 
 | Track | Status | Progress | Notes |
 | :--- | :---: | :---: | :--- |
-| **Synchronized Game Engine** | `Unit-Tested` locally | 9/26 tasks (35%) · 2/10 milestones | M3.2 library actions, custom map backgrounds and M4 travel passed locally. M2 remains open for repository protection and Android acceptance. [Handoff](../task.md#handoff-between-models) |
+| **Synchronized Game Engine** | `Unit-Tested` locally | 9/26 tasks (35%) · 2/10 milestones | M3.2 library actions, custom map backgrounds, M4 travel, map duplication and bilingual names passed locally. M4 remains open for hosted and Android acceptance. M2 remains open for repository protection and Android acceptance. [Handoff](../task.md#handoff-between-models) |
 | **Core Simulation & Math** | `Unit-Tested` | █████████░ `90%` | `_rollRarity()` boundary-hardened (`R-03`), DST-safe calendar `dailyStreak` reset (`R-15`), `debugForceEpicDrop` fixed; P1 modular split pending |
 | **World / Story / Codex / Quests** | `Unit-Tested` | ████████░░ `80%` | `Q0.1–Q3.1`, Daily Trial, 7 Achievements, 8 Codex entries, 4 Story cards. Both maps support editable objects, solid zones, movement and combat rules, travel, discovery and Gate/Tower returns. |
 | **Classes / Skills / Shadow Army** | `Unit-Tested` | █████████░ `85%` | 4 Classes, 6 Sub-Evos, 6 Skill Nodes, Respec, 4-tier Shadow evolution |
@@ -133,8 +135,13 @@ Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Teste
 
 ## 5. Change Log (Newest First)
 
+**2026-12-30 · Engine roadmap.** Exercised authored map, encounter, combat, economy, quest and HUD workflows with isolated fixtures. 52 Builder tests, 12 targeted engine tests and 33 validation parity cases passed. No Android device was connected. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
+
 | Date | Summary | Touched Docs |
 | :--- | :--- | :--- |
+| `2026-12-29` | **M4.2 custom map returns** · `Unit-Tested` · Camera bounds, portal rings, player position, Gate retry and Tower returns passed. Fixed lost discoveries on quick return. 65 focused Flutter and 48 Builder tests passed. Engine progress 9/26 (35%). Updated APK and device checks `Pending`. | [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#custom-map-returns), [handoff](../task.md#handoff-between-models) |
+| `2026-12-29` | **M4.2 map names** · `Unit-Tested` · 48 Builder and 41 focused Flutter tests passed, including offline AR/EN travel, minimap labels and reset at a higher locale revision. Hosted rollout and device checks are `Pending`. | [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#map-names--2026-12-29), [handoff](../task.md#handoff-between-models) |
+| `2026-12-29` | **M4.2 map duplication** · `Unit-Tested` · 45 Builder and 18 focused Flutter tests passed. Copy preserves collision and internal portals and creates two-way source travel. Hosted duplication and device checks are `Pending`. | [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#map-duplication--2026-12-29), [handoff](../task.md#handoff-between-models) |
 | `2026-12-29` | **Single branch publisher** · `Unit-Tested` · Local main combines game and delivery histories. Dry run, three publishing simulations, 430 Flutter tests, 43 Builder tests, 23 delivery cases and Flutter analysis passed. Engine progress remains 9/26 (35%). First user-run release and device checks `Pending`. | [Publishing](../audit/GITHUB_DELIVERY.md#single-branch-publisher), [handoff](../task.md#handoff-between-models) |
 | `2026-12-29` | **M3.2 asset library** · `Unit-Tested` · Add, edit, duplicate, staged deletion, categories and custom map backgrounds. 43 Builder, 50 focused Flutter and 23 parity cases passed. Build 14 supports the map binding. Hosted rollout and device checks `Pending`. | [Review](../audit/BUILDER_ASSET_REVIEW.md#asset-library), [handoff](../task.md#handoff-between-models) |
 | `2026-12-29` | **M4 GitHub rollout** · Published Builder and Android debug v1.0.13. Pages and content validation passed. Live files match source, and authored content trees retain their prior Git IDs. | [Delivery](../audit/GITHUB_DELIVERY.md#github-builder-and-apk-v1013--2026-12-29) |

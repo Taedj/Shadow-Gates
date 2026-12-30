@@ -1,5 +1,7 @@
 # 06 — Data Schema, Commands, Multiplayer & Tooling
 
+**Build 16 · Compatible extensions** · Engine schema 1 accepts optional `skillBindings`, `hudPreset`, interactive NPC prefabs, per-rank `enabled` and `tower` flags and up to 64 enabled quests. NPCs reference a real map/spawn and unique message. The dev bundle and checkout validate the references. Catalog schema 1 adds optional `forge.<rarity>.slot` and `keyPackCost`. These features and schema 6 landmarks require dev bundles targeting build 16+. Save v1 retains `studio.<id>` and `choice.<group>` in `quests.claimedQuestIds` and `npc.<prefab>` and `result.studio.<id>` in `seenStoryIds`. IDs survive temporary content removal. [Validation cases](../test/delivery_validation_check.dart)
+
 > **Source files:** `lib/core/models/commands.dart`, `lib/core/systems/simulation.dart`, `lib/engine/save_store*.dart`, `lib/engine/ws_transport*.dart`, `server/coop_server.dart`, `server/Dockerfile`, `tool/*.py`, `test/*.dart`
 
 ---
@@ -7,6 +9,8 @@
 ## 1. Local Save Schema (`shadow_gates_save_v1` in `SharedPreferences` — `version: 1`)
 
 M2.6 keeps the active map, discovered landmarks and Gate/Tower return coordinates in memory for the session. Movement and door travel preserve the serialized profile and its save counter. A fresh simulation starts at the city origin after loading a v1 profile.
+
+Local source retains per-map discoveries during quick return to the city. Applying a world or resetting progress clears the discovery sets. This runtime correction uses the existing save and world schemas.
 Persisted through `SaveStore` (`shared_preferences`) on the host projects present in this repository (`android/`, `web/`, `windows/`). The plugin also targets iOS/Linux/macOS, but those host shells are not scaffolded or verified here. `GameController._autoSaveIfNeeded()` requests a save whenever `sim.saveVersion` advances; each request is queued, serialized, and completion-tracked (see Save Lifecycle below). Save errors are logged with `debugPrint` and exposed through `SaveStore.lastError`, `SaveStore.saveStatus`, `SaveStore.hasPendingSave`, and `GameController.saveLoadError` (never silently swallowed).
 
 ```json
@@ -147,9 +151,11 @@ Before running `build_apk.bat --no-pause`, check that `flutter.versionName` and 
 
 Use [prepare_apk_update.py](../tool/prepare_apk_update.py) to generate the [GitHub Releases index](GITHUB_CONTENT_DELIVERY_PLAN.md#apk-updates-from-github-releases) for `Taedj/Shadow-Gates`, the default repository for new debug builds. The debug title screen stores the URL in Android preferences named `apk_updates`. The `shadow_gates/apk_updates` channel downloads the APK to private cache. The debug manifest grants temporary read access through a FileProvider limited to the verified update directory. Player progress uses its existing v1 save.
 
-Local Builder and Android build 14 support same-map and cross-map gates with named arrivals in [schema 5 worlds](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5). Builds through 12 support at most schema 4. Basic placement uses schema 2, rules and basic solids use schema 3, and extended zone data uses [schema 4](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4). Build 5 reads through schema 3. The [local editor](../tool/world_editor/index.html) supports offline JSON exchange. Android debug Settings reads a selected document through the `shadow_gates/maps` channel. Ending a validated preview restores the world chosen for this session.
+Local Builder and Android build 14 support same-map and cross-map gates with named arrivals in [schema 5 worlds](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5). Builds through 12 support at most schema 4. The local **Duplicate map** action exports the existing schema 5 format with a new map ID and rewired internal portals. Basic placement uses schema 2, rules and basic solids use schema 3, and extended zone data uses [schema 4](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4). Build 5 reads through schema 3. The [local editor](../tool/world_editor/index.html) supports offline JSON exchange. Android debug Settings reads a selected document through the `shadow_gates/maps` channel. Ending a validated preview restores the world chosen for this session.
 
 Standard Android builds refresh world, assets, catalog, locale and engine data independently. The controller pins the world at play entry. The asset loader installs overrides incrementally. The [opt-in debug adapter](../lib/engine/dev_bundle_sync.dart) pins all five domains at startup and stages updates for the next launch. [Engine delivery design](GAME_ENGINE_MASTER_PLAN.md#from-github-to-android)
+
+[Map names](WORLD_MAP_CONTRACT.md#map-display-names) use the existing schema 1 `content/locale/strings.json` feed. Each `strings[map.nameKey]` entry stores `en` and `ar`. The Builder starts with an empty override set when the feed is absent. A higher revision with the override removed restores the default after refresh, including on a later cached launch. World revisions and save data are independent of these names.
 
 Asset schema 1 uses lowercase slot IDs and up to 256 entries in 128 KiB. The local Builder exports digest-named staged media paths. Android checks byte length and the optional SHA-256 before decoding. The image limit is 4 MiB and the native WAV limit is 2,000,000 bytes. A complete update removes superseded image strips. [Asset controls and verification](../audit/BUILDER_ASSET_REVIEW.md)
 
@@ -179,7 +185,7 @@ In Android debug builds from build 3, [WorldMapSync](../lib/engine/world_map_syn
 
 | Path | Purpose |
 | :--- | :--- |
-| `content/maps/world.json` | Delivery requires the two bundled maps and original spawn key sets. Custom door parsing in local source still allows missing destinations. [Route findings](../audit/BUILDER_PIPELINE_REVIEW.md#map-creation-and-travel) |
+| `content/maps/world.json` | Delivery requires both bundled maps and their original spawn IDs. Schema 5 permits additional maps and spawns. Authored gate destinations must resolve to valid arrivals. [Map contract](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5) |
 | `assets/sfx/*.wav` | 6 bundled synthesized SFX files (`slash`, `dash`, `arise`, `domain`, `crit`, `level_up`) |
 | `tool/generate_sfx.py` | Pure-Python generator for `assets/sfx/*.wav` |
 | `tool/generate_icon.py` | Pure-Python generator for all 5 Android `mipmap-*/ic_launcher.png` icons |

@@ -1,6 +1,13 @@
 import 'dart:convert';
 
+import 'achievement.dart';
+import 'encounter_contract.dart';
 import 'enums.dart';
+import 'quest.dart';
+import 'template_registry.dart';
+import 'world_map.dart';
+
+enum SkillPattern { cone, volley, burst, heal }
 
 /// Authored skill definition override from `content/gameplay/engine.json`.
 class EngineSkillDef {
@@ -9,6 +16,9 @@ class EngineSkillDef {
     this.cooldown,
     this.range,
     this.damagePct,
+    this.pattern,
+    this.labelEn,
+    this.labelAr,
     this.animState,
     this.vfxSlot,
     this.sfxClip,
@@ -18,6 +28,9 @@ class EngineSkillDef {
   final double? cooldown;
   final double? range;
   final double? damagePct;
+  final SkillPattern? pattern;
+  final String? labelEn;
+  final String? labelAr;
   final String? animState;
   final String? vfxSlot;
   final String? sfxClip;
@@ -28,6 +41,7 @@ class EnginePrefabDef {
   const EnginePrefabDef({
     required this.id,
     required this.kind,
+    this.behavior,
     this.assetSlot,
     this.hitboxRadius,
     this.baseHp,
@@ -39,6 +53,7 @@ class EnginePrefabDef {
 
   final String id;
   final String kind;
+  final String? behavior;
   final String? assetSlot;
   final double? hitboxRadius;
   final double? baseHp;
@@ -80,6 +95,16 @@ class EngineSystemMessage {
   final String bodyAr;
 }
 
+class EngineNpc {
+  const EngineNpc(this.prefab, this.map, this.spawn, this.message, this.radius);
+
+  final EnginePrefabDef prefab;
+  final String map;
+  final String spawn;
+  final EngineSystemMessage message;
+  final double radius;
+}
+
 /// Pure-Dart validated representation of `content/gameplay/engine.json`
 /// authored in the Game Engine Studio (`Prefabs & Skills`, `Waves & Bosses`,
 /// `Story & Quests`).
@@ -90,6 +115,16 @@ class EngineConfig {
     this.prefabs = const {},
     this.skills = const {},
     this.waves = const {},
+    this.encounters = const {},
+    this.towerEncounters = const {},
+    this.bindings = const {},
+    this.quests = const [],
+    this.npcs = const [],
+    this.achievements = const [],
+    this.codex = const [],
+    this.hudPreset = 'standard',
+    this.hudAnchors = const {},
+    this.largeActionLabels = false,
     this.systemMessages = const [],
   });
 
@@ -104,7 +139,68 @@ class EngineConfig {
   final Map<String, EnginePrefabDef> prefabs;
   final Map<String, EngineSkillDef> skills;
   final Map<GateRank, List<EngineWaveDef>> waves;
+  final Map<GateRank, EncounterDef> encounters;
+  final Map<GateRank, EncounterDef> towerEncounters;
+  final Map<SkillId, EngineSkillDef> bindings;
+  final List<QuestDef> quests;
+  final List<EngineNpc> npcs;
+  final List<AchievementDef> achievements;
+  final List<EngineSystemMessage> codex;
+  final String hudPreset;
+  static const secondaryActions = [
+    'dash', 'storm', 'domain', 'arise', 'auto', 'hp_potion', 'mp_potion',
+  ];
+  final Map<String, (double, double)> hudAnchors;
+  final bool largeActionLabels;
   final List<EngineSystemMessage> systemMessages;
+
+  bool get requiresBuild16 => encounters.isNotEmpty || towerEncounters.isNotEmpty ||
+      bindings.isNotEmpty || quests.isNotEmpty || npcs.isNotEmpty || hudPreset != 'standard' ||
+      achievements.isNotEmpty || codex.isNotEmpty || hudAnchors.isNotEmpty || largeActionLabels;
+
+  void checkWorld(Map<String, WorldMap> maps) {
+    resolveGateQuests(maps);
+    for (final npc in npcs) {
+      if (maps[npc.map]?.spawnPoints.containsKey(npc.spawn) != true) {
+        throw FormatException('Missing NPC spawn: ${npc.map} / ${npc.spawn}');
+      }
+    }
+  }
+
+  /// Removing all quest shortcuts must preserve each source-to-target route,
+  /// including on profiles that permanently picked the other outcome.
+  Map<String, String> resolveGateQuests(Map<String, WorldMap> maps) {
+    final locks = <String, String>{};
+    for (final quest in quests) {
+      final key = quest.revealGate;
+      if (key == null) continue;
+      if (locks.containsKey(key)) throw FormatException('Duplicate quest gate: $key');
+      locks[key] = quest.id;
+    }
+    for (final key in locks.keys) {
+      final source = key.split('/').first;
+      final door = maps[source]?.travelDoors.where((d) => '$source/${d.id}' == key).firstOrNull;
+      if (door == null || door.id != door.objectId) {
+        throw FormatException('Missing authored gate: $key');
+      }
+      final reachable = <String>{};
+      final pending = [source];
+      while (pending.isNotEmpty) {
+        final id = pending.removeLast();
+        if (!reachable.add(id)) continue;
+        for (final edge in maps[id]!.travelDoors) {
+          if (!locks.containsKey('$id/${edge.id}') &&
+              maps[edge.targetMapId]?.spawnPoints.containsKey(edge.targetSpawnId) == true) {
+            pending.add(edge.targetMapId);
+          }
+        }
+      }
+      if (!reachable.contains(door.targetMapId)) {
+        throw FormatException('Quest gate needs another route: $key');
+      }
+    }
+    return locks;
+  }
 
   static void apply(EngineConfig config) {
     active = config;
@@ -122,7 +218,7 @@ class EngineConfig {
       SkillId.storm => 'skill_storm',
       SkillId.monarchBurst => 'skill_domain',
     };
-    return skills[key];
+    return bindings[skill] ?? skills[key];
   }
 
   static GateRank? _parseRank(String key) {
@@ -130,6 +226,73 @@ class EngineConfig {
       if (rank.name == key) return rank;
     }
     return null;
+  }
+
+  static EnemyKind enemyKind(String id, EnginePrefabDef? prefab) {
+    final name = prefab?.behavior ?? id.replaceFirst(RegExp(r'^enemy\.'), '');
+    final kind = EnemyKind.values.asNameMap()[name];
+    if (kind != null) return kind;
+    if (prefab != null && prefab.behavior == null) {
+      return prefab.kind == 'boss' ? EnemyKind.boss : EnemyKind.goblin;
+    }
+    throw FormatException('Unknown enemy behavior: $id');
+  }
+
+  static EncounterDef _encounter(
+    String id,
+    Map<String, dynamic> gate,
+    Map<String, EnginePrefabDef> prefabs,
+  ) {
+    Never invalid() => throw FormatException('Invalid active encounter: $id');
+    String enemy(Object? raw, {bool? boss}) {
+      if (raw is! String || raw.isEmpty) invalid();
+      final prefab = prefabs[raw];
+      final kind = enemyKind(raw, prefab);
+      if (boss != null && kind.isBoss != boss) invalid();
+      if (prefab != null && prefab.kind != (kind.isBoss ? 'boss' : 'monster')) {
+        invalid();
+      }
+      return raw;
+    }
+
+    final rows = gate['waves'];
+    final phases = gate['bossPhases'] ?? [0.5];
+    if (rows is! List || rows.length > 20 || phases is! List ||
+        phases.isEmpty || phases.length > 6 || phases.any((v) => v is! num)) {
+      invalid();
+    }
+    final waves = <EncounterWaveDef>[];
+    for (final row in rows) {
+      if (row is! Map || row['enemies'] is! List) invalid();
+      final ids = <String>[];
+      for (final group in row['enemies'] as List) {
+        if (group is! Map) invalid();
+        final count = group['count'];
+        if (count is! int || count < 1 || count > 25 || ids.length + count > 100) invalid();
+        ids.addAll(List.filled(count, enemy(group['id'], boss: false)));
+      }
+      final cap = row['maxAlive'] ?? 8;
+      final elites = row['eliteCount'] ?? 0;
+      final mini = row['miniBossId'];
+      if (cap is! int || elites is! int || elites > ids.length) invalid();
+      waves.add(EncounterWaveDef(
+        enemyIds: List.unmodifiable(ids),
+        maxAlive: cap,
+        eliteCount: elites,
+        miniBossId: mini == null || mini == '' ? null : enemy(mini),
+      ));
+    }
+    final seed = gate['layoutSeed'];
+    if (seed != null && (seed is! int || seed < 0 || seed > 2147483647)) invalid();
+    final encounter = EncounterDef(
+      id: id,
+      layoutSeed: seed as int?,
+      waves: List.unmodifiable(waves),
+      bossId: enemy(gate['bossId'] ?? 'boss', boss: true),
+      bossPhaseThresholds: List.unmodifiable(phases.cast<num>().map((v) => v.toDouble())),
+    );
+    encounter.validate();
+    return encounter;
   }
 
   static double? _optDouble(Object? raw, double min, double max, String field) {
@@ -162,7 +325,7 @@ class EngineConfig {
     if (revision is! int || revision < 1 || revision > 2147483647) {
       throw FormatException('Invalid engine.json revision: $revision');
     }
-    for (final key in ['prefabs', 'skills', 'waves']) {
+    for (final key in ['prefabs', 'skills', 'waves', 'skillBindings']) {
       if (decoded.containsKey(key) && decoded[key] is! Map<String, dynamic>) {
         throw FormatException('Expected an object for $key.');
       }
@@ -176,19 +339,48 @@ class EngineConfig {
     final prefabs = <String, EnginePrefabDef>{};
     final rawPrefabs = decoded['prefabs'];
     if (rawPrefabs is Map<String, dynamic>) {
+      final definitions = <TemplateDef>[];
       for (final entry in rawPrefabs.entries) {
         if (entry.value is! Map<String, dynamic>) {
           throw FormatException('Expected an object for prefabs.${entry.key}.');
         }
-        final m = entry.value as Map<String, dynamic>;
-        prefabs[entry.key] = EnginePrefabDef(
+        final row = entry.value as Map<String, dynamic>;
+        final kind = _text(row, 'kind') ?? 'monster';
+        final parent = _text(row, 'inherits');
+        if (parent != null && (kind != 'monster' && kind != 'boss')) {
+          throw FormatException('Only combat prefabs inherit: ${entry.key}');
+        }
+        final natural = entry.key.replaceFirst(RegExp(r'^enemy\.'), '');
+        definitions.add(TemplateDef(
           id: entry.key,
-          kind: _text(m, 'kind') ?? 'monster',
+          kind: kind,
+          parentId: parent,
+          retired: row['retired'] == true,
+          defaults: {
+            if (parent == null && (kind == 'monster' || kind == 'boss'))
+              'behavior': EnemyKind.values.asNameMap().containsKey(natural)
+                  ? natural : (kind == 'boss' ? 'boss' : 'goblin'),
+            for (final field in row.entries)
+              if (field.value != null && field.value != '') field.key: field.value,
+          },
+        ));
+      }
+      final registry = TemplateRegistry(definitions);
+      for (final entry in definitions) {
+        if (entry.parentId != null && registry[entry.parentId!]?.kind != entry.kind) {
+          throw FormatException('Incompatible prefab parent: ${entry.id}');
+        }
+        final m = registry.resolveInstance(TemplateInstance(id: entry.id, templateId: entry.id));
+        final key = entry.id;
+        prefabs[key] = EnginePrefabDef(
+          id: key,
+          kind: entry.kind,
+          behavior: _text(m, 'behavior'),
           assetSlot: _text(m, 'assetSlot'),
-          hitboxRadius: _optDouble(m['hitboxRadius'], 0.05, 8, 'prefabs.${entry.key}.hitboxRadius'),
-          baseHp: _optDouble(m['baseHp'], 1, 1e6, 'prefabs.${entry.key}.baseHp'),
-          baseDmg: _optDouble(m['baseDmg'], 0, 1e5, 'prefabs.${entry.key}.baseDmg'),
-          speed: _optDouble(m['speed'], 0.1, 25, 'prefabs.${entry.key}.speed'),
+          hitboxRadius: _optDouble(m['hitboxRadius'], 0.05, 8, 'prefabs.$key.hitboxRadius'),
+          baseHp: _optDouble(m['baseHp'], 1, 1e6, 'prefabs.$key.baseHp'),
+          baseDmg: _optDouble(m['baseDmg'], 0, 1e5, 'prefabs.$key.baseDmg'),
+          speed: _optDouble(m['speed'], 0.1, 25, 'prefabs.$key.speed'),
           vfxSlot: _text(m, 'vfxSlot'),
           sfxClip: _text(m, 'sfxClip'),
         );
@@ -203,8 +395,15 @@ class EngineConfig {
           throw FormatException('Expected an object for skills.${entry.key}.');
         }
         final m = entry.value as Map<String, dynamic>;
+        final pattern = SkillPattern.values.asNameMap()[m['pattern']];
+        if (m['pattern'] != null && pattern == null) {
+          throw FormatException('Unknown skill pattern: ${entry.key}');
+        }
         skills[entry.key] = EngineSkillDef(
           id: entry.key,
+          pattern: pattern,
+          labelEn: m['labelEn'] is String ? m['labelEn'] : null,
+          labelAr: m['labelAr'] is String ? m['labelAr'] : null,
           cooldown: _optDouble(m['cooldown'], 0.15, 60, 'skills.${entry.key}.cooldown'),
           range: _optDouble(m['range'], 0.5, 25, 'skills.${entry.key}.range'),
           damagePct: _optDouble(m['damagePct'], 0, 2000, 'skills.${entry.key}.damagePct'),
@@ -215,13 +414,53 @@ class EngineConfig {
       }
     }
 
+    final bindings = <SkillId, EngineSkillDef>{};
+    final rawBindings = decoded['skillBindings'] as Map<String, dynamic>?;
+    for (final entry in (rawBindings ?? <String, dynamic>{}).entries) {
+      final slot = SkillId.values.asNameMap()[entry.key];
+      final skill = skills[entry.value];
+      if (slot == null || skill == null || skill.id.isEmpty ||
+          (slot == SkillId.dash && skill.pattern != null) ||
+          bindings.containsValue(skill)) {
+        throw FormatException('Invalid skill binding: ${entry.key}');
+      }
+      bindings[slot] = skill;
+    }
+    final hudPreset = decoded['hudPreset'] ?? 'standard';
+    if (hudPreset != 'standard' && hudPreset != 'reversed') {
+      throw const FormatException('Invalid HUD preset.');
+    }
+    final anchors = <String, (double, double)>{};
+    final rawAnchors = decoded['hudAnchors'] ?? <String, dynamic>{};
+    final largeLabels = decoded['largeActionLabels'] ?? false;
+    if (rawAnchors is! Map<String, dynamic> || largeLabels is! bool) {
+      throw const FormatException('Invalid HUD settings.');
+    }
+    for (final entry in rawAnchors.entries) {
+      final point = entry.value;
+      if (!const ['primary', 'joystick', ...secondaryActions].contains(entry.key) ||
+          point is! List || point.length != 2 ||
+          point.any((v) => v is! num || !v.isFinite || v < 0 || v > 1)) {
+        throw FormatException('Invalid HUD anchor: ${entry.key}');
+      }
+      anchors[entry.key] = ((point[0] as num).toDouble(), (point[1] as num).toDouble());
+    }
     final waves = <GateRank, List<EngineWaveDef>>{};
+    final encounters = <GateRank, EncounterDef>{};
+    final tower = <GateRank, EncounterDef>{};
     final rawWaves = decoded['waves'];
     if (rawWaves is Map<String, dynamic>) {
       for (final entry in rawWaves.entries) {
         final rank = _parseRank(entry.key);
-        if (rank == null || entry.value is! Map<String, dynamic>) continue;
+        if (entry.value is! Map<String, dynamic>) continue;
         final gateObj = entry.value as Map<String, dynamic>;
+        if (gateObj['enabled'] == true || gateObj['tower'] == true) {
+          if (rank == null) throw FormatException('Unknown rank: ${entry.key}');
+          final encounter = _encounter(entry.key, gateObj, prefabs);
+          if (gateObj['enabled'] == true) encounters[rank] = encounter;
+          if (gateObj['tower'] == true) tower[rank] = encounter;
+        }
+        if (rank == null) continue;
         final rawList = gateObj['waves'];
         if (rawList is! List) continue;
         final parsedList = <EngineWaveDef>[];
@@ -260,31 +499,156 @@ class EngineConfig {
     }
 
     final messages = <EngineSystemMessage>[];
+    final achievements = <AchievementDef>[];
+    final codex = <EngineSystemMessage>[];
     final rawMessages = decoded['systemMessages'];
     if (rawMessages is List) {
       for (final item in rawMessages) {
         if (item is! Map<String, dynamic>) continue;
         final id = item['id'];
-        if (id is! String || id.isEmpty) continue;
+        if (id is! String || id.isEmpty) {
+          if (item['inCodex'] == true || item['achievement'] == true) {
+            throw const FormatException('Missing journal ID.');
+          }
+          continue;
+        }
         final title = _text(item, 'titleEn') ?? id;
         final body = _text(item, 'bodyEn') ?? '';
-        messages.add(EngineSystemMessage(
+        final message = EngineSystemMessage(
           id: id,
           titleEn: title,
           titleAr: _text(item, 'titleAr') ?? title,
           bodyEn: body,
           bodyAr: _text(item, 'bodyAr') ?? body,
-        ));
+        );
+        messages.add(message);
+        if (item['inCodex'] != true && item['achievement'] != true) continue;
+        if (!RegExp(r'^[A-Za-z0-9_.-]{1,64}$').hasMatch(id) ||
+            rawMessages.where((m) => m is Map && m['id'] == id).length != 1 ||
+            ['titleEn', 'titleAr', 'bodyEn', 'bodyAr'].any((key) =>
+                _text(item, key)?.trim().isNotEmpty != true)) {
+          throw FormatException('Invalid journal entry: $id');
+        }
+        if (item['inCodex'] == true) codex.add(message);
+        if (item['achievement'] == true) {
+          final metric = AchievementMetric.values.asNameMap()[item['metric']];
+          final target = item['targetCount'] ?? 1;
+          final shards = item['rewardShards'] ?? 0;
+          final crystals = item['rewardCrystals'] ?? 0;
+          if (metric == null || target is! int || target < 1 || target > 10000 ||
+              shards is! int || shards < 0 || shards > 10000 ||
+              crystals is! int || crystals < 0 || crystals > 10000) {
+            throw FormatException('Invalid achievement: $id');
+          }
+          achievements.add(AchievementDef(
+            id: 'studio.$id',
+            metric: metric,
+            target: target,
+            rewardCrystals: crystals,
+            rewardShards: shards,
+            titleEn: message.titleEn,
+            titleAr: message.titleAr,
+            bodyEn: message.bodyEn,
+            bodyAr: message.bodyAr,
+          ));
+        }
       }
     }
 
+    final npcs = <EngineNpc>[];
+    for (final prefab in prefabs.values) {
+      final source = rawPrefabs[prefab.id] as Map<String, dynamic>;
+      if (prefab.kind != 'npc' || source['interactive'] != true) continue;
+      final map = _text(source, 'mapId');
+      final spawn = _text(source, 'spawnId');
+      final message = messages.where((m) => m.id == source['messageId']);
+      if (npcs.length >= 32 || !RegExp(r'^[a-zA-Z0-9_.-]{1,64}$').hasMatch(prefab.id) ||
+          map == null || map.isEmpty || spawn == null || spawn.isEmpty ||
+          message.length != 1) {
+        throw FormatException('Invalid NPC: ${prefab.id}');
+      }
+      npcs.add(EngineNpc(prefab, map, spawn, message.single,
+          _optDouble(source['talkRadius'], 0.5, 10, 'talkRadius') ?? 2));
+    }
     return EngineConfig(
       schemaVersion: schemaVersion,
       revision: revision,
       prefabs: Map.unmodifiable(prefabs),
       skills: Map.unmodifiable(skills),
       waves: Map.unmodifiable(waves),
+      encounters: Map.unmodifiable(encounters),
+      towerEncounters: Map.unmodifiable(tower),
+      bindings: Map.unmodifiable(bindings),
+      npcs: List.unmodifiable(npcs),
+      achievements: List.unmodifiable(achievements),
+      codex: List.unmodifiable(codex),
+      hudPreset: hudPreset,
+      hudAnchors: Map.unmodifiable(anchors),
+      largeActionLabels: largeLabels,
+      quests: _parseQuests(decoded['quests'] ?? const [], messages),
       systemMessages: List.unmodifiable(messages),
     );
+  }
+
+  static List<QuestDef> _parseQuests(List rows, List<EngineSystemMessage> messages) {
+    final quests = <QuestDef>[];
+    final ids = <String>{};
+    final identifier = RegExp(r'^[A-Za-z0-9_.-]{1,64}$');
+    for (final row in rows) {
+      // Unbound drafts predate runtime support and remain inert.
+      if (row is! Map<String, dynamic> || row['enabled'] != true) continue;
+      Never invalid(String key) => throw FormatException('Invalid quest ${row['id']} · $key');
+      String name(String key) {
+        final value = row[key];
+        if (value is! String || !identifier.hasMatch(value)) invalid(key);
+        return value;
+      }
+      String text(String key, int limit) {
+        final value = row[key];
+        if (value is! String || value.trim().isEmpty || value.length > limit) invalid(key);
+        return value.trim();
+      }
+      int amount(String key, int limit, {int min = 0}) {
+        final value = row[key] ?? 0;
+        if (value is! int || value < min || value > limit) invalid(key);
+        return value;
+      }
+      final id = name('id');
+      final metric = QuestMetric.values.asNameMap()[row['metric']];
+      if (metric == null) invalid('metric');
+      if (quests.length >= 64 || !ids.add(id)) invalid('id');
+      final message = row['messageId'] == null ? null : name('messageId');
+      if (message != null && messages.where((m) => m.id == message).length != 1) {
+        invalid('messageId');
+      }
+      final requiredId = row['requiresQuest'] == null ? null : name('requiresQuest');
+      final group = row['choiceGroup'] == null ? null : name('choiceGroup');
+      // Requiring an earlier entry makes cycles impossible.
+      if (requiredId != null && !quests.any((q) => q.id == 'studio.$requiredId' &&
+          (group == null || q.choiceGroup != group))) {
+        invalid('requiresQuest');
+      }
+      quests.add(QuestDef(
+        id: 'studio.$id',
+        code: '+${quests.length + 1}',
+        titleEn: text('titleEn', 64),
+        titleAr: text('titleAr', 64),
+        objectiveEn: text('objectiveEn', 160),
+        objectiveAr: text('objectiveAr', 160),
+        metric: metric,
+        target: amount('targetCount', 1000, min: 1),
+        rewardGold: amount('rewardGold', 1000000),
+        rewardShards: amount('rewardShards', 10000),
+        rewardKeys: amount('rewardKeys', 100),
+        rewardCrystals: 0,
+        rewardSilver: 0,
+        rewardXp: 0,
+        messageId: message,
+        revealGate: _text(row, 'revealGate'),
+        requiresQuest: requiredId == null ? null : 'studio.$requiredId',
+        choiceGroup: group,
+      ));
+    }
+    return List.unmodifiable(quests);
   }
 }

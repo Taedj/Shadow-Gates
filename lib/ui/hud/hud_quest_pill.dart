@@ -32,7 +32,7 @@ class HudQuestPill extends StatelessWidget {
     final visualRect = layout.questPillRect;
 
     QuestDef? activeQuest;
-    for (final quest in QuestDef.catalog) {
+    for (final quest in sim.availableQuests) {
       if (sim.claimedQuestIds.contains(quest.id)) continue;
       activeQuest = quest;
       break;
@@ -44,13 +44,13 @@ class HudQuestPill extends StatelessWidget {
     String? description;
     if (activeQuest != null) {
       final current = sim.questProgress(activeQuest).clamp(0, activeQuest.target);
-      title = AppLocale.t('${activeQuest.id}_title');
+      title = sim.questTitle(activeQuest);
       progress = AppLocale.t('hud_quest_progress', {
         'c': '$current',
         't': '${activeQuest.target}',
       });
       claimable = current >= activeQuest.target;
-      description = AppLocale.t('${activeQuest.id}_desc');
+      description = sim.questObjective(activeQuest);
     } else if (sim.dailyTrialReady) {
       title = AppLocale.t('hud_quest_daily');
       progress = '';

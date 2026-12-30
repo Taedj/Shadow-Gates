@@ -5,6 +5,7 @@ import '../i18n/app_locale.dart';
 import '../models/achievement.dart';
 import '../models/commands.dart';
 import '../models/economy.dart';
+import '../models/encounter_contract.dart';
 import '../models/entity.dart';
 import '../models/engine_config.dart';
 import '../models/enums.dart';
@@ -12,6 +13,7 @@ import '../models/game_catalog.dart';
 import '../models/item.dart';
 import '../models/quest.dart';
 import '../models/shadow_unit.dart';
+import '../models/solid_zone.dart';
 import '../models/stats.dart';
 import '../models/world.dart';
 import '../models/world_content.dart';
@@ -22,7 +24,7 @@ import 'dungeon_generator.dart';
 
 class GameSimulation {
   GameSimulation({int seed = 42}) : _rng = Random(seed) {
-    _resetOverworld();
+    _moveToCitySpawn();
     _ensureDailyReset();
     _seedStarterGear();
     _recomputeDerived();
@@ -42,14 +44,16 @@ class GameSimulation {
   WorldMap get _overworldMap => _mapFor(_overworldMapId)!;
   /// Returns the player directly to Main City's starting spawn point.
   void resetOverworldPositionToCity() {
-    _resetOverworld();
+    _moveToCitySpawn();
     returnToHub();
   }
 
   /// Instance combat is always enabled. Each overworld map owns its rule.
   bool get canUseCombatActions =>
       phase == GamePhase.inDungeon ||
-      (phase == GamePhase.hub && _overworldMap.combat);
+      (phase == GamePhase.hub && _overworldMap.combat &&
+       !_overworldMap.solids.any((zone) => zone.gameplay &&
+           zone.role == ZoneRole.noCombat && zone.overlapsHunter(playerX, playerY)));
 
   // Manual steering owns movement until release, then Auto-Battle waits briefly.
   bool _manualMoveHeld = false;
@@ -88,6 +92,8 @@ class GameSimulation {
   void applyMapPatch(WorldMapPatch? patch) {
     if (phase != GamePhase.hub) return;
     _mapPatch = patch;
+    _gateRulesSource = null;
+    _gateRules = const {};
     _discoveredLandmarks.clear();
     if (_mapFor(_overworldMapId) == null) _overworldMapId = cityMapId;
     final startId = worldMaps[_overworldMapId]?.spawnPoints.keys.first ?? 'start';
@@ -103,15 +109,73 @@ class GameSimulation {
         (_discoveredLandmarks[_overworldMap.id]?.contains(marker.id) ?? false),
   );
 
+  bool _insideNpcZones(EngineNpc npc, ZoneRole role, {required bool fallback}) {
+    var matched = false;
+    for (final zone in _overworldMap.solids) {
+      if (!zone.gameplay || zone.role != role || zone.name != npc.prefab.id) continue;
+      matched = true;
+      if (zone.overlapsHunter(playerX, playerY)) return true;
+    }
+    return !matched && fallback;
+  }
+
+  Iterable<({EngineNpc npc, WorldPosition point})> get visibleNpcs sync* {
+    for (final npc in EngineConfig.active?.npcs ?? const <EngineNpc>[]) {
+      if (npc.map != _overworldMapId) continue;
+      final point = _overworldMap.spawnPoints[npc.spawn];
+      if (point != null && _insideNpcZones(npc, ZoneRole.spawnZone, fallback: true)) {
+        yield (npc: npc, point: point);
+      }
+    }
+  }
+
+  void _checkNpcDialogue() {
+    for (final entry in visibleNpcs) {
+      final npc = entry.npc;
+      final id = 'npc.${npc.prefab.id}';
+      if (seenStoryIds.contains(id) || !_insideNpcZones(npc, ZoneRole.trigger,
+          fallback: _within(entry.point, npc.radius))) {
+        continue;
+      }
+      final message = npc.message;
+      _triggerStoryOnce(id, AppLocale.isAr ? message.titleAr : message.titleEn,
+          AppLocale.isAr ? message.bodyAr : message.bodyEn);
+      _stopMovement();
+      saveVersion++;
+      break;
+    }
+  }
+
   bool _within(WorldPosition position, double radius) {
     final dx = position.x - playerX;
     final dy = position.y - playerY;
     return dx * dx + dy * dy <= radius * radius;
   }
 
+  EngineConfig? _gateRulesSource;
+  Map<String, String> _gateRules = const {};
+
+  bool isGateVisible(String objectId) {
+    final config = EngineConfig.active;
+    if (!identical(config, _gateRulesSource)) {
+      _gateRulesSource = config;
+      try {
+        _gateRules = config?.resolveGateQuests(_mapPatch?.maps ?? worldMaps) ?? const {};
+      } on FormatException {
+        // Independent feeds can briefly disagree. Preserve a route home.
+        _gateRules = const {};
+      }
+    }
+    final quest = _gateRules['$_overworldMapId/$objectId'];
+    return quest == null || claimedQuestIds.contains(quest);
+  }
+
+  Iterable<TravelDoor> get visibleTravelDoors =>
+      _overworldMap.travelDoors.where((door) => isGateVisible(door.objectId));
+
   TravelDoor? get nearbyTravelDoor {
     if (phase != GamePhase.hub || paused) return null;
-    for (final door in _overworldMap.travelDoors) {
+    for (final door in visibleTravelDoors) {
       if (_within(door.position, door.radius)) return door;
     }
     return null;
@@ -132,7 +196,7 @@ class GameSimulation {
     _stopMovement();
   }
 
-  void _resetOverworld() {
+  void _moveToCitySpawn() {
     _overworldMapId = cityMapId;
     final spawn = _overworldMap.spawnPoints[startingSpawnId]!;
     final arrival = _overworldMap.arrival(spawn);
@@ -140,7 +204,6 @@ class GameSimulation {
     playerY = arrival.y;
     _stopMovement();
     _overworldReturnPosition = null;
-    _discoveredLandmarks.clear();
   }
 
   // Game phase & arena
@@ -160,6 +223,7 @@ class GameSimulation {
   double facingX = 1;
   double facingY = 0;
   static const double _dashDuration = 0.2;
+  double? _dashRange;
   double dashTimer = 0;
   double dashDirX = 1;
   double dashDirY = 0;
@@ -184,6 +248,12 @@ class GameSimulation {
 
   /// Runtime-only animation state emitted on skill casts/dash/arise for master sprite sheets.
   String? playerActionState;
+  final List<CombatEffect> combatEffects = [];
+
+  void _effect(String slot, double x, double y, double size) {
+    if (combatEffects.length >= 32) combatEffects.removeAt(0);
+    combatEffects.add(CombatEffect(slot, x, y, size));
+  }
   double playerActionTimer = 0;
   double playerActionElapsed = 0;
 
@@ -208,8 +278,16 @@ class GameSimulation {
   /// Earned rank, including ranks temporarily inactive under a lower cap.
   int skillRank(SkillNode node) => skillRanks[node] ?? 0;
 
-  int effectiveSkillRank(SkillNode node) =>
-      min(skillRank(node), skillMaxRank(node));
+  int classSkillLimit(SkillNode node) =>
+      GameCatalog.active?.skills[node.name]?.classCaps[hunterClass] ?? skillMaxRank(node);
+
+  int effectiveSkillRank(SkillNode node) => min(skillRank(node), classSkillLimit(node));
+
+  // Prerequisites apply to future purchases. Already-earned ranks remain usable.
+  SkillNode? missingPrerequisite(SkillNode node) {
+    final parent = GameCatalog.active?.skills[node.name]?.requiresNode;
+    return parent != null && skillRank(parent) == 0 ? parent : null;
+  }
 
   int get masteryXpToNext => 120 + masteryRank * 45;
   double get masteryAttackBonus => masteryRank * 0.002;
@@ -268,6 +346,11 @@ class GameSimulation {
   final Map<String, RemoteHunter> remoteHunters = {};
   int _bossPatternIndex = 0;
   bool _bossEnragedBannerShown = false;
+  EngineConfig? _gateConfig;
+  EncounterDef? get _encounter => inTowerMode
+      ? _gateConfig?.towerEncounters[currentRank]
+      : _gateConfig?.encounters[currentRank];
+  int _spawnCursor = 0;
 
   // Ordered Quest Book tracking
   int nodesGathered = 0;
@@ -277,6 +360,33 @@ class GameSimulation {
   int itemsCrafted = 0;
   int dcGatesCleared = 0;
   final Set<String> claimedQuestIds = {};
+
+  List<QuestDef> get availableQuests {
+    final extra = EngineConfig.active?.quests;
+    if (extra == null || extra.isEmpty) return QuestDef.catalog;
+    return [
+      ...QuestDef.catalog,
+      for (final q in extra)
+        if (claimedQuestIds.contains(q.id) ||
+            ((q.requiresQuest == null || claimedQuestIds.contains(q.requiresQuest)) &&
+             (q.choiceGroup == null || !claimedQuestIds.contains('choice.${q.choiceGroup}'))))
+          q,
+    ];
+  }
+
+  String questTitle(QuestDef q) =>
+      (AppLocale.isAr ? q.titleAr : q.titleEn) ?? AppLocale.t('${q.id}_title');
+
+  String questObjective(QuestDef q) =>
+      (AppLocale.isAr ? q.objectiveAr : q.objectiveEn) ?? AppLocale.t('${q.id}_desc');
+
+  String questRewards(QuestDef q) => [
+    if (q.rewardSilver > 0) '+${q.rewardSilver}${AppLocale.t('silver_short')}',
+    if (q.rewardGold > 0) '+${q.rewardGold}${AppLocale.t('gold_short')}',
+    if (q.rewardCrystals > 0) '+${q.rewardCrystals}${AppLocale.t('crystals_short')}',
+    if (q.rewardShards > 0) '+${q.rewardShards} ${AppLocale.t('shards')}',
+    if (q.rewardKeys > 0) '+${q.rewardKeys}${AppLocale.t('keys_short')}',
+  ].join(' ');
 
   int questProgress(QuestDef q) => switch (q.metric) {
     QuestMetric.gatherNodes => nodesGathered,
@@ -373,7 +483,13 @@ class GameSimulation {
     AchievementMetric.itemsCrafted => itemsCrafted,
   };
 
-  bool get hasClaimableAchievement => AchievementDef.catalog.any(
+  List<AchievementDef> get achievements {
+    final extra = EngineConfig.active?.achievements;
+    if (extra == null || extra.isEmpty) return AchievementDef.catalog;
+    return [...AchievementDef.catalog, ...extra];
+  }
+
+  bool get hasClaimableAchievement => achievements.any(
     (a) =>
         !claimedAchievementIds.contains(a.id) &&
         achievementProgress(a) >= a.target,
@@ -382,7 +498,7 @@ class GameSimulation {
   bool get hasClaimableQuest =>
       dailyTrialReady ||
       hasClaimableAchievement ||
-      QuestDef.catalog.any(
+      availableQuests.any(
         (q) => !claimedQuestIds.contains(q.id) && questProgress(q) >= q.target,
       );
 
@@ -860,6 +976,7 @@ class GameSimulation {
   }
 
   void _enterDungeon() {
+    combatEffects.clear();
     if (phase == GamePhase.hub) {
       _overworldReturnPosition = WorldPosition(playerX, playerY);
     }
@@ -870,6 +987,7 @@ class GameSimulation {
   }
 
   void enterTowerFloor() {
+    _gateConfig = EngineConfig.active;
     inTowerMode = true;
     currentRank = currentTowerFloor >= 15
         ? GateRank.red
@@ -878,7 +996,8 @@ class GameSimulation {
               : (currentTowerFloor >= 6
                     ? GateRank.a
                     : (currentTowerFloor >= 3 ? GateRank.c : GateRank.e)));
-    layout = DungeonGenerator.generate(currentRank);
+    layout = DungeonGenerator.generate(currentRank,
+        waveCount: _encounter?.waves.length, seed: _encounter?.layoutSeed);
     _enterDungeon();
     currentWave = 1;
     comboCount = 0;
@@ -909,6 +1028,11 @@ class GameSimulation {
       s.y = playerY + (_rng.nextDouble() - 0.5) * 2.0;
     }
 
+    if (_encounter != null) {
+      _spawnWave(currentWave);
+      _banner(AppLocale.t('b_tower_entered', {'f': '$currentTowerFloor'}));
+      return;
+    }
     final scale = 0.8 + currentTowerFloor * 0.28;
     final count = 3 + min(6, currentTowerFloor ~/ 2);
     for (var i = 0; i < count; i++) {
@@ -980,7 +1104,12 @@ class GameSimulation {
       economy.gateKeys -= rank.keyCost;
     }
     currentRank = rank;
-    layout = DungeonGenerator.generate(rank);
+    _gateConfig = EngineConfig.active;
+    layout = DungeonGenerator.generate(
+      rank,
+      waveCount: _gateConfig?.encounters[rank]?.waves.length,
+      seed: _gateConfig?.encounters[rank]?.layoutSeed,
+    );
     _enterDungeon();
     currentWave = 1;
     comboCount = 0;
@@ -1033,6 +1162,8 @@ class GameSimulation {
   }
 
   void returnToHub() {
+    combatEffects.clear();
+    _gateConfig = null;
     if (phase != GamePhase.hub) {
       playerX = _overworldReturnPosition?.x ?? 0;
       playerY = _overworldReturnPosition?.y ?? 0;
@@ -1051,7 +1182,54 @@ class GameSimulation {
     playerMp = derived.maxMp;
   }
 
+  void _fillAuthoredWave() {
+    final config = _gateConfig;
+    final encounter = _encounter;
+    if (encounter == null || config == null) return;
+    final wave = encounter.waves[currentWave - 1];
+    final regular = wave.enemyIds.length;
+    final mini = wave.miniBossId;
+    final last = currentWave == encounter.waves.length;
+    final count = regular + (mini == null ? 0 : 1) + (last ? 1 : 0);
+    while (enemies.length < wave.maxAlive && _spawnCursor < count) {
+      final i = _spawnCursor++;
+      final boss = last && i == count - 1;
+      final String id;
+      final EnemyTier tier;
+      if (boss) {
+        id = encounter.bossId!;
+        tier = currentRank == GateRank.red ? EnemyTier.sovereign : EnemyTier.boss;
+      } else if (i == regular) {
+        id = mini!;
+        tier = EnemyTier.miniBoss;
+      } else {
+        id = wave.enemyIds[i];
+        tier = i < wave.eliteCount ? EnemyTier.elite : EnemyTier.normal;
+      }
+      final prefab = config.prefabs[id];
+      final kind = EngineConfig.enemyKind(id, prefab);
+      final angle = i * 2.399963 + _rng.nextDouble() * 0.25;
+      final distance = 5.2 + _rng.nextDouble() * 1.6;
+      _spawnEnemy(
+        kind,
+        boss ? 0 : cos(angle) * distance,
+        boss ? -layout.halfHeight + 2.5 : sin(angle) * distance,
+        (inTowerMode ? 0.8 + currentTowerFloor * 0.28 : currentRank.difficulty) *
+            (boss ? 1.15 : 1),
+        level: currentRank.recommendedLevel + currentWave - (boss ? 0 : 1),
+        tier: tier,
+        prefab: prefab,
+      );
+      if (boss) _banner(AppLocale.t('b_boss_detected'));
+    }
+  }
+
   void _spawnWave(int wave) {
+    if (_encounter != null) {
+      _spawnCursor = 0;
+      _fillAuthoredWave();
+      return;
+    }
     final isBossWave = wave == layout.totalWaves;
     final diff = layout.rank.difficulty;
     final count = isBossWave ? 3 : (4 + wave + (layout.rank.index ~/ 2));
@@ -1131,6 +1309,7 @@ class GameSimulation {
     double diff, {
     int? level,
     EnemyTier? tier,
+    EnginePrefabDef? prefab,
   }) {
     final isRedAffix = layout.rank == GateRank.red;
     final resolvedLevel = level ?? layout.rank.recommendedLevel;
@@ -1154,9 +1333,9 @@ class GameSimulation {
         ? 1.30
         : 1.0;
     final enemyOverride = GameCatalog.active?.enemies[kind.name];
-    final baseHp = enemyOverride?.baseHp ?? kind.baseHp;
-    final baseDmg = enemyOverride?.baseDmg ?? kind.baseDamage;
-    final baseSpd = enemyOverride?.speed ?? kind.baseSpeed;
+    final baseHp = prefab?.baseHp ?? enemyOverride?.baseHp ?? kind.baseHp;
+    final baseDmg = prefab?.baseDmg ?? enemyOverride?.baseDmg ?? kind.baseDamage;
+    final baseSpd = prefab?.speed ?? enemyOverride?.speed ?? kind.baseSpeed;
     enemies.add(
       EnemyEntity(
         id: 'en_${_serial++}',
@@ -1164,6 +1343,10 @@ class GameSimulation {
         rank: layout.rank,
         level: resolvedLevel,
         tier: resolvedTier,
+        assetSlot: prefab?.assetSlot,
+        hitEffect: prefab?.vfxSlot,
+        hitSound: prefab?.sfxClip,
+        hitboxRadius: prefab?.hitboxRadius,
         x: x,
         y: y,
         maxHp: baseHp * diff * hpMult * tierHpFactor * lvHpScale,
@@ -1214,12 +1397,20 @@ class GameSimulation {
       playerMp + dt * (5.5 + baseStats.intl * 0.22),
     );
     if (phase == GamePhase.hub) {
-      if (canUseCombatActions) {
+      if (_overworldMap.combat) {
         _tickCooldowns(dt);
-        _updateProjectiles(dt);
-        _updateParticlesAndFx(dt);
+        if (canUseCombatActions) {
+          _updateProjectiles(dt);
+        } else {
+          projectiles.clear();
+          dashTimer = 0;
+        }
       }
-      if (!_movementSuspended) _updateOverworldPlayer(dt);
+      _updateParticlesAndFx(dt);
+      if (!_movementSuspended) {
+        _updateOverworldPlayer(dt);
+        _checkNpcDialogue();
+      }
       return;
     }
 
@@ -1255,8 +1446,9 @@ class GameSimulation {
     _updateCorpses(dt);
     _updateParticlesAndFx(dt);
 
+    if (phase == GamePhase.inDungeon) _fillAuthoredWave();
     if (enemies.isEmpty && phase == GamePhase.inDungeon) {
-      if (inTowerMode) {
+      if (inTowerMode && (_encounter == null || currentWave == layout.totalWaves)) {
         _handleTowerFloorVictory();
       } else if (currentWave < layout.totalWaves) {
         currentWave++;
@@ -1361,7 +1553,8 @@ class GameSimulation {
     facingX = dx / len;
     facingY = dy / len;
 
-    if (bestD > target.radius + 1.55) {
+    final reach = _boundSkill(SkillId.slash)?.range ?? 1.55;
+    if (bestD > target.radius + min(1.55, reach)) {
       moveInputX = facingX;
       moveInputY = facingY;
     } else {
@@ -1391,12 +1584,11 @@ class GameSimulation {
     }
 
     if (canUseCombatActions && dashTimer > 0) {
-      dashTimer -= dt;
-      final dashSpeed = derived.moveSpeed * _overworldMap.speed * 3.1;
+      final distance = _dashDistance(dt, _overworldMap.speed);
       final clamped = _overworldMap.move(
         startX, startY,
-        startX + dashDirX * dashSpeed * dt,
-        startY + dashDirY * dashSpeed * dt,
+        startX + dashDirX * distance,
+        startY + dashDirY * distance,
       );
       playerX = clamped.x;
       playerY = clamped.y;
@@ -1439,10 +1631,9 @@ class GameSimulation {
     playerSquash += (1.0 - playerSquash) * min(1.0, dt * 14);
 
     if (dashTimer > 0) {
-      dashTimer -= dt;
-      final dashSpeed = derived.moveSpeed * 3.1;
-      playerX += dashDirX * dashSpeed * dt;
-      playerY += dashDirY * dashSpeed * dt;
+      final distance = _dashDistance(dt, 1);
+      playerX += dashDirX * distance;
+      playerY += dashDirY * distance;
       if (_rng.nextDouble() < 0.72) {
         afterImages.add(
           AfterImage(
@@ -1476,10 +1667,27 @@ class GameSimulation {
     playerY = resolved.y;
   }
 
+  double _dashDistance(double dt, double speed) {
+    final elapsed = min(dt, dashTimer);
+    dashTimer -= elapsed;
+    return (_dashRange ?? derived.moveSpeed * speed * 3.1 * _dashDuration) *
+        elapsed / _dashDuration;
+  }
+
+  EngineSkillDef? _boundSkill(SkillId skill) => EngineConfig.active?.bindings[skill];
+
+  String skillLabel(SkillId skill) {
+    final def = _boundSkill(skill);
+    final label = AppLocale.isAr ? def?.labelAr : def?.labelEn;
+    return label != null && label.trim().isNotEmpty
+        ? label
+        : AppLocale.t(skill == SkillId.monarchBurst ? 'domain' : skill.name);
+  }
+
   double cooldownDuration(SkillId skill) {
     final baseCd = EngineConfig.active?.skillFor(skill)?.cooldown ?? skill.cooldown;
     if (layout.rank == GateRank.red && currentWeeklyAffix == WeeklyAffix.manaSurge) {
-      return baseCd * 0.60;
+      return max(skill == SkillId.dash ? _dashDuration : 0.0, baseCd * 0.60);
     }
     if (skill == SkillId.slash && subEvolution == SubEvolution.venomDancer) {
       return baseCd * 0.80;
@@ -1501,6 +1709,29 @@ class GameSimulation {
     skillCooldowns[skill] = cooldownDuration(skill);
     skillStateVersion++;
     playerMp -= skill.manaCost;
+    final def = _boundSkill(skill);
+    final damage = def?.damagePct;
+    final effect = def?.vfxSlot?.startsWith('vfx.') == true ? def?.vfxSlot : null;
+    final state = def?.animState;
+    final sound = def?.sfxClip;
+    void start(String action, double duration, [String? clip]) {
+      _triggerPlayerAction(state == null || state.isEmpty ? action : state, duration);
+      final cue = sound == null || sound.isEmpty ? clip : sound;
+      if (cue != null) onSfx?.call(cue);
+    }
+
+    if (def?.pattern == SkillPattern.heal) {
+      start('cast', 0.42);
+      playerHp = min(derived.maxHp, playerHp + derived.skillPower * (damage ?? 100) / 100);
+      _effect(effect ?? 'vfx.monarch_domain', playerX, playerY, 2.4);
+      return;
+    }
+    final behavior = switch (def?.pattern) {
+      SkillPattern.cone => SkillId.slash,
+      SkillPattern.volley => SkillId.storm,
+      SkillPattern.burst => SkillId.monarchBurst,
+      _ => skill,
+    };
 
     // Smart Auto-Aim Assist (mobile-first): snap facing toward closest enemy within 5.5m
     if (autoAimEnabled && skill != SkillId.dash && enemies.isNotEmpty) {
@@ -1524,17 +1755,17 @@ class GameSimulation {
 
     final aimAngle = atan2(facingY, facingX);
 
-    switch (skill) {
+    switch (behavior) {
       case SkillId.slash:
-        _triggerPlayerAction('skill_slash', 0.36);
-        onSfx?.call('slash');
+        start('skill_slash', 0.36, 'slash');
         playerSquash = 1.22;
         slashArcs.add(
           SlashArc(
             x: playerX,
             y: playerY,
             angle: aimAngle,
-            range: 2.3,
+            range: def?.range ?? 2.3,
+            vfxSlot: effect,
             colorHex: economy.equippedAura.colorHex,
           ),
         );
@@ -1542,14 +1773,15 @@ class GameSimulation {
           x: playerX,
           y: playerY,
           angle: aimAngle,
-          range: 2.55,
+          range: def?.range ?? 2.55,
           halfArc: 1.05,
-          baseDmg: derived.attack * 1.15,
+          baseDmg: derived.attack * ((damage ?? 115) / 100),
           knockback: 4.5,
         );
       case SkillId.dash:
-        _triggerPlayerAction('dash', 0.24);
-        onSfx?.call('dash');
+        start('dash', 0.24, 'dash');
+        _dashRange = def?.range;
+        _effect(effect ?? 'vfx.dash_trail', playerX, playerY, 2.4);
         dashTimer = _dashDuration;
         dashDirX = moveInputX.abs() > 0.05 || moveInputY.abs() > 0.05
             ? moveInputX
@@ -1565,7 +1797,7 @@ class GameSimulation {
         playerFlash = 0.22;
         _burstParticles(playerX, playerY, economy.equippedAura.colorHex, 10);
       case SkillId.storm:
-        _triggerPlayerAction('skill_storm', 0.42);
+        start('skill_storm', 0.42);
         shakeIntensity = max(shakeIntensity, 5.5);
         for (var i = 0; i < 6; i++) {
           final a = aimAngle + (i - 2.5) * 0.22;
@@ -1575,12 +1807,13 @@ class GameSimulation {
               y: playerY + sin(a) * 0.5,
               vx: cos(a) * 11.5,
               vy: sin(a) * 11.5,
-              damage: derived.skillPower * 0.72,
+              damage: derived.skillPower * ((damage ?? 72) / 100),
               fromPlayer: true,
               skill: SkillId.storm,
+              vfxSlot: effect,
               colorHex: economy.equippedAura.colorHex,
               radius: 0.28,
-              ttl: 1.4,
+              ttl: def?.range == null ? 1.4 : def!.range! / 11.5,
             ),
           );
         }
@@ -1594,15 +1827,15 @@ class GameSimulation {
           ),
         );
       case SkillId.monarchBurst:
-        _triggerPlayerAction('skill_domain', 0.55);
-        onSfx?.call('domain');
+        start('skill_domain', 0.55, 'domain');
+        _effect(effect ?? 'vfx.monarch_domain', playerX, playerY, (def?.range ?? 4.1) * 2);
         shakeIntensity = max(shakeIntensity, 10.5);
         hitStopTimer = 0.045;
         telegraphs.add(
           TelegraphZone(
             x: playerX,
             y: playerY,
-            radius: 4.1,
+            radius: def?.range ?? 4.1,
             duration: 0.32,
             colorHex: economy.equippedAura.colorHex,
           ),
@@ -1610,10 +1843,10 @@ class GameSimulation {
         _damageEnemiesInRadius(
           x: playerX,
           y: playerY,
-          radius: 4.1,
+          radius: def?.range ?? 4.1,
           baseDmg:
               derived.skillPower *
-              2.1 *
+              ((damage ?? 210) / 100) *
               (subEvolution == SubEvolution.abyssPyro ? 1.25 : 1.0),
           knockback: 7.5,
         );
@@ -1680,7 +1913,12 @@ class GameSimulation {
         _rng.nextDouble() <
         (derived.critChance + comboCritBonus).clamp(0.05, 0.95);
     final dmg = rawDamage * (isCrit ? derived.critMultiplier : 1.0);
-    if (isCrit) onSfx?.call('crit');
+    _effect(e.hitEffect ?? 'vfx.hit_spark', e.x, e.y, 1.6);
+    if (e.hitSound?.isNotEmpty == true) {
+      onSfx?.call(e.hitSound!);
+    } else if (isCrit) {
+      onSfx?.call('crit');
+    }
     e.hp -= dmg;
     if (e.kind.isBoss) {
       onBossDamaged?.call(dmg);
@@ -1886,6 +2124,7 @@ class GameSimulation {
         playerHp = min(derived.maxHp, playerHp + derived.maxHp * 0.10);
       }
       _burstParticles(closest.x, closest.y, 0xFF7C3AED, 24);
+      _effect('vfx.arise_portal', closest.x, closest.y, 3);
       floatingTexts.add(
         FloatingText(
           x: closest.x,
@@ -2133,9 +2372,13 @@ class GameSimulation {
           e.y += (dy / d) * e.speed * dt;
         } else if (e.attackCooldown <= 0) {
           if (e.kind.isBoss) {
-            final enraged = e.hp < e.maxHp * 0.5;
+            final phases = _encounter?.bossPhaseThresholds;
+            final stage = phases?.where((ratio) => e.hp <= e.maxHp * ratio).length ??
+                (e.hp < e.maxHp * 0.5 ? 1 : 0);
+            final enraged = stage > 0;
             if (enraged && !_bossEnragedBannerShown) {
               _bossEnragedBannerShown = true;
+              _effect('vfx.boss_enrage', e.x, e.y, 4);
               _banner(AppLocale.t('b_enraged'));
               shakeIntensity = max(shakeIntensity, 8.5);
             }
@@ -2144,7 +2387,7 @@ class GameSimulation {
               // Pattern 1: Big Ground Slam Telegraph
               e.targetX = playerX;
               e.targetY = playerY;
-              final dur = enraged ? 0.58 : 0.78;
+              final dur = enraged ? 0.58 - 0.04 * (stage - 1) : 0.78;
               e.telegraphTimer = dur;
               e.telegraphMax = dur;
               telegraphs.add(
@@ -2158,7 +2401,7 @@ class GameSimulation {
               );
             } else {
               // Pattern 2/3: Radial Orb Volley
-              final orbCount = enraged ? 10 : 7;
+              final orbCount = enraged ? 10 + 2 * (stage - 1) : 7;
               final baseAngle = atan2(dy, dx);
               for (var i = 0; i < orbCount; i++) {
                 final a = baseAngle + (i / orbCount) * pi * 2;
@@ -2305,6 +2548,10 @@ class GameSimulation {
   }
 
   void _updateParticlesAndFx(double dt) {
+    for (final effect in combatEffects) {
+      effect.elapsed += dt;
+    }
+    combatEffects.removeWhere((effect) => effect.elapsed >= 0.4);
     for (final s in slashArcs.toList()) {
       s.duration -= dt;
       if (s.duration <= 0) slashArcs.remove(s);
@@ -2530,6 +2777,7 @@ class GameSimulation {
       playerHp = derived.maxHp;
       playerMp = derived.maxMp;
       _burstParticles(playerX, playerY, 0xFF38BDF8, 22);
+      _effect('vfx.level_up_burst', playerX, playerY, 3);
       floatingTexts.add(
         FloatingText(
           x: playerX,
@@ -2636,12 +2884,14 @@ class GameSimulation {
     saveVersion++;
   }
 
+  int get keyPackCost => GameCatalog.active?.keyPackCost ?? EconomyState.keyPackCostCrystals;
+
   void _buyKeyPack() {
-    if (economy.manaCrystals < EconomyState.keyPackCostCrystals) {
+    if (economy.manaCrystals < keyPackCost) {
       _banner(AppLocale.t('b_no_crystals'));
       return;
     }
-    economy.manaCrystals -= EconomyState.keyPackCostCrystals;
+    economy.manaCrystals -= keyPackCost;
     economy.gateKeys += 5;
     _banner(AppLocale.t('b_bought_keys'));
   }
@@ -2758,6 +3008,10 @@ class GameSimulation {
   }
 
   void _craftGuaranteedGear(ItemRarity rarity) {
+    if (inventory.length >= _maxSaveListItems) {
+      _banner(AppLocale.t('reward_full'));
+      return;
+    }
     final shards = craftShardCost(rarity);
     final gold = craftGoldCost(rarity);
     if (economy.shadowShards < shards || economy.gold < gold) {
@@ -2775,6 +3029,8 @@ class GameSimulation {
     final item = GearItem.generate(
       rng: _rng,
       level: max(level, rarity == ItemRarity.mythic ? 12 : 4),
+      forcedSlot: GameCatalog.active?.forge[rarity]?.slot,
+      forcedQualityPct: GameCatalog.active?.forge[rarity]?.qualityPct,
       rarity: rarity,
       serial: _serial++,
     );
@@ -3109,7 +3365,7 @@ class GameSimulation {
       return;
     }
     final current = skillRank(node);
-    if (current >= skillMaxRank(node)) return;
+    if (current >= classSkillLimit(node) || missingPrerequisite(node) != null) return;
     skillPoints--;
     skillRanks[node] = current + 1;
     _recomputeDerived();
@@ -3232,10 +3488,17 @@ class GameSimulation {
 
   void _claimAchievement(String achievementId) {
     if (claimedAchievementIds.contains(achievementId)) return;
-    final idx = AchievementDef.catalog.indexWhere((a) => a.id == achievementId);
+    final available = achievements;
+    final idx = available.indexWhere((a) => a.id == achievementId);
     if (idx == -1) return;
-    final a = AchievementDef.catalog[idx];
+    final a = available[idx];
     if (achievementProgress(a) < a.target) return;
+    if (claimedAchievementIds.length >= _maxSaveListItems ||
+        economy.manaCrystals + a.rewardCrystals > _maxSaveCurrency ||
+        economy.shadowShards + a.rewardShards > _maxSaveCurrency) {
+      _banner(AppLocale.t('reward_full'));
+      return;
+    }
 
     claimedAchievementIds.add(a.id);
     economy.manaCrystals += a.rewardCrystals;
@@ -3311,7 +3574,8 @@ class GameSimulation {
     inTowerMode = false;
     seenStoryIds.clear();
     dismissStory();
-    _resetOverworld();
+    _discoveredLandmarks.clear();
+    _moveToCitySpawn();
     returnToHub();
     _banner(AppLocale.t('setting_reset_done'));
     saveVersion++;
@@ -3319,17 +3583,40 @@ class GameSimulation {
 
   void _claimQuestReward(String questId) {
     if (claimedQuestIds.contains(questId)) return;
-    final idx = QuestDef.catalog.indexWhere((q) => q.id == questId);
+    final quests = availableQuests;
+    final idx = quests.indexWhere((q) => q.id == questId);
     if (idx == -1) return;
-    final q = QuestDef.catalog[idx];
+    final q = quests[idx];
     if (questProgress(q) < q.target) return;
+    final choice = q.choiceGroup;
+    if (claimedQuestIds.length + (choice == null ? 1 : 2) > _maxSaveListItems ||
+        economy.gold + q.rewardGold > _maxSaveCurrency ||
+        economy.shadowShards + q.rewardShards > _maxSaveCurrency ||
+        economy.gateKeys + q.rewardKeys > _maxSaveCurrency ||
+        economy.silver + q.rewardSilver > _maxSaveCurrency ||
+        economy.manaCrystals + q.rewardCrystals > _maxSaveCurrency) {
+      _banner(AppLocale.t('reward_full'));
+      return;
+    }
 
     claimedQuestIds.add(q.id);
+    if (choice != null) claimedQuestIds.add('choice.$choice');
+    economy.shadowShards += q.rewardShards;
     economy.silver += q.rewardSilver;
     economy.gold += q.rewardGold;
     economy.manaCrystals += q.rewardCrystals;
     economy.gateKeys += q.rewardKeys;
-    _grantXp(q.rewardXp);
+    if (q.rewardXp > 0) _grantXp(q.rewardXp);
+    if (q.titleEn != null) {
+      _banner('${questTitle(q)} ${questRewards(q)}');
+      if (q.messageId != null) {
+        final message = EngineConfig.active!.systemMessages.firstWhere((m) => m.id == q.messageId);
+        _triggerStoryOnce('result.${q.id}',
+            AppLocale.isAr ? message.titleAr : message.titleEn,
+            AppLocale.isAr ? message.bodyAr : message.bodyEn);
+      }
+      return;
+    }
     _banner(
       AppLocale.t('b_quest_claimed', {
         's': '${q.rewardSilver}',

@@ -18,8 +18,11 @@ class WorldMapPatch {
   static const maxBytes = 65536;
   static const multiMapSchema = 5;
   static const multiMapBuild = 14;
+  static const landmarkSchema = 6;
+  static const landmarkBuild = 16;
   static final _mapId = RegExp(r'^[a-z][a-z0-9_]{2,28}$');
   static final _placementId = RegExp(r'^[a-z0-9_]{1,80}$');
+  static final _landmarkId = RegExp(r'^landmark_[1-9][0-9]{0,5}$');
   final int schemaVersion;
   final int revision;
   final Map<String, WorldMap> maps;
@@ -42,7 +45,7 @@ class WorldMapPatch {
     if (json is! Map<String, dynamic> ||
         json.length != 3 ||
         json['schemaVersion'] is! int ||
-        !const [1, 2, 3, 4, multiMapSchema].contains(json['schemaVersion']) ||
+        !const [1, 2, 3, 4, multiMapSchema, landmarkSchema].contains(json['schemaVersion']) ||
         json['revision'] is! int ||
         (json['revision'] as int) < 1 ||
         (json['revision'] as int) > 2147483647 ||
@@ -55,7 +58,7 @@ class WorldMapPatch {
     final schema = json['schemaVersion'] as int;
     final custom = schema != 1;
     final builder = schema >= 3;
-    final multiMap = schema == multiMapSchema;
+    final multiMap = schema >= multiMapSchema;
     final authoredLinks = <String, List<TravelDoor>>{};
     for (final entry in (json['maps'] as Map<String, dynamic>).entries) {
       final bundled = worldMaps[entry.key];
@@ -71,6 +74,7 @@ class WorldMapPatch {
           edits.keys.any(
             (key) =>
                 !const {'size', 'objects', 'spawns'}.contains(key) &&
+                !(schema == landmarkSchema && key == 'landmarks') &&
                 !(builder &&
                     (key == 'solids' || key == 'rules' || key == 'doors')),
           )) {
@@ -332,6 +336,8 @@ class WorldMapPatch {
                 marker.labelKey,
                 always: marker.always,
               ),
+          if (edits.containsKey('landmarks'))
+            ..._landmarks(edits['landmarks'], insideTerritory),
         ]),
         groundAssetId: base.groundAssetId,
         paths: List.unmodifiable([
@@ -356,7 +362,7 @@ class WorldMapPatch {
     }
     if (multiMap) {
       if (!worldMaps.keys.every(maps.containsKey)) {
-        throw const FormatException('Schema 5 requires both bundled maps.');
+        throw const FormatException('Travel worlds require both bundled maps.');
       }
       _validateRoutes(maps, authoredLinks);
     }
@@ -366,6 +372,43 @@ class WorldMapPatch {
       Map.unmodifiable(maps),
       Map.unmodifiable(objects),
     );
+  }
+
+  static List<MapLandmark> _landmarks(
+    Object? raw,
+    bool Function(WorldPosition) inside,
+  ) {
+    if (raw is! Map<String, dynamic> || raw.length > 32) {
+      throw const FormatException('Expected up to 32 landmarks per map.');
+    }
+    final result = <MapLandmark>[];
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (!_landmarkId.hasMatch(entry.key) ||
+          value is! Map<String, dynamic> ||
+          value.length != 4 ||
+          value['always'] is! bool) {
+        throw const FormatException('Invalid landmark record.');
+      }
+      final en = value['en'];
+      final ar = value['ar'];
+      if (en is! String || ar is! String ||
+          en.trim().isEmpty || ar.trim().isEmpty ||
+          en.length > 48 || ar.length > 48) {
+        throw const FormatException('Landmarks require English and Arabic names.');
+      }
+      final point = _positions(
+        {entry.key: value['position']},
+        {entry.key},
+        null,
+      ).values.single;
+      if (!inside(point)) {
+        throw const FormatException('Landmark outside the map.');
+      }
+      result.add(MapLandmark(entry.key, point, entry.key,
+        always: value['always'] as bool, nameEn: en.trim(), nameAr: ar.trim()));
+    }
+    return result;
   }
 
   static void _validateRoutes(
@@ -558,6 +601,7 @@ class WorldMapPatch {
           fill: rawFill as bool? ?? true,
           side: side,
           role: role,
+          gameplay: entry['gameplay'] == true,
           name: entry['name'] is String ? entry['name'] as String : '',
         ),
       );

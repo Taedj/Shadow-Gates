@@ -1,5 +1,7 @@
 # 04 — Items, Loot, Shadows, Forge & Economy
 
+**Build 16 · Loot & Forge** · An optional equipment slot on a rarity recipe fixes the crafted item type while preserving generated stats. Clearing the slot restores random selection. The shop charges `keyPackCost` crystals for five keys (1–1,000,000, default 40). The displayed cost and transaction use the same getter. Existing gear keeps its saved slot when the catalog changes. [Fixture](../test/fixtures/engine/economy.json)
+
 > **Source files:** `lib/core/models/item.dart`, `lib/core/models/shadow_unit.dart`, `lib/core/models/economy.dart`, `lib/core/systems/simulation.dart`
 
 ---

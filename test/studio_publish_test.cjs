@@ -105,7 +105,33 @@ function draftStorage() {
   };
 }
 
-function editor(git, {world = false, storage = draftStorage()} = {}) {
+function draftDatabaseForTests() {
+  const records = new Map();
+  return {
+    records,
+    open() {
+      const request = {result: {
+        transaction() {
+          const transaction = {objectStore: () => ({
+            getAllKeys: () => ({result: [...records.keys()]}),
+            get: key => ({result: structuredClone(records.get(key))}),
+            put: (data, key) => {
+              records.set(key, structuredClone(data));
+              return {result: key};
+            },
+            delete: key => ({result: records.delete(key)}),
+          })};
+          queueMicrotask(() => transaction.oncomplete());
+          return transaction;
+        },
+      }};
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  };
+}
+
+function editor(git, {world = false, storage = draftStorage(), indexedDB} = {}) {
   const elements = new Map();
   const canvas = new Proxy({
     measureText: () => ({width: 50}),
@@ -132,6 +158,7 @@ function editor(git, {world = false, storage = draftStorage()} = {}) {
     close() { this.open = false; }
   });
   for (const [, id] of html.matchAll(/\bid="([^"]+)"/g)) elements.set(id, element());
+  elements.get('map-name-dialog').dataset.reservedKeys = html.match(/data-reserved-keys="([^"]+)"/)[1];
   const modes = [...html.matchAll(/data-mode="([^"]+)"/g)].map(([, mode]) => ({
     ...element(), dataset: {mode}
   }));
@@ -161,7 +188,7 @@ function editor(git, {world = false, storage = draftStorage()} = {}) {
         return [];
       }
     },
-    window: {localStorage: storage, addEventListener: (event, fn) => { if (event === 'DOMContentLoaded') ready.push(fn); }},
+    window: {localStorage: storage, indexedDB, addEventListener: (event, fn) => { if (event === 'DOMContentLoaded') ready.push(fn); }},
     requestAnimationFrame() {}, fetch: git.fetch, location: {protocol: 'file:', pathname: '/index.html'},
     crypto: webcrypto,
     Image: class {
@@ -181,7 +208,7 @@ function editor(git, {world = false, storage = draftStorage()} = {}) {
     status() {}, tr: en => en
   });
   const scripts = [...html.matchAll(/<script src="([^"?]+)/g)].map(match => match[1]);
-  for (const name of world ? scripts : ['studio.js', 'engine_studio.js', 'play_and_merge.js']) {
+  for (const name of world ? scripts : ['studio.js', 'hud_studio.js', 'engine_studio.js', 'play_and_merge.js']) {
     vm.runInContext(fs.readFileSync(dir + name, 'utf8'), ctx, {filename: name});
   }
   return {
@@ -687,6 +714,117 @@ test('new maps publish with round-trip gates, survive reload and reject blocked 
   assert.equal(reopened.run('mapId'), 'shadow_forest');
 });
 
+test('duplicating a map copies local portals and attached collision and publishes a two-way link', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/three_maps.json', 'utf8'));
+  const git = fakeGit({world});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  ui.element('map').onchange({target: {value: 'shadow_forest'}});
+  ui.run(`
+    active().rules.speed = 0.85;
+    active().solids.push({type: 'circle', points: [[0, 0]], radius: 0.6, objectId: 'shadow_forest_tree'});
+    placeGate(active(), 'local_portal', [14, 12], mapId, 'start');
+    globalThis.prompt = () => 'shadow_forest_copy';
+  `);
+  const source = JSON.parse(ui.run('JSON.stringify(active())'));
+  ui.element('duplicate-map-btn').onclick();
+  assert.equal(ui.run('mapId'), 'shadow_forest_copy');
+  const copy = JSON.parse(ui.run('JSON.stringify(active())'));
+  assert.deepEqual(copy.size, source.size);
+  assert.deepEqual(copy.spawns, source.spawns);
+  assert.deepEqual(copy.solids, source.solids);
+  assert.equal(copy.rules.speed, 0.85);
+  assert.deepEqual(copy.objects.shadow_forest_tree.position, source.objects.shadow_forest_tree.position);
+  assert.equal(copy.doors.shadow_forest_gate, undefined);
+  assert.equal(copy.doors.local_portal.targetMapId, 'shadow_forest_copy');
+  assert.equal(copy.doors.shadow_forest_copy_gate.targetMapId, 'shadow_forest');
+  assert.equal(ui.run('maps.shadow_forest.doors.local_portal.targetMapId'), 'shadow_forest');
+  assert.equal(ui.run('maps.shadow_forest.doors.to_shadow_forest_copy.targetSpawnId'), 'start');
+  assert.ok(ui.run('packageText(15)'));
+  ui.element('undo').onclick();
+  assert.deepEqual(JSON.parse(ui.run('JSON.stringify(active())')), source);
+  ui.element('redo').onclick();
+  ui.run('updateGitControls()');
+  await ui.run('publishWorld()');
+  assert.equal(git.read('world').revision, world.revision + 1);
+  assert.deepEqual(git.read('world'), JSON.parse(fs.readFileSync('test/fixtures/engine/duplicate_map.json', 'utf8')));
+  const fresh = editor(git, {world: true});
+  fresh.wire();
+  await fresh.run('loadPublishedWorld()');
+  fresh.element('map').onchange({target: {value: 'shadow_forest_copy'}});
+  assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(active())')), copy);
+  fresh.run('globalThis.confirm = () => true; deleteCustomMap()');
+  assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(maps.shadow_forest)')), source);
+});
+
+test('custom landmarks round-trip as build 16 exports and stay out of standard publishing', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/three_maps.json', 'utf8'));
+  const git = fakeGit({world});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  ui.element('map').onchange({target: {value: 'shadow_forest'}});
+  const submit = (x, y) => {
+    ui.element('landmark-x').valueAsNumber = x;
+    ui.element('landmark-y').valueAsNumber = y;
+    ui.element('landmark-form').onsubmit({preventDefault() {}});
+  };
+  const list = ui.element('landmark-list');
+  ui.element('new-landmark').onclick();
+  ui.element('landmark-en').value = 'Hill';
+  ui.element('landmark-ar').value = 'التلة';
+  submit(99, 0);
+  assert.ok(ui.element('landmark-error').textContent);
+  assert.equal(list.children.length, 0);
+  submit(12, 0);
+  list.children[0].onclick();
+  ui.element('landmark-copy').onclick();
+  ui.element('landmark-always').checked = true;
+  submit(-8, 0);
+  list.children[1].onclick();
+  ui.element('landmark-en').value = 'Camp';
+  ui.element('landmark-ar').value = 'المخيم';
+  submit(-9, 0);
+  const pkg = JSON.parse(ui.run('packageText(15)'));
+  assert.equal(pkg.schemaVersion, 6);
+  assert.deepEqual(pkg.maps.shadow_forest.landmarks,
+    JSON.parse(fs.readFileSync('test/fixtures/engine/landmarks.json', 'utf8')));
+  await ui.run('updateGitControls(); publishWorld()');
+  assert.equal(ui.element('github-publish').disabled, true);
+  assert.deepEqual(git.read('world'), world);
+  const fresh = editor(git, {world: true});
+  fresh.wire();
+  fresh.element('file').files = [new Blob([JSON.stringify(pkg)])];
+  await fresh.element('file').onchange();
+  assert.deepEqual(JSON.parse(fresh.run('packageText(15)')), pkg);
+  for (let i = 0; i < 2; i++) {
+    list.children[0].onclick();
+    ui.element('landmark-delete').onclick();
+  }
+  assert.equal(ui.run('JSON.parse(packageText(16)).schemaVersion'), 5);
+  ui.element('undo').onclick();
+  assert.equal(list.children.length, 1);
+  ui.element('redo').onclick();
+  assert.equal(list.children.length, 0);
+});
+
+test('duplicate map converts original placements and cancels without changing the world', async () => {
+  const ui = editor(fakeGit(), {world: true});
+  ui.wire();
+  const before = ui.run('JSON.stringify(maps)');
+  ui.run('globalThis.prompt = () => "city_main"');
+  ui.element('duplicate-map-btn').onclick();
+  assert.equal(ui.run('JSON.stringify(maps)'), before);
+  ui.run('globalThis.prompt = () => "city_copy"');
+  ui.element('duplicate-map-btn').onclick();
+  assert.equal(ui.run('mapId'), 'city_copy');
+  assert.equal(ui.run('active().rules.terrain'), 'city');
+  assert.equal(ui.run('active().objects.city_main_gate_portal.skin'), 'hub_portal');
+  assert.equal(ui.run('active().objects.city_main_north_gate.kind'), 'gateArch');
+  assert.ok(ui.run('packageText(1)'));
+});
+
 test('a legacy extra spawn stays in the draft until removed and blocks both delivery paths', async () => {
   const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
   const git = fakeGit({world});
@@ -928,6 +1066,139 @@ test('a competing wilderness speed edit requires review and the next write uses 
   assert.deepEqual(git.read('world'), {...world, revision: world.revision + 2});
 });
 
+test('opt-in Gate waves validate prefab references, spawn limits and boss phases', async () => {
+  const engine = JSON.parse(fs.readFileSync('test/fixtures/engine/encounter.json', 'utf8'));
+  engine.waves.e.enabled = false;
+  const git = fakeGit({engine});
+  const ui = editor(git);
+  await ui.run('loadStudioDocuments()');
+  ui.run('mode = "waves"; renderWavesStudio()');
+  ui.element('wave-enabled').onchange({target: {checked: true}});
+  ui.element('wave-seed').oninput({target: {value: '47'}});
+  assert.match(ui.element('wave-layout').textContent, /47/);
+  ui.run('validateEngineDraft(engineData)');
+  assert.equal(ui.run('effectivePrefab(engineData.prefabs, "enemy.scout").speed'), 3);
+  assert.throws(() => ui.run(`{const copy = structuredClone(engineData);
+    copy.prefabs["enemy.bow"].inherits = "enemy.scout"; validateEngineDraft(copy)}`), /inheritance/);
+  for (const edit of ['gate.layoutSeed = -1', 'gate.bossPhases = [0.1, 0.6]', 'gate.waves[0].maxAlive = 0',
+    'gate.bossId = "enemy.scout"', 'gate.waves[0].enemies[0].id = "gone"']) {
+    assert.throws(() => ui.run(`{const copy = structuredClone(engineData); const gate = copy.waves.e;
+      ${edit}; validateEngineDraft(copy)}`), /encounter/);
+  }
+  await ui.run('publishStudio("engine")');
+  assert.deepEqual(git.read('engine').waves.e, {...engine.waves.e, enabled: true});
+});
+
+test('variant edits and retirement preserve live references and block broken previews', async () => {
+  const engine = JSON.parse(fs.readFileSync('test/fixtures/engine/encounter.json', 'utf8'));
+  const git = fakeGit({engine});
+  const ui = editor(git);
+  await ui.run('loadStudioDocuments()');
+  ui.run('let arabic = false; mode = "prefabs"; selectedPrefabId = "enemy.bow"; refreshEngineStudio()');
+  ui.element('eng-variant').onclick();
+  assert.equal(ui.run('selectedPrefabId'), 'enemy.bow_variant');
+  const edit = (pf, value, type) => ui.element('prefabs-editor').children[0].oninput({
+    target: {dataset: {pf}, value, type, checked: value}
+  });
+  edit('baseHp', '43', 'number');
+  ui.run('selectedPrefabId = "enemy.bow"; refreshEngineStudio()');
+  edit('inherits', 'enemy.bow_variant', 'select-one');
+  ui.run('openPlaySimulator()');
+  assert.match(ui.run('studioNotice.text'), /inheritance/);
+  assert.equal(ui.run('simState'), null);
+  edit('inherits', '', 'select-one');
+  edit('speed', '6', 'number');
+  edit('retired', true, 'checkbox');
+  ui.element('eng-del-item').onclick();
+  assert.match(ui.run('studioNotice.text'), /Reassign/);
+  ui.run('renderWavesStudio()');
+  assert.doesNotMatch(ui.element('waves-editor').children[0].markup, /value="enemy\.bow"/);
+  assert.equal(ui.run('effectivePrefab(engineData.prefabs,"enemy.bow_variant").speed'), 6);
+  assert.equal(ui.run('effectivePrefab(engineData.prefabs,"enemy.bow_variant").baseHp'), 43);
+  await ui.run('publishStudio("engine")');
+  assert.equal(git.read('engine').prefabs['enemy.bow'].retired, true);
+  assert.deepEqual(git.read('engine').waves, engine.waves);
+});
+
+test('bind a custom action, select a HUD preset, enable a quest and reopen the shared engine', async () => {
+  const expected = JSON.parse(fs.readFileSync('test/fixtures/engine/gameplay.json', 'utf8'));
+  const engine = structuredClone(expected);
+  engine.skillBindings = {};
+  engine.hudPreset = 'standard';
+  delete engine.hudAnchors;
+  delete engine.largeActionLabels;
+  engine.quests[0].enabled = false;
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/world.json', 'utf8'));
+  const git = fakeGit({engine, world});
+  const ui = editor(git);
+  await ui.run('loadStudioDocuments()');
+  ui.run('let arabic = false; mode = "prefabs"; engineSubTab = "skills"; selectedSkillId = "ice"; renderPrefabsStudio()');
+  ui.element('skill-binding').onchange({target: {value: 'storm'}});
+  assert.equal(ui.run('simSkillCfg("skill_storm", {}).damagePct'), 165);
+  ui.element('eng-del-item').onclick();
+  assert.equal(ui.run('engineData.skills.ice.cooldown'), 2);
+  ui.run('engineSubTab = "hud"; renderPrefabsStudio()');
+  ui.element('hud-preset').onchange({target: {value: 'reversed'}});
+  ui.element('hud-large').onchange({target: {checked: true}});
+  const canvas = ui.element('hud-stage');
+  canvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 844, height: 390});
+  canvas.setPointerCapture = () => {};
+  const stick = ui.run('hudPreview(844, 390, engineData)[0]');
+  canvas.onpointerdown({clientX: stick.x, clientY: stick.y, pointerId: 1});
+  canvas.onpointermove({clientX: stick.inset + 0.06 * (844 - stick.inset * 2),
+    clientY: stick.inset + 0.95 * (390 - stick.inset * 2), pointerId: 1});
+  canvas.onlostpointercapture({pointerId: 1});
+  assert.throws(() => ui.run('validateHud({hudAnchors:{primary:[0,2]}})'), /HUD/);
+  ui.run('mode = "quests"; selectedStoryTab = "quests"; renderQuestsStudio()');
+  ui.element('quests-editor').children[0].oninput({target: {type: 'checkbox', checked: true, dataset: {qf: 'enabled'}}});
+  assert.match(ui.element('quest-preview').textContent, /Explore/);
+  for (const change of ['copy.quests[0].rewardGold = -1', 'copy.quests[0].requiresQuest = "road"',
+    'copy.quests[1].id = "pass"', 'copy.skillBindings.slash = "ice"', 'copy.prefabs.guide.messageId = "gone"',
+    'copy.systemMessages[0].rewardCrystals = -1', 'copy.systemMessages[0].metric = "missing"']) {
+    assert.throws(() => ui.run(`{const copy = structuredClone(engineData); ${change}; validateEngineDraft(copy)}`));
+  }
+  await ui.run('publishStudio("engine")');
+  const reopened = editor(git);
+  await reopened.run('loadStudioDocuments()');
+  const saved = JSON.parse(reopened.run('JSON.stringify(engineData)'));
+  assert.deepEqual(saved, {...expected, revision: 9, waves: {}});
+});
+
+test('quest shortcuts link to authored Scene gates and check the published route', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/portal_routes.json', 'utf8'));
+  const engine = JSON.parse(fs.readFileSync('test/fixtures/engine/gameplay.json', 'utf8'));
+  const git = fakeGit({engine, world});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('mode = "quests"; selectedStoryTab = "quests"; renderQuestsStudio()');
+  const key = 'city_main/city_main_gate_1';
+  ui.element('quests-editor').children[0].oninput({target: {dataset: {qf: 'revealGate'}, value: key}});
+  assert.match(ui.element('quest-preview').textContent, /city_main_gate_1/);
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  assert.equal(git.read('engine').quests[0].revealGate, key, ui.run('studioNotice?.text'));
+  ui.run('engineData.quests[1].revealGate = engineData.quests[0].revealGate');
+  assert.throws(() => ui.run(`validateEngineDraft(engineData, ${JSON.stringify(world.maps)})`), /shortcut/);
+});
+
+test('edit sparse forge recipes and shop costs without losing other fields', async () => {
+  const catalog = {schemaVersion: 1, revision: 4, forge: {rare: {gold: 10, shards: 2}}};
+  const git = fakeGit({catalog});
+  const ui = editor(git);
+  ui.run('wireStudioEvents()');
+  await ui.run('loadStudioDocuments()');
+  ui.element('catalog-forge-body').oninput({target: {dataset: {fg: 'rare', f: 'slot'}, value: 'weapon'}});
+  ui.element('catalog-forge-body').oninput({target: {dataset: {fg: 'rare', f: 'qualityPct'}, value: '115'}});
+  const skill = ui.element('catalog-skills-body').oninput;
+  skill({target: {dataset: {sk: 'arcaneSurge', f: 'classCaps', hunter: 'battlemage'}, value: '14'}});
+  skill({target: {dataset: {sk: 'arcaneSurge', f: 'requiresNode'}, value: 'ironVitality'}});
+  assert.throws(() => ui.run('validateCatalogDraft({skills:{ironVitality:{requiresNode:"arcaneSurge"}}})'), /requiresNode/);
+  ui.element('key-pack-cost').oninput({target: {value: '12'}});
+  await ui.run('publishStudio("catalog")');
+  assert.deepEqual(git.read('catalog'), JSON.parse(fs.readFileSync('test/fixtures/engine/economy.json', 'utf8')));
+});
+
 test('startup loads a published engine and binds the publish and preview controls', async () => {
   const engine = {schemaVersion: 1, revision: 7, prefabs: {}, skills: {}, waves: {}, systemMessages: [], quests: []};
   const git = fakeGit({engine});
@@ -940,6 +1211,156 @@ test('startup loads a published engine and binds the publish and preview control
   assert.equal(typeof ui.element('engine-publish').onclick, 'function');
   assert.equal(typeof ui.element('asset-export-file').onclick, 'function');
   assert.equal(typeof ui.element('locale-publish').onclick, 'function');
+});
+
+test('renaming maps publishes only translations and reopens with stable gates and background', async () => {
+  const world = JSON.parse(fs.readFileSync('test/fixtures/engine/three_maps.json', 'utf8'));
+  const expected = JSON.parse(fs.readFileSync('test/fixtures/engine/map_names.json', 'utf8'));
+  const locale = structuredClone(expected);
+  locale.revision--;
+  delete locale.strings.region_city_main;
+  locale.strings.shadow_forest.en = 'Old name';
+  const assets = {schemaVersion: 1, revision: 2, assets: {
+    'world.shadow_forest.bg': {file: 'forest.png', bytes: 20}
+  }};
+  const git = fakeGit({world, locale, assets});
+  async function load() {
+    const ui = editor(git, {world: true});
+    ui.wire();
+    await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+    await ui.run('loadStudioDocuments()');
+    return ui;
+  }
+  const ui = await load();
+  const save = () => ui.element('map-name-form').onsubmit({preventDefault() {}});
+  const rename = (id, key) => {
+    ui.element('map').onchange({target: {value: id}});
+    ui.element('rename-map-btn').onclick();
+    assert.equal(ui.element('map-name-dialog').open, true);
+    for (const lang of ['en', 'ar']) ui.element('map-name-' + lang).value = expected.strings[key][lang];
+    save();
+  };
+  rename('city_main', 'region_city_main');
+  rename('shadow_forest', 'shadow_forest');
+  assert.equal(ui.run('hasEdits()'), false);
+  assert.equal(ui.run('studioDocumentDirty("assets")'), false);
+  assert.equal(ui.element('review-names-btn').hidden, false);
+  assert.match(routeFields(ui, 'shadow_forest_gate').map.options.find(o => o.value === 'city_main').text, /Moon Citadel/);
+  ui.element('review-names-btn').onclick();
+  assert.equal(ui.element('locale-export').hidden, false);
+  await ui.run('commitStudioDocument("locale", studioBases.get("locale"))');
+  assert.deepEqual(git.read('locale'), expected);
+  assert.deepEqual(git.read('world'), world);
+  assert.deepEqual(git.read('assets'), assets);
+  const fresh = await load();
+  assert.equal(fresh.run('mapLabel("shadow_forest")'), 'Whispering Woods · shadow_forest');
+  fresh.run('arabic = true; refresh()');
+  assert.match(fresh.element('map').options.find(o => o.value === 'shadow_forest').text, /غابة الهمس/);
+  assert.equal(routeFields(fresh, 'to_shadow_forest').map.value, 'shadow_forest');
+  fresh.element('map').onchange({target: {value: 'shadow_forest'}});
+  fresh.element('rename-map-btn').onclick();
+  fresh.element('map-name-reset').onclick();
+  fresh.element('map-name-form').onsubmit({preventDefault() {}});
+  assert.deepEqual(structuredClone(fresh.run('localeData.strings.shadow_forest')), {note: 'forest'});
+  assert.equal(fresh.run('mapLabel(mapId)'), 'shadow_forest');
+});
+
+test('first rename publishes a sparse locale and resetting produces a higher revision', async () => {
+  const git = fakeGit();
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadStudioDocuments()');
+  const publish = () => ui.run('commitStudioDocument("locale", studioBases.get("locale"))');
+  const save = () => ui.element('map-name-form').onsubmit({preventDefault() {}});
+  ui.element('rename-map-btn').onclick();
+  ui.element('map-name-en').value = 'Sun City';
+  ui.element('map-name-ar').value = 'مدينة الشمس';
+  save();
+  await publish();
+  assert.deepEqual(git.read('locale'), {
+    schemaVersion: 1, revision: 1, strings: {region_city_main: {en: 'Sun City', ar: 'مدينة الشمس'}}
+  });
+  ui.element('rename-map-btn').onclick();
+  ui.element('map-name-reset').onclick();
+  save();
+  await publish();
+  assert.deepEqual(git.read('locale'), {schemaVersion: 1, revision: 2, strings: {}});
+  assert.equal(ui.run('mapLabel(mapId)'), 'Main City · city_main');
+  ui.element('catalog-locale-body').oninput({
+    target: {dataset: {loc: 'rank_c', lang: 'en'}, value: 'Test gate'}
+  });
+  assert.deepEqual(structuredClone(ui.run('localeData.strings')), {
+    rank_c: {en: 'Test gate', ar: 'مستنقع الزواحف'}
+  });
+});
+
+test('map names reject blanks and shared game keys, and cancel keeps the draft clean', () => {
+  const ui = editor(fakeGit(), {world: true});
+  ui.wire();
+  ui.element('rename-map-btn').onclick();
+  ui.element('map-name-ar').value = '  ';
+  ui.element('map-name-form').onsubmit({preventDefault() {}});
+  assert.ok(ui.element('map-name-error').textContent);
+  ui.element('map-name-cancel').onclick();
+  assert.equal(ui.run('studioDocumentDirty("locale")'), false);
+  ui.run('globalThis.prompt = () => "shop"');
+  ui.element('add-map-btn').onclick();
+  ui.element('rename-map-btn').onclick();
+  assert.equal(ui.element('map-name-dialog').open, false);
+  assert.match(ui.element('status').textContent, /shared with game text/);
+});
+
+test('reopened Studio draft retains its loaded revision and merges with newer online text', async () => {
+  const indexedDB = draftDatabaseForTests();
+  const locale = {schemaVersion: 1, revision: 4, strings: {city: {en: 'City', ar: 'مدينة'}}};
+  const git = fakeGit({locale});
+  const author = editor(git, {indexedDB});
+  await author.run('loadStudioDocuments()');
+  await author.run('localeData.strings.city.en = "Village"; saveStudioCopy("locale")');
+  assert.equal(indexedDB.records.size, 1);
+  assert.doesNotMatch(JSON.stringify([...indexedDB.records]), /fake-token/);
+  git.put(paths.locale, {...locale, revision: 5, strings: {city: {en: 'Castle', ar: 'قلعة'}}});
+  const reopened = editor(git, {indexedDB});
+  await reopened.run('let arabic = false; wireStudioEvents(); mode = "catalogs"; catalogTab = "locale"; loadStudioDocuments()');
+  assert.equal(reopened.element('studio-recovery').hidden, false);
+  await reopened.element('studio-restore').onclick();
+  assert.equal(reopened.element('merge-dialog').open, true);
+  reopened.element('merge-conflicts-body').children[0].onchange({target: {value: 'local'}});
+  reopened.element('merge-apply-btn').onclick();
+  assert.deepEqual(git.writes, []);
+  await reopened.run('publishStudio("locale")');
+  assert.deepEqual(git.read('locale').strings.city, {en: 'Village', ar: 'قلعة'});
+  assert.equal(indexedDB.records.size, 1);
+});
+
+test('recovered media retains exact bytes, protects edits and refuses stale or corrupt uploads', async () => {
+  const indexedDB = draftDatabaseForTests();
+  const assets = {schemaVersion: 1, revision: 2, assets: {}};
+  const git = fakeGit({assets});
+  async function open() {
+    const ui = editor(git, {world: true, indexedDB});
+    ui.wire();
+    await ui.run('mode = "assets"; selectedAssetId = "prop.tree"; loadStudioDocuments()');
+    return ui;
+  }
+  const author = await open();
+  await stageLibraryFile(author);
+  await author.run('saveStudioCopy("assets")');
+  const reopened = await open();
+  await reopened.element('studio-restore').onclick();
+  assert.equal(reopened.run('pendingUploads.get("prop.tree").base64'), 'iVBORw0KGgo=');
+  assert.deepEqual(git.writes, []);
+  const copy = [...indexedDB.records.values()][0];
+  copy.uploads[0][1].base64 = 'AAAA';
+  const corrupted = await open();
+  await corrupted.element('studio-restore').onclick();
+  assert.equal(corrupted.run('pendingUploads.size'), 0);
+  git.put(paths.assets, {...assets, revision: 3});
+  const stale = await open();
+  await stale.element('studio-restore').onclick();
+  assert.match(stale.run('studioNotice.text'), /sources changed/);
+  assert.equal(stale.run('pendingUploads.size'), 0);
+  assert.deepEqual(git.writes, []);
 });
 
 test('stale locale write stays local until merge review and preserves dotted keys', async () => {
@@ -1226,7 +1647,7 @@ test('deleting a slot checks the loaded revision and keeps unrelated drafts and 
   assert.equal(ui.run('activeAssetKey()'), 'prop.tree');
 });
 
-test('asset controls match manifest IDs, separate portraits and label unused slots', () => {
+test('asset controls match manifest IDs, separate portraits and identify new Android bindings', () => {
   const ui = editor(fakeGit(), {world: true});
   ui.wire();
   ui.run('mode = "assets"; refresh()');
@@ -1237,9 +1658,10 @@ test('asset controls match manifest IDs, separate portraits and label unused slo
     assert.equal(ui.element('asset-anchors').hidden, true);
     assert.equal(ui.element('asset-anim-wrap').hidden, true);
   }
-  for (const id of ['hud.primary_frame', 'vfx.dash_trail']) {
+  for (const id of slots.filter(s => ['hud', 'vfx'].includes(s.cat) &&
+      !['vfx.slash_arc', 'vfx.dagger_storm'].includes(s.id)).map(s => s.id)) {
     ui.run(`selectedAssetId = "${id}"; renderAssetInspector()`);
-    assert.match(ui.element('asset-support').textContent, /Preview only/);
+    assert.match(ui.element('asset-support').textContent, /Android build 16/);
     assert.equal(ui.element('asset-support').hidden, false);
   }
 });

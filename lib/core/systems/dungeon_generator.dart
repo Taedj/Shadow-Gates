@@ -23,7 +23,7 @@ class DungeonLayout {
 }
 
 class DungeonGenerator {
-  static DungeonLayout generate(GateRank rank, {int? seed}) {
+  static DungeonLayout generate(GateRank rank, {int? seed, int? waveCount}) {
     final actualSeed = seed ?? DateTime.now().microsecondsSinceEpoch;
     final rng = Random(actualSeed);
     final halfW = rank.isSpecial ? 11.5 : 10.0;
@@ -60,7 +60,7 @@ class DungeonGenerator {
       GateRank.a || GateRank.s => 6,
       GateRank.red => 7,
     };
-    final totalWaves = GameCatalog.active?.gates[rank]?.waves ?? defaultWaves;
+    final totalWaves = waveCount ?? GameCatalog.active?.gates[rank]?.waves ?? defaultWaves;
     return DungeonLayout(
       rank: rank,
       halfWidth: halfW,

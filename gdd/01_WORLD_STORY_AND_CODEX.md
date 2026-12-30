@@ -1,8 +1,12 @@
 # 01 — World, Story & Codex
 
+**Build 16 · NPCs and discovery** · Place an interactive NPC at a named Scene spawn, select a System Message and choose the talk radius (0.5–10, default 2). The NPC follows the spawn. Entering range displays the localized clue once per save. A missing spawn suppresses the NPC until the matching world is available. Gameplay-enabled trigger and spawn zones use the prefab ID for the zone name. A trigger replaces the proximity check. A spawn zone limits visibility. Scene landmarks support separate Arabic and English labels, discovery radius and always-visible mode. [Map format](WORLD_MAP_CONTRACT.md)
+
 > **Source files:** `lib/core/models/codex.dart`, `lib/core/systems/simulation.dart`, `lib/core/i18n/app_locale.dart`
 
 ## Independent overworld maps (M2.6 prototype)
+
+**Quick menu → Return to city** restores the current city plaza spawn and retains discovered landmarks for the session in local source. A world replacement or progress reset clears discoveries. Gate retries and Tower floor changes retain the player's original map and coordinates until the instance ends.
 
 The [map and travel contract](WORLD_MAP_CONTRACT.md) defines the active map, spawn points, doors, paths and markers. On-device movement and camera checks are `Pending`.
 
@@ -17,7 +21,9 @@ The hunter starts at the city plaza. Within two units of the north door, the pri
 
 The table describes bundled defaults. Android debug builds from build 3 use the latest validated [published world](https://github.com/Taedj/Shadow-Gates/blob/main/content/maps/world.json) available when play starts. Build 4 supports added, customized and deleted props in both maps. Moving a prop outside the map oval hides it and its linked marker, door or trail. Build 5 adds map or object collision, movement speed, door and discovery radii, combat controls and ground artwork per map. Walking and dashing respect solid boundaries. Arrivals search for clearance if the spawn is blocked. A [Game Builder](../tool/world_editor/index.html) preview overrides the session world.
 
-**Scene → + New map** creates a playable map with two-way gates in the local Builder. Select **Map rules → Door linker** to review destinations before publishing. Choose **+ Add gate** and **+ Add spawn** on any map for independent routes. Build 14 supports same-map portals and travel across maps. [Map contract](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5)
+**Scene → + New map** creates a playable map with two-way gates in the local Builder. Select **Map rules → Door linker** to review destinations before publishing. Choose **+ Add gate** and **+ Add spawn** on any map for independent routes. Build 14 and later support same-map portals and travel across maps. **Scene → Duplicate map** copies the layout and internal portals and adds a two-way connection to the source. [Map contract](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5)
+
+**Scene → Rename map** edits the name players see in Arabic and English. The stable map ID links travel, spawn points and background art. [Display names](WORLD_MAP_CONTRACT.md#map-display-names)
 
 **World sources** · `lib/core/models/world_map.dart`, `lib/core/models/world_map_patch.dart`, `lib/core/models/world_object.dart`, `lib/core/models/world_content.dart`, `lib/core/systems/simulation.dart`
 

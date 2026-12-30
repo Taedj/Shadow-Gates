@@ -104,9 +104,25 @@ Build 14 (1.0.13) supports independent travel gates and arrivals on the two orig
 3. Use **Show arrival** to select the destination in Scene. A dashed line connects the selected gate or spawn to its links on this map. Travel requires an explicit action in the game. Add another gate for a return trip. **Unlink** keeps the arch. **Restore route** reverses an override on an original gate. Reassign incoming gates before deleting a spawn.
 4. **+ New map** still adds a 96 × 96 map with automatic entrance and return gates. Review links before **Publish map** on the hosted Builder or **Export for Android** locally. Verify the world revision on Android build 14 or later and use the travel button near each gate.
 
+5. **Duplicate map** copies the selected map into a new ID. It keeps dimensions, props, collision, rules and named spawns. Internal portals target the copy, and the Builder adds entrance and return gates between the source and copy. Outbound links to other maps are cleared on the copy. Assign the background for the copy separately in Assets. Check the links with **Test walk**, then export or publish using the existing schema 5 workflow. Undo and redo treat the copy and its new gates as one edit.
+
 Both bundled maps are required. Additional maps are optional. Each custom map has a `start` spawn and explicit styled objects. Each `doors` entry uses its gate object ID as the key and stores `targetMapId`, `targetSpawnId` and an optional `radius` from 0.1 to 64 (default 2). A route on a bundled travel gate replaces the default. Clearing that override restores the default. Custom gates and referenced arrivals must be on clear walkable ground. New maps require a directed path from and back to the city. Graph checks cannot prove that every route is walkable around obstacles. Use Test walk to check the approach.
 
 The existing 64 KiB world limit applies. Worlds with authored routes, extra arrivals or new maps use schema 5. Basic edits retain schemas 2–4. Build 12 rejects schema 5 and falls back to cached or bundled maps. Dev packages with schema 5 require minimum build 14. Reverting to an earlier world requires a higher revision. If the active map disappears, the hunter returns to the city. [Shared fixture](../test/fixtures/engine/three_maps.json)
+
+### Custom map returns
+
+Schema 5 derives minimap rings from active travel doors. The minimap scales both axes by the same factor and centers the territory. Custom maps support player and portal markers. Discoverable landmarks currently come from the bundled map definitions. A decorative arch with no travel link has no ring.
+
+Gate retries and Tower floors restore the original map and departure point on exit. The camera snaps within the map bounds. **Quick menu → Return to city** instead goes to the city plaza. The local runtime preserves discovered landmarks during this shortcut. Replacing the world or resetting progress clears them. [Checks](../audit/BUILDER_PIPELINE_REVIEW.md#custom-map-returns)
+
+### Map display names
+
+In the local Builder, select **Scene → map → Rename map**. Enter both Arabic and English names, then choose **Save draft**. Check the name alongside the ID in the map selector and Door linker. Switch language to preview each label. **Review text** opens the existing translation table. Check all pending translation edits before **Publish strings.json** on GitHub or **Export strings.json** locally. A new layout also needs **Publish map**. The translation draft lives in the current tab.
+
+Android build 15 reads the display names through the existing locale feed. Bundled maps use `region_city_main` and `region_wilderness_north`. Extra maps use their ID as the translation key. The rename dialog protects existing Android translation keys. For example, a custom map with ID `shop` would share the shop button's translation. Choose a distinct ID when creating a map. Duplication assigns a fresh ID and uses its own translation.
+
+**Use default → Save draft** clears the override. Publish the translation document at a higher revision to restore the bundled name or custom map ID on subsequent refreshes. The ID still binds the original routes, spawns and background. Verify the region label, enlarged minimap and travel prompt after an offline restart.
 
 ## Game Builder exchange v4
 

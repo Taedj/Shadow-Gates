@@ -18,13 +18,25 @@ void main(List<String> args) {
   }
   const speed = CapabilityRegistry.mapRulesSpeed;
   const escape = HtmlEscape(HtmlEscapeMode.attribute);
+  // Build 15 uses each custom map ID directly as a translation key. Reserve
+  // bundled strings so a map named "shop" cannot relabel the shop button.
+  final locale = File('lib/core/i18n/app_locale.dart').readAsStringSync();
+  final keys = RegExp(r"""^\s*['"]([a-z][a-z0-9_]{2,28})['"]\s*:""", multiLine: true)
+      .allMatches(locale)
+      .map((match) => match[1]!)
+      .toSet()
+      .toList()..sort();
+  final reserved = RegExp(r'data-reserved-keys="[^"]*"');
+  if (keys.isEmpty || reserved.allMatches(html).length != 1) {
+    throw StateError('Expected bundled translation keys and one map name editor');
+  }
   final expectedHtml = html.replaceFirst(
     speedControl,
     '<input id="speed" type="${speed.type}" min="${speed.min}" max="${speed.max}" '
     'step="any" placeholder="${speed.defaultValue}" '
     'data-help-en="${escape.convert(speed.helpEn)}" '
     'data-help-ar="${escape.convert(speed.helpAr)}">',
-  );
+  ).replaceFirst(reserved, 'data-reserved-keys="${keys.join(' ')}"');
 
   if (checkOnly) {
     if (!file.existsSync()) {

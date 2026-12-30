@@ -431,6 +431,8 @@ class ProceduralRig {
     if (WorldArtAssets.drawAnchoredMatch(
       canvas,
       [
+        if (enemy.assetSlot != null) '${enemy.assetSlot}.$eState',
+        if (enemy.assetSlot != null) enemy.assetSlot!,
         'enemy.${enemy.kind.name.toLowerCase()}.$eState',
         'enemy.${enemy.kind.name.toLowerCase()}',
       ],

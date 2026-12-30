@@ -6,12 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data: blob: https://raw.githubusercontent.com; media-src 'self' file: data: blob: https://raw.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shadow Gates · Game Builder</title>
-  <link rel="stylesheet" href="editor.css?v=15">
-  <script src="builder.js?v=15" defer></script>
-  <script src="studio.js?v=21" defer></script>
-  <script src="editor.js?v=17" defer></script>
-  <script src="engine_studio.js?v=8" defer></script>
-  <script src="play_and_merge.js?v=8" defer></script>
+  <link rel="stylesheet" href="editor.css?v=17">
+  <script src="builder.js?v=17" defer></script>
+  <script src="studio.js?v=25" defer></script>
+  <script src="editor.js?v=21" defer></script>
+  <script src="hud_studio.js?v=1" defer></script>
+  <script src="engine_studio.js?v=14" defer></script>
+  <script src="play_and_merge.js?v=10" defer></script>
 </head>
 <body>
   <header>
@@ -47,7 +48,7 @@
       <button data-mode="prefabs" data-ar="القوالب والقتال">Prefabs &amp; combat</button>
     </div>
     <div role="group" aria-labelledby="preview-modes-label">
-      <span id="preview-modes-label" data-ar="المعاينة والمسودات">Preview &amp; drafts</span>
+      <span id="preview-modes-label" data-ar="المواجهات والقصة">Encounters &amp; story</span>
       <button data-mode="waves" data-ar="الموجات">Waves</button>
       <button data-mode="quests" data-ar="القصة">Story</button>
     </div>
@@ -60,7 +61,12 @@
         <option value="city_main" data-ar="المدينة الرئيسية">Main City</option>
         <option value="wilderness_north" data-ar="البرية الشمالية">Northern Wilderness</option>
       </select>
+      <div id="map-name-actions">
+        <button id="rename-map-btn" type="button" data-ar="تغيير الاسم">Rename map</button>
+        <button id="review-names-btn" type="button" hidden data-ar="مراجعة الترجمة">Review text</button>
+      </div>
       <button id="add-map-btn" type="button" data-ar="+ خريطة جديدة">+ New map</button>
+      <button id="duplicate-map-btn" type="button" data-ar="نسخ الخريطة">Duplicate map</button>
       <button id="map-background" type="button" data-ar="خلفية الخريطة في الأصول">Map background in Assets</button>
       <button id="delete-map-btn" type="button" hidden data-ar="حذف الخريطة">Delete map</button>
       <small data-ar="تُضاف بوابتان للذهاب والعودة. يتطلب السفر المخصص بناء اللعبة 14 أو أحدث.">New maps include two-way travel. Custom routes require game build 14+.</small>
@@ -70,6 +76,12 @@
       </div>
       </section>
       <section id="travel-tools">
+        <details id="landmark-tools">
+          <summary data-ar="معالم الخريطة المصغرة">Minimap landmarks</summary>
+          <p data-ar="اختر موضعًا أو أدخل الإحداثيات. عدّل مسافة الاكتشاف في قواعد الخريطة. المعالم تتطلب البناء 16 أو أحدث. التصدير التجريبي فقط.">Select a placement or enter coordinates. Set discovery radius in Map rules. Build 16+ · Debug export only.</p>
+          <button id="new-landmark" type="button" data-ar="+ معلم عند التحديد">+ Landmark at selection</button>
+          <div id="landmark-list"></div>
+        </details>
         <h2 data-ar="بوابات السفر ونقاط الوصول">Travel gates &amp; spawns</h2>
         <div class="pair">
           <button id="add-gate-btn" type="button" data-ar="+ بوابة">+ Add gate</button>
@@ -126,6 +138,13 @@
         </div>
         <button id="category-publish" type="button" hidden data-ar="نشر التصنيفات">Publish categories</button>
         <button id="asset-export-file" type="button" hidden data-ar="حفظ الملف المجهّز ↓">Save staged file ↓</button>
+      </section>
+      <p id="studio-storage-warning" role="status" hidden data-ar="تعذّر حفظ مسودة محرّر المحتوى. صدّر التعديلات قبل الإغلاق.">Studio draft storage unavailable. Export edits before closing.</p>
+      <section id="studio-recovery" hidden>
+        <label><span data-ar="مسودات محلية من صفحات أخرى">Local drafts from other tabs</span>
+          <select id="studio-recovery-list"></select>
+        </label>
+        <button type="button" id="studio-restore" data-ar="استعادة نسخة">Restore copy</button>
       </section>
       <section id="catalogs-tree" hidden>
         <h2 data-ar="التوازن والنصوص">Balance &amp; text</h2>
@@ -208,17 +227,28 @@
             <h2 data-ar="تكاليف الحدادة">Forge Craft Costs</h2>
             <table class="catalog-table">
               <thead>
-                <tr><th data-ar="الندرة">Rarity</th><th data-ar="شظايا">Shards</th><th data-ar="ذهب">Gold</th></tr>
+                <tr><th data-ar="الندرة">Rarity</th><th data-ar="شظايا">Shards</th><th data-ar="ذهب">Gold</th><th data-ar="خانة العتاد · 16+">Gear slot · 16+</th><th data-ar="الجودة ٪">Quality %</th></tr>
               </thead>
               <tbody id="catalog-forge-body"></tbody>
             </table>
+            <label><span data-ar="المتجر · تكلفة خمسة مفاتيح بالكريستال · 16+">Shop · Crystals per five keys · 16+</span>
+              <input id="key-pack-cost" type="number" min="1" max="1000000" placeholder="40">
+            </label>
           </div>
           <div id="cat-pane-skills" hidden>
             <h2 data-ar="شجرة المهارات">Skill Tree</h2>
             <p data-ar="اختر حدًا من 1 إلى 50. تبقى الرتب الزائدة محفوظة حتى ترفع الحد.">Set a cap from 1 to 50. Ranks above a lower cap stay saved until you raise it.</p>
+            <label><span data-ar="تخصيص حدود الفئة · اترك الحقل فارغاً لاستخدام الحد العام">Class limits · leave blank to use the shared cap</span>
+              <select id="catalog-class">
+                <option value="novice" data-ar="مبتدئ">Novice</option>
+                <option value="assassin" data-ar="قاتل">Assassin</option>
+                <option value="battlemage" data-ar="ساحر القتال">Battlemage</option>
+                <option value="monarch" data-ar="الملك">Monarch</option>
+              </select>
+            </label>
             <table class="catalog-table">
               <thead>
-                <tr><th data-ar="المهارة">Node</th><th data-ar="الحد">Max Rank</th><th data-ar="القيمة لكل رتبة">Per Rank %</th></tr>
+                <tr><th data-ar="المهارة">Node</th><th data-ar="الحد">Max Rank</th><th data-ar="القيمة لكل رتبة">Per Rank %</th><th data-ar="حد الفئة">Class cap</th><th data-ar="طوّر أولاً">Upgrade first</th></tr>
               </thead>
               <tbody id="catalog-skills-body"></tbody>
             </table>
@@ -242,6 +272,7 @@
           <div class="studio-bar">
             <button type="button" data-eng-tab="prefabs" aria-pressed="true" data-ar="القوالب (صياد/وحش/زعيم)">Prefabs</button>
             <button type="button" data-eng-tab="skills" aria-pressed="false" data-ar="المهارات القتالية">Combat skills</button>
+            <button type="button" data-eng-tab="hud" aria-pressed="false" data-ar="واجهة التحكم">HUD</button>
           </div>
           <div id="prefabs-editor"></div>
         </div>
@@ -316,10 +347,13 @@
             <select id="zone-role">
               <option value="solid" data-ar="عائق صلب">Solid obstacle</option>
               <option value="boundary" data-ar="حد قابل للمشي">Walkable boundary</option>
-              <option value="no_combat" data-ar="منطقة آمنة (بيانات فقط)">No combat zone (meta)</option>
-              <option value="trigger" data-ar="منطقة تفاعل (بيانات فقط)">Trigger zone (meta)</option>
-              <option value="spawn_zone" data-ar="منطقة ظهور (بيانات فقط)">Spawn zone (meta)</option>
+              <option value="no_combat" data-ar="منطقة آمنة">No combat zone</option>
+              <option value="trigger" data-ar="تفعيل حوار الشخصية">NPC dialogue trigger</option>
+              <option value="spawn_zone" data-ar="منطقة ظهور الشخصية">NPC spawn zone</option>
             </select>
+          </label>
+          <label id="zone-gameplay-wrap" hidden><input type="checkbox" id="zone-gameplay">
+            <span data-ar="تفعيل في البناء 16 فأحدث · للحوار والظهور استخدم معرّف قالب الشخصية كاسم للمنطقة">Enable in build 16+ · For dialogue and spawn zones, name the zone with the NPC prefab ID.</span>
           </label>
           <div class="pair">
             <label><span data-ar="التعبئة">Fill</span>
@@ -491,6 +525,41 @@
       </details>
     </aside>
   </main>
+  <dialog id="map-name-dialog" class="library-dialog" aria-labelledby="map-name-title" data-reserved-keys="ach_craft3_desc ach_craft3_title ach_gates5_desc ach_gates5_title ach_lv5_desc ach_lv5_title ach_shadows3_desc ach_shadows3_title ach_slay25_desc ach_slay25_title ach_streak3_desc ach_streak3_title ach_tower5_desc ach_tower5_title alpha_badge app_subtitle app_title arise arise_bang atk aura_none auto_btn avail_points b_ach_claimed b_aura_equipped b_auto_equipped b_awakened b_boss_detected b_bought_keys b_brewed b_class_evolved b_class_lv_req b_crafted b_daily_already b_daily_ok b_daily_trial_ok b_dbg_arise b_dbg_boss b_dbg_epic b_dbg_res b_dbg_wave b_defeat b_domain b_enhance_fail b_enhance_max b_enhanced b_enraged b_equipped b_evolved b_extracted b_gate_entered b_gate_locked b_gathered b_level_up b_need_brew b_need_craft b_need_enhance b_need_evolve b_need_key b_need_refine b_need_silver b_no_crystals b_no_mana b_no_potion b_no_skill_points b_node_upgraded b_pass_claimed b_quest_claimed b_refined_essence b_refined_scrap b_respec_done b_respec_gold b_salvage_bulk b_salvage_none b_salvaged b_shadow_full b_silver_exchanged b_sub_evolved b_sub_lv_req b_summoned b_tower_cleared b_tower_entered b_used_hp b_used_mp b_victory b_wave_incoming boss_a boss_b boss_c boss_d boss_e boss_red boss_s brew bulk_salvage bundle_active bundle_assets bundle_copied bundle_copy bundle_copy_failed bundle_current bundle_failed bundle_refresh buy_keys claim claim_free claimed claimed_today class_assassin class_battlemage class_evo class_monarch class_novice codex_archer_lore codex_boss_lore codex_brute_lore codex_cat_bestiary codex_cat_world codex_factions_lore codex_factions_title codex_fracture_lore codex_fracture_title codex_frost_lore codex_goblin_lore codex_golem_lore codex_serpent_lore codex_spider_lore codex_system_lore codex_system_title codex_wisp_lore codex_wolf_lore codex_wraith_lore completed convert_silver coop_boss coop_connect coop_disconnect coop_offline coop_online coop_room craft crit crystals_short daily_gift daily_reward_desc daily_streak daily_trial_progress daily_trial_title dash dbg_clear_wave dbg_counts dbg_drop_arise dbg_epic_loot dbg_level_up dbg_resources dbg_spawn_boss debug_tip debug_title domain editor_applied editor_import editor_invalid editor_revert empty enemy_archer enemy_boss enemy_brute enemy_goblin enemy_golem enemy_serpent enemy_spider enemy_wisp enemy_wolf enemy_wraith enhance enhance_slots enter_free enter_gate enter_key equip equip_best equipped equipped_btn evolve failed_txt fair_guarantee foes forge forge_desc forge_title gate_cleared gate_desc gate_failed gate_locked gate_selection gates_cleared gold gold_short guaranteed_craft hero hit hotkey_shf hotkey_spc hp_potion hub hud_quest_claimable hud_quest_daily hud_quest_done hud_quest_progress hunter_pass inventory keys keys_short level_up_txt loot_acquired map_dungeon_portal map_guild_hall map_lookout map_old_tree map_open map_standing_stone map_travel_here map_travel_to materials max_tier mobile_frame mp_potion next_floor next_gate no_shadows pass_track_title paused potions_section prestige_auras q0_gather_desc q0_gather_title q0_slay_desc q0_slay_title q1_arise_desc q1_arise_title q1_clear_e_desc q1_clear_e_title q1_stats_desc q1_stats_title q2_craft_desc q2_craft_title q2_dc_gate_desc q2_dc_gate_title q3_red_gate_desc q3_red_gate_title quest_book quest_choice quest_desc quests rank_a rank_b rank_c rank_d rank_e rank_red rank_s rank_word rarity_common rarity_epic rarity_legendary rarity_mythic rarity_rare rarity_uncommon rec_lv recovery_backup_failed_start recovery_confirm_body recovery_confirm_cancel recovery_confirm_note recovery_confirm_start recovery_confirm_title recovery_copy_done recovery_copy_failed recovery_copy_raw recovery_error recovery_explanation recovery_missing recovery_no_raw recovery_preserve recovery_preserve_done recovery_preserve_failed recovery_preserving recovery_retry_failed recovery_retry_load recovery_retrying_load recovery_start_new recovery_title refine_essence refine_scrap refine_title region_city_main region_wilderness_north relic_altar relic_desc respec resume retry return_city return_hub reward_full salvage salvage_le save_details_body_failed save_details_body_pending save_details_close save_details_error save_details_title save_failed_progress_warning save_failed_short save_pending_retry save_pending_title save_retry save_saving save_success save_warning_title server_badge set_bonus_2 set_bonus_4 set_bonus_6 setting_auto_aim setting_haptics setting_hitboxes setting_language setting_reset setting_reset_done setting_sfx settings_title sh_boss_essence sh_dismiss_tip sh_form_balanced sh_form_guard sh_form_hunt sh_recall sh_recall_all sh_summon sh_summon_all shadow_echo shadow_shards shadow_soldier shadows shards shop shop_title show_hitboxes silver silver_short skill_inactive_ranks skill_prerequisite skill_tree_title skills slash slot_amulet slot_armor slot_cloak slot_relic slot_ring slot_weapon stat_agi stat_agi_desc stat_int stat_int_desc stat_per stat_per_desc stat_str stat_str_desc stat_vit stat_vit_desc storm story_act1 story_act2 story_boss_body story_boss_title story_clear_body story_clear_title story_prologue story_prologue_body story_prologue_title story_red_body story_red_title story_season sub_evo_title sub_nightblade sub_none summon sword system_msg tab_achievements tab_codex tab_gear tab_quests tab_shadows tab_stats tap_to_awaken tier_commander tier_knight tier_soldier tower_best tower_desc tower_enter tower_floor tower_title tt_char tt_debug tt_gates tt_hud_menu tt_lang tt_pause tt_settings tt_shop update_accept update_available update_bad_url update_check update_check_failed update_current update_disable update_failed update_installing update_later update_permission update_settings update_url upgrade wave_short world_apply world_bundled world_checking world_current world_failed world_next world_published world_refresh">
+    <form id="map-name-form">
+      <h3 id="map-name-title" data-ar="تغيير اسم الخريطة">Rename map</h3>
+      <code id="map-name-id"></code>
+      <p data-ar="يتغير الاسم الظاهر فقط. راجع الترجمة وانشر ملف strings.json لإظهاره في اللعبة.">The map ID stays fixed. Review and publish strings.json to show the name in the game.</p>
+      <label><span>العربية</span><input id="map-name-ar" dir="rtl" lang="ar" type="text" maxlength="48" required></label>
+      <label><span>English</span><input id="map-name-en" dir="ltr" lang="en" type="text" maxlength="48" required></label>
+      <p id="map-name-error" role="alert"></p>
+      <footer>
+        <button type="button" id="map-name-reset" data-ar="الاسم الأصلي">Use default</button>
+        <button type="button" id="map-name-cancel" data-ar="إلغاء">Cancel</button>
+        <button type="submit" class="primary" data-ar="حفظ المسودة">Save draft</button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="landmark-dialog" class="library-dialog" aria-labelledby="landmark-title">
+    <form id="landmark-form">
+      <h3 id="landmark-title" data-ar="معلم الخريطة المصغرة">Minimap landmark</h3>
+      <code id="landmark-id"></code>
+      <label>العربية<input id="landmark-ar" type="text" dir="rtl" maxlength="48" required></label>
+      <label>English<input id="landmark-en" type="text" dir="ltr" maxlength="48" required></label>
+      <div class="pair">
+        <label>X<input id="landmark-x" type="number" step="any" required></label>
+        <label>Y<input id="landmark-y" type="number" step="any" required></label>
+      </div>
+      <label><input id="landmark-always" type="checkbox"> <span data-ar="ظاهر دائمًا حتى قبل اكتشافه">Visible before discovery</span></label>
+      <p role="alert" id="landmark-error"></p>
+      <footer>
+        <button type="button" id="landmark-delete" data-ar="حذف">Delete</button>
+        <button type="button" id="landmark-copy" data-ar="نسخ">Duplicate</button>
+        <button type="button" id="landmark-cancel" data-ar="إلغاء">Cancel</button>
+        <button type="submit" class="primary" data-ar="حفظ">Save</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="asset-dialog" class="library-dialog" aria-labelledby="asset-dialog-title">
     <form id="asset-form">
       <h3 id="asset-dialog-title"></h3>

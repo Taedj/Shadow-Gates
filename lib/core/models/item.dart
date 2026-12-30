@@ -191,6 +191,7 @@ class GearItem {
     required int level,
     required ItemRarity rarity,
     EquipmentSlot? forcedSlot,
+    int? forcedQualityPct,
     required int serial,
   }) {
     final slot = forcedSlot ??
@@ -233,7 +234,7 @@ class GearItem {
       ),
       weaponDamage: slot == EquipmentSlot.weapon ? 8 * mult : 0,
       armorDefense: slot == EquipmentSlot.armor ? 4.5 * mult : 0,
-      qualityPct: qualityPct,
+      qualityPct: forcedQualityPct ?? qualityPct,
       isCosmeticSpecial: rarity.index >= ItemRarity.legendary.index,
     );
   }

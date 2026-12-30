@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "revision": 5,
+  "strings": {
+    "region_city_main": {"en": "Moon Citadel", "ar": "قلعة القمر"},
+    "shadow_forest": {"en": "Whispering Woods", "ar": "غابة الهمس", "note": "forest"},
+    "rank_e": {"en": "Trial", "ar": "اختبار"}
+  }
+}

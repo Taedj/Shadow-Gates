@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
 import 'package:shadow_gates/core/models/enums.dart';
+import 'package:shadow_gates/core/models/engine_config.dart';
 import 'package:shadow_gates/core/models/quest.dart';
 import 'package:shadow_gates/engine/game_controller.dart';
 import 'package:shadow_gates/engine/iso_projection.dart';
@@ -963,6 +964,55 @@ void main() {
   });
 
   group('Dungeon HUD content, cooldowns and contextual actions', () {
+    test('safe HUD moves follow the screen and collisions revert the whole layout', () {
+      final valid = EngineConfig.parse('''{"schemaVersion":1,"revision":1,
+        "hudAnchors":{"joystick":[0.06,0.95],"storm":[0.62,0.59]}}''');
+      final colliding = EngineConfig.parse('''{"schemaVersion":1,"revision":1,
+        "hudAnchors":{"joystick":[0.06,0.95],"storm":[1,1]}}''');
+      for (final size in [const Size(844, 390), const Size(1280, 720)]) {
+        for (final padding in kSafePaddings) {
+          HudLayout resolve(EngineConfig? config) =>
+              HudLayout.resolve(size: size, safePadding: padding, config: config);
+          final original = resolve(null);
+          final moved = resolve(valid);
+          expect(moved.joystickRect.left, greaterThan(original.joystickRect.left));
+          expect(moved.radialSlots[1].center, isNot(original.radialSlots[1].center));
+          expect(moved.overlappingHitAreas(), isEmpty);
+          expect(resolve(colliding).joystickRect, original.joystickRect);
+        }
+      }
+    });
+    for (final (size, language) in [
+      (const Size(844, 390), AppLanguage.ar),
+      (const Size(1280, 720), AppLanguage.en),
+    ]) {
+      testWidgets('reversed HUD preserves touch targets and bound action at $size', (tester) async {
+        final controller = await pumpGame(tester, size: size, language: language);
+        await enterDungeon(tester);
+        final storm = find.byKey(const Key('hud_radial_storm'));
+        final dash = find.byKey(const Key('hud_radial_dash'));
+        final home = tester.getRect(storm);
+        final last = tester.getRect(find.byKey(const Key('hud_radial_mp_potion')));
+        EngineConfig.apply(EngineConfig.parse('''
+          {"schemaVersion":1,"revision":8,"hudPreset":"reversed","largeActionLabels":true,
+          "hudAnchors":{"joystick":[0.06,0.95]},
+          "skills":{"ice":{"labelEn":"Ice knives","labelAr":"خناجر الجليد","cooldown":2}},
+          "skillBindings":{"storm":"ice"}}
+        '''));
+        addTearDown(EngineConfig.clear);
+        await pumpFrames(tester);
+        expect(tester.getRect(dash), last);
+        expect(tester.getRect(storm), isNot(home));
+        final action = tester.widget<HudCircleButton>(storm);
+        expect(action.fontScale, greaterThan(1.2));
+        expect(action.label, language == AppLanguage.ar ? 'خناجر الجليد' : 'Ice knives');
+        await tester.tap(storm);
+        await tester.pump();
+        expect(controller.sim.skillCooldowns[SkillId.storm], closeTo(2, 0.05));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('entering a gate swaps to dungeon radial content and labels',
         (tester) async {
       final controller = await pumpGame(

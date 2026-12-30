@@ -1,5 +1,7 @@
 # 03 — Gates, Tower & Bestiary
 
+**Build 16 · Encounters** · Enable a rank separately for Gates and Tower floors. The instance pins the definition on entry. Each of 1–20 waves queues up to 100 regular enemies, in groups of 1–25. The concurrent cap is 1–40. Elites count toward the regular group. The optional mini-boss follows the group and the last wave adds the boss. Boss stage thresholds are 1–6 strictly descending HP fractions. Tower floors retain their level scaling, progression and loot. Disabling a definition restores generated waves on the next entry. [Example](../test/fixtures/engine/encounter.json)
+
 > **Source files:** `lib/core/models/enums.dart`, `lib/core/models/entity.dart`, `lib/core/systems/dungeon_generator.dart`, `lib/core/systems/simulation.dart`, `lib/engine/dungeon_painter.dart`, `lib/engine/procedural_rig.dart`
 
 ---

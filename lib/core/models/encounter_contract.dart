@@ -31,12 +31,14 @@ class EncounterDef {
     required this.id,
     required this.waves,
     this.bossId,
+    this.layoutSeed,
     this.bossPhaseThresholds = const [0.5],
   });
 
   final String id;
   final List<EncounterWaveDef> waves;
   final String? bossId;
+  final int? layoutSeed;
   /// Strictly descending HP ratios in `(0, 1)` where boss phase shifts fire.
   final List<double> bossPhaseThresholds;
 

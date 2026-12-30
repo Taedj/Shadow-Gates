@@ -1,0 +1,4 @@
+{
+  "landmark_1": {"position": [12, 0], "en": "Hill", "ar": "التلة", "always": false},
+  "landmark_2": {"position": [-9, 0], "en": "Camp", "ar": "المخيم", "always": true}
+}

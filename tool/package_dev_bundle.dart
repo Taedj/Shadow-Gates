@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:shadow_gates/core/models/content_bundle.dart';
 import 'package:shadow_gates/core/models/dev_bundle_documents.dart';
-import 'package:shadow_gates/core/models/world_map_patch.dart';
 
 const _usage =
     'Usage: dart tool/package_dev_bundle.dart <source> <output> <revision> <min-build>';
@@ -69,10 +68,7 @@ ContentBundle packageDevBundle(
     (path) => utf8.decode(files[path]!),
     files.keys.toSet(),
   );
-  if (documents.world.schemaVersion == WorldMapPatch.multiMapSchema &&
-      minBuild < WorldMapPatch.multiMapBuild) {
-    throw const FormatException('Schema 5 travel requires build 14 or later.');
-  }
+  documents.checkMinimumBuild(minBuild);
   var totalBytes = files.values.fold(0, (sum, bytes) => sum + bytes.length);
   for (final asset in documents.manifest.assets.values) {
     // Validate the canonical path before touching the filesystem.

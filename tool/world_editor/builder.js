@@ -148,6 +148,7 @@ function refreshBuilder() {
   if (typeof refreshStudio === 'function') refreshStudio();
   if (['assets', 'catalogs', 'prefabs', 'waves', 'quests'].includes(mode)) return;
   if (!$('travel-tools').hidden && typeof renderDoorLinker === 'function') renderDoorLinker();
+  if (!$('travel-tools').hidden && typeof renderLandmarks === 'function') renderLandmarks();
   const config = rules();
   const speed = $('speed');
   speed.title = tr(speed.dataset.helpEn, speed.dataset.helpAr);
@@ -180,6 +181,8 @@ function refreshBuilder() {
   if (zone) {
     $('zone-name').value = zone.name ?? '';
     $('zone-role').value = zone.role ?? 'solid';
+    $('zone-gameplay-wrap').hidden = !['no_combat', 'trigger', 'spawn_zone'].includes(zone.role);
+    $('zone-gameplay').checked = zone.gameplay === true;
     $('zone-fill').value = zone.fill === false ? 'false' : 'true';
     $('zone-side').value = zone.side === 'exterior' ? 'exterior' : 'interior';
     $('zone-locked').checked = !!zone.locked;
@@ -326,9 +329,13 @@ function initBuilder() {
     zones()[zoneIndex].enabled = $('solid').checked;
     commit(before);
   };
-  $('zone-name').oninput = () => {
+  $('zone-gameplay').onchange = () => {
     const zone = zones()[zoneIndex];
-    if (zone) zone.name = $('zone-name').value;
+    if (!zone) return;
+    const before = snapshot();
+    if ($('zone-gameplay').checked) zone.gameplay = true;
+    else delete zone.gameplay;
+    commit(before);
   };
   $('zone-name').onchange = () => {
     if (!zones()[zoneIndex]) return;
@@ -341,6 +348,7 @@ function initBuilder() {
     if (!zone) return;
     const before = snapshot();
     zone.role = $('zone-role').value;
+    delete zone.gameplay;
     if (zone.role === 'boundary') zone.side = 'exterior';
     commit(before);
   };

@@ -55,13 +55,30 @@ class DungeonPainter extends CustomPainter {
       canvas.save();
       canvas.clipRect(Offset.zero & size);
       final regionId = sim.overworldRegionId;
-      _overworld.paintGround(canvas, size, proj, regionId, map: sim.overworldMap);
+      _overworld.paintGround(canvas, size, proj, regionId,
+          map: sim.overworldMap, doors: sim.visibleTravelDoors);
+      for (final entry in sim.visibleNpcs) {
+        final point = entry.point;
+        final slot = entry.npc.prefab.assetSlot;
+        drawables.add(WorldDrawable(point.y, () {
+          final anchor = proj.project(point.x, point.y, 0);
+          if (slot != null && WorldArtAssets.drawAnchoredMatch(
+            canvas, [slot], anchor, baseHeight: 2.4 * proj.scale,
+            time: sim.worldTime, state: 'idle',
+          )) {
+            return;
+          }
+          canvas.drawCircle(anchor, 9, Paint()..color = const Color(0xFF3FD9FF));
+          canvas.drawCircle(anchor, 6, Paint()..color = const Color(0xFF182442));
+        }, id: entry.npc.prefab.id, priority: 2));
+      }
       final paintedCity = sim.overworldMap.terrain == 'city' &&
           (WorldArtAssets.resolve('world.$regionId.bg') != null ||
               WorldArtAssets.cityMainBg != null);
       for (final prop in _overworld.visibleProps(
         size, proj, regionId, objects: sim.overworldObjects, map: sim.overworldMap,
       )) {
+        if (prop.kind == WorldObjectKind.gateArch && !sim.isGateVisible(prop.id)) continue;
         final isPortal = prop.variant == 'hub_portal';
         // Painted city templates are hidden only when no prop image covers them;
         // an attached prop image draws exactly like the Builder.
@@ -181,6 +198,18 @@ class DungeonPainter extends CustomPainter {
       d.draw();
     }
     drawables.clear();
+
+    for (final effect in sim.combatEffects) {
+      if (WorldArtAssets.resolve(effect.slot) == null) continue;
+      WorldArtAssets.drawAnchoredMatch(
+        canvas,
+        [effect.slot],
+        proj.project(effect.x, effect.y, 0.5),
+        baseHeight: effect.size * proj.scale,
+        time: effect.elapsed,
+        opacity: 1.0 - effect.elapsed / 0.4,
+      );
+    }
 
     if (sim.canUseCombatActions) {
       if (inHub) _drawAfterImages(canvas, proj);
@@ -685,14 +714,14 @@ class DungeonPainter extends CustomPainter {
       final center = proj.project(s.x, s.y, 0.8);
       final r = s.range * proj.scale;
       final alpha = (1.0 - s.progress).clamp(0.0, 1.0);
-      final slashImg = WorldArtAssets.resolve('vfx.slash_arc');
-      if (slashImg != null) {
+      final slots = [if (s.vfxSlot != null) s.vfxSlot!, 'vfx.slash_arc'];
+      if (slots.any((slot) => WorldArtAssets.resolve(slot) != null)) {
         canvas.save();
         canvas.translate(center.dx, center.dy);
         canvas.rotate(s.angle);
         WorldArtAssets.drawAnchoredMatch(
           canvas,
-          const ['vfx.slash_arc'],
+          slots,
           Offset.zero,
           baseHeight: r * 1.4,
           time: s.progress * 0.4,
@@ -736,7 +765,7 @@ class DungeonPainter extends CustomPainter {
       final pos = proj.project(p.x, p.y, 0.7);
       if (p.skill == SkillId.storm && WorldArtAssets.drawAnchoredMatch(
         canvas,
-        const ['vfx.dagger_storm'],
+        [if (p.vfxSlot != null) p.vfxSlot!, 'vfx.dagger_storm'],
         pos,
         baseHeight: 28,
         time: p.initialTtl - p.ttl,

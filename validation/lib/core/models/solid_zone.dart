@@ -21,6 +21,7 @@ class SolidZone {
     this.side = SolidSide.interior,
     this.role = ZoneRole.solid,
     this.name = '',
+    this.gameplay = false,
   }) : points = List.unmodifiable(vertices) {
     final ry = effectiveRadiusY;
     final padding = (kind == SolidKind.ellipse || kind == SolidKind.circle)
@@ -40,6 +41,7 @@ class SolidZone {
   final SolidSide side;
   final ZoneRole role;
   final String name;
+  final bool gameplay;
   late final double left, right, top, bottom;
 
   double get effectiveRadiusY =>
@@ -88,8 +90,9 @@ class SolidZone {
     return best;
   }
 
-  bool covers(double x, double y) {
-    if (!blocksMovement) return false;
+  bool covers(double x, double y) => blocksMovement && overlapsHunter(x, y);
+
+  bool overlapsHunter(double x, double y) {
     final isRadial = kind == SolidKind.circle || kind == SolidKind.ellipse;
 
     if (isRadial) {

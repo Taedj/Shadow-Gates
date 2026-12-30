@@ -5,8 +5,8 @@ import '../core/models/commands.dart';
 import '../core/models/enums.dart';
 import '../core/models/item.dart';
 import '../core/models/shadow_unit.dart';
-import '../core/systems/simulation.dart';
 import '../engine/game_controller.dart';
+import 'hud/hud_assets.dart';
 import 'design_system.dart';
 import 'system_theme.dart';
 
@@ -392,7 +392,8 @@ class _SkillNodeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final sim = controller.sim;
     final rank = sim.effectiveSkillRank(node);
-    final limit = GameSimulation.skillMaxRank(node);
+    final limit = sim.classSkillLimit(node);
+    final prerequisite = sim.missingPrerequisite(node);
     final inactiveRanks = sim.skillRank(node) - rank;
     final percent = node.perRankPercent;
     final description = inactiveRanks > 0
@@ -402,7 +403,7 @@ class _SkillNodeTile extends StatelessWidget {
               'pct': percent == percent.truncate() ? '${percent.toInt()}' : '$percent',
           });
     final maxed = rank >= limit;
-    final canUpgrade = !maxed && sim.skillPoints > 0;
+    final canUpgrade = !maxed && prerequisite == null && sim.skillPoints > 0;
     final c = maxed
         ? SgTokens.emberGold
         : (rank > 0 ? SgTokens.spectralCyan : Colors.white30);
@@ -427,7 +428,9 @@ class _SkillNodeTile extends StatelessWidget {
                   style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 9.0),
                 ),
                 Text(
-                  description,
+                  prerequisite == null || maxed ? description : AppLocale.t(
+                    'skill_prerequisite', {'node': AppLocale.t('node_${prerequisite.name}')},
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white54, fontSize: 8.0),
@@ -817,7 +820,8 @@ class _PaperDollSlot extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, color: c, size: 17),
+            SgHudAssets.resolve(context, 'icon.slot.${slot.name}',
+                size: 17, accent: c, child: Icon(icon, color: c, size: 17)),
             const SizedBox(width: 5),
             Expanded(
               child: Column(

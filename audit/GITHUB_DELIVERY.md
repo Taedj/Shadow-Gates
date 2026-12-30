@@ -2,17 +2,21 @@
 
 ## Single branch publisher
 
-**29 December 2026 · `Implemented` and `Unit-Tested`.** Local `main` tracks `origin/main`. Merge `34470e0` joins source `12ba4ae` and delivery `cd98cb4`. Git confirmed identical `content/`, `channels/` and `bundles/` trees. Local commit `1cbab0c` contains the generated Builder and validator update. The previous source branch remains available as a historical reference.
+**29 December 2026 · `Implemented` and `Unit-Tested`.** Local `main` tracks `origin/main`. Merge `34470e0` joins source `12ba4ae` and delivery `cd98cb4`. Git confirmed identical `content/`, `channels/` and `bundles/` trees. Local commit `1cbab0c` contains the generated Builder and validator update. The former source branch `3.1` was deleted locally and remotely after its history was merged into `main`.
 
 The [batch](../publish_github.bat) runs the [publisher](../tool/publish_github.py) on user request. Source and Pages changes go to `main` with a fast-forward push. The release tag targets that commit. Version, build code, title labels and the Android properties update together. The publisher records the source fingerprint and APK digest under `build/github-publish/` to resume interrupted uploads and verification.
 
-The batch dry run validated 11 package files, world 74 and manifest 53. The three [publisher tests](../test/publish_github_test.py) used disposable repositories and simulated GitHub and Android calls. They covered a concurrent map publication, lost upload response, repeat launch, protected local content edits and manually chosen versions. The unified checkout passed 430 Flutter tests, Flutter analysis, 43 Builder cases and 23 delivery parity cases. Public rollout through the new batch and Android installation are `Pending`. Recover a failed upload by rerunning the same batch. Revert a published code change with a new commit and higher build number.
+The batch dry run validated 11 package files, world 74 and manifest 53. The three [publisher tests](../test/publish_github_test.py) used disposable repositories and simulated GitHub and Android calls. They covered a concurrent map publication, lost upload response, repeat launch, protected local content edits and manually chosen versions. The unified checkout passed 430 Flutter tests, Flutter analysis, 43 Builder cases and 23 delivery parity cases. The user-run batch published build 15. Android installation is `Pending`. Recover a failed upload by rerunning the same batch. Revert a published code change with a new commit and higher build number.
+
+## GitHub Builder and APK v1.0.14 · 2026-12-29
+
+`Source-Verified` · The user-run batch published the hosted asset library from `6256794` and [Android debug v1.0.14](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.14), build 15. The live world remained at revision 74 and the manifest at revision 53. Android device acceptance is `Pending`.
 
 ## GitHub Builder and APK v1.0.13 · 2026-12-29
 
 - `Source-Verified` · GitHub main advanced from `e1680d7` to `e1f92924104effbf97b7ce1e76ca91b89de4012b`. The publish commit changed seven Builder and validator files. The `content/` and `channels/` tree IDs match the pre-release commit exactly.
 - `Source-Verified` · [Content validation](https://github.com/Taedj/Shadow-Gates/actions/runs/52519782072) and [Pages deployment](https://github.com/Taedj/Shadow-Gates/actions/runs/52519779617) passed. Six served Builder files matched their source bytes, including editor.js v17 and engine_studio.js v8.
-- `Build-Verified` · [v1.0.13](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.13) is the latest Android debug release. Build 14, 157,831,088 bytes, SHA-256 `7d8c411594a986e6bb8b6974fbbb1ea47fce5cd379cc3dac7fff7190ad0cab7c`. GitHub asset sizes and digests, public updater index and APK download header passed.
+- `Build-Verified` · [v1.0.13](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.13) was the Android debug release at this checkpoint. Build 14, 157,831,088 bytes, SHA-256 `7d8c411594a986e6bb8b6974fbbb1ea47fce5cd379cc3dac7fff7190ad0cab7c`. GitHub asset sizes and digests, public updater index and APK download header passed.
 - Windows checkout required `core.longpaths=true` for the existing bundle's asset paths. The publisher retried against the current GitHub branch and reused the draft after it appeared in the release list. Android device verification remains `Pending`.
 
 ## Local Android development build 12 · 2026-12-29

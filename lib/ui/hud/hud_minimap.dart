@@ -49,7 +49,8 @@ class HudMapPanel extends StatelessWidget {
                 children: [
                   for (final marker in sim.visibleMapLandmarks)
                     Text(
-                      AppLocale.t(marker.labelKey),
+                      (AppLocale.isAr ? marker.nameAr : marker.nameEn) ??
+                          AppLocale.t(marker.labelKey),
                       style: const TextStyle(color: SgTokens.emberGold),
                     ),
                 ],
@@ -252,7 +253,7 @@ class HudMinimapPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
       ..color = SgTokens.manaCyan;
-    for (final door in map.travelDoors) {
+    for (final door in sim.visibleTravelDoors) {
       final pos = project(door.position.x, door.position.y);
       final radius = math.max(2.4, rect.width * 0.035);
       canvas.drawCircle(pos, radius, doorPaint);

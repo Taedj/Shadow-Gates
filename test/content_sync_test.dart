@@ -259,6 +259,33 @@ void main() {
 }
 ''';
 
+    test('a newer locale restores default map names across restarts', () async {
+      final cached = File('test/fixtures/engine/map_names.json').readAsStringSync();
+      final reset = jsonDecode(cached) as Map<String, dynamic>;
+      reset['revision'] = 6;
+      reset['strings'].remove('region_city_main');
+      reset['strings']['shadow_forest'] = {'note': 'forest'};
+      String? saved;
+      final sync = LocaleSync(
+        cachedJson: cached,
+        persistJson: (raw) async => saved = raw,
+        fetchText: (_) async => jsonEncode(reset),
+      );
+      addTearDown(sync.dispose);
+      AppLocale.setLanguage(AppLanguage.en);
+      expect(AppLocale.t('shadow_forest'), 'Whispering Woods');
+      await sync.refresh();
+      expect(sync.status, LocaleSyncStatus.current);
+      expect(AppLocale.t('region_city_main'), 'Main City');
+      expect(AppLocale.t('shadow_forest'), 'shadow_forest');
+      AppLocale.clearOverrides();
+      final restarted = LocaleSync(cachedJson: saved, persistJson: (_) async {});
+      addTearDown(restarted.dispose);
+      expect(restarted.revision, 6);
+      expect(AppLocale.t('shadow_forest'), 'shadow_forest');
+      expect(AppLocale.t('rank_e'), 'Trial');
+    });
+
     test('failed translation writes preserve cached labels and count', () async {
       final sync = LocaleSync(
         cachedJson: validLocale,

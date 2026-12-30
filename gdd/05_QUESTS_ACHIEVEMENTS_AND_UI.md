@@ -1,5 +1,9 @@
 # 05 — Quests, Achievements, UI Screens & Controls
 
+**Build 16 · Quest Book** · Enabled quests extend the compiled list using lifetime counters. Claims can grant gold, shards and keys. A prerequisite references an earlier enabled quest. A shared choice group allows one outcome per save. The claim command checks capacity before granting the reward and recording the receipt. A linked message opens after claiming. Enable the same IDs at a later revision to resume existing progress. [Both branches](../test/fixtures/engine/gameplay.json)
+
+**Combat HUD** · Standard and reversed secondary orders keep the physical anchor and touch sizes. Each action carries its cooldown, accessibility label and command. Artwork uses the current HUD slot overrides with procedural fallbacks. [Asset bindings](../audit/BUILDER_ASSET_REVIEW.md#what-reaches-the-game)
+
 > **Source files:** `lib/core/models/quest.dart`, `lib/core/models/achievement.dart`, `lib/ui/*.dart`, `lib/ui/hud/*.dart`, `lib/ui/design_system.dart`, `lib/core/i18n/app_locale.dart`
 
 ---
@@ -70,6 +74,7 @@ The HUD uses responsive geometry in `lib/ui/hud/hud_layout_spec.dart`, `hud_layo
 - **State bindings:** HP/MP/XP bars, level/rank/CP, currencies, minimap, quest state, skill cooldowns, `ARISE` availability (`sim.canAriseNearby`), `AUTO` selected state (`sim.autoBattleEnabled`), potion counts, and Pause availability all read live `GameSimulation` state.
 - **Overworld actions** · Peaceful maps show a travel action only within an active door's radius. Combat maps replace the primary attack with travel near a door. Build 14 labels same-map travel with the arrival ID in AR/EN and snaps the camera to the destination. The quick menu provides access to panels.
 - **Overworld minimap** · Tap to enlarge the current map and see the names of visible landmarks. Cyan rings mark doors, gold diamonds mark landmarks, and the player arrow follows facing direction. Opening the panel clears joystick movement.
+- **Custom maps** · The minimap follows the active map dimensions. Same-map portals and cross-map exits have rings. Unlinked arches are decorative. The local quick-menu return preserves discoveries on other maps. [Verification](../audit/BUILDER_PIPELINE_REVIEW.md#custom-map-returns)
 - **Dungeon radial actions:** primary Slash (mana + cooldown); secondaries Dash, Storm, Domain, Arise (disabled without extractable corpses), Auto, HP Potion, MP Potion (disabled at zero stock).
 - **Performance posture:** world canvas wrapped in `RepaintBoundary`, HUD rebuilds throttled by controller ticks, per-zone painters isolated. On-device performance profiling remains `Pending` (no performance claim made).
 - **Verification** · The latest controls pass is `Unit-Tested` with 78 focused tests and 348 full-suite passes. Android device checks are `Pending`. [Original HUD report](../audit/HUD_DESIGN_SYSTEM_REPORT.md) · [R-09](../audit/TECHNICAL_RISKS.md)
@@ -94,6 +99,9 @@ The left joystick owns one pointer. Radial clamping preserves direction. A secon
 ---
 
 ## 6. Localization Architecture (`AppLocale`)
+
+The HUD region label, expanded minimap title and travel prompt use the map's `nameKey`. The Builder edits both translations in [Rename map](WORLD_MAP_CONTRACT.md#map-display-names). Cached names and two-way travel passed AR/EN widget tests at 844×390 and 1280×720.
+
 - **Default:** `AppLanguage.ar` (**RTL** `Directionality`).
 - **Live Toggle:** Instant reactive rebuild via `ValueNotifier<AppLanguage> AppLocale.current` across `MaterialApp` & `GameScreen`.
 - **Parameterized strings:** `AppLocale.t(key, {'k': 'v'})` replaces `{k}` tokens cleanly.

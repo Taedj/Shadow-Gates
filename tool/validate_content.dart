@@ -46,8 +46,10 @@ void main(List<String> args) {
     }
   }
 
+  WorldMapPatch? world;
   check('content/maps/world.json', WorldMapPatch.maxBytes, (raw) {
     final patch = WorldMapPatch.parsePublished(raw);
+    world = patch;
     return 'rev ${patch.revision} · ${patch.maps.keys.join(', ')}';
   }, optional: false);
 
@@ -64,6 +66,7 @@ void main(List<String> args) {
 
   check('content/gameplay/engine.json', EngineConfig.maxBytes, (raw) {
     final engine = EngineConfig.parse(raw);
+    if (world != null) engine.checkWorld(world!.maps);
     return 'rev ${engine.revision} · ${engine.skills.length} skills';
   });
 

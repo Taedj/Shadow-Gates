@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "prefabs": {
+    "enemy.bow": {
+      "kind": "monster", "behavior": "archer", "assetSlot": "enemy.archer",
+      "baseHp": 68, "baseDmg": 16, "speed": 3, "hitboxRadius": 0.55
+    },
+    "enemy.scout": {"kind": "monster", "inherits": "enemy.bow", "baseHp": 90}
+  },
+  "waves": {
+    "e": {
+      "enabled": true, "layoutSeed": 47, "bossId": "boss", "bossPhases": [0.75, 0.4],
+      "waves": [
+        {"enemies": [{"id": "enemy.scout", "count": 3}], "maxAlive": 2, "eliteCount": 1, "miniBossId": "brute"},
+        {"enemies": [{"id": "wolf", "count": 1}], "maxAlive": 1}
+      ]
+    }
+  }
+}

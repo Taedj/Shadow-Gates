@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "revision": 8,
+  "prefabs": {
+    "guide": {
+      "kind": "npc", "interactive": true, "mapId": "city_main", "spawnId": "plaza",
+      "talkRadius": 2, "messageId": "clue", "assetSlot": "char.hunter.novice"
+    }
+  },
+  "skills": {
+    "ice": {
+      "labelEn": "Ice knives", "labelAr": "خناجر الجليد",
+      "cooldown": 2, "damagePct": 165, "range": 5.75, "pattern": "volley",
+      "animState": "cast", "sfxClip": "crit", "vfxSlot": "vfx.hit_spark"
+    }
+  },
+  "skillBindings": {"storm": "ice"},
+  "hudPreset": "reversed",
+  "hudAnchors": {"joystick": [0.06, 0.95]},
+  "largeActionLabels": true,
+  "systemMessages": [
+    {"id": "clue", "titleEn": "The pass", "titleAr": "الممر", "bodyEn": "Search the ridge.", "bodyAr": "فتش التلة.",
+     "inCodex": true, "achievement": true, "metric": "itemsCrafted", "targetCount": 1, "rewardCrystals": 20},
+    {"id": "reward", "titleEn": "A hidden road", "titleAr": "طريق مخفي", "bodyEn": "Follow the stones.", "bodyAr": "اتبع الحجارة."}
+  ],
+  "quests": [
+    {
+      "id": "pass", "enabled": true, "metric": "craftGear", "targetCount": 1,
+      "titleEn": "Explore", "titleAr": "استكشف", "objectiveEn": "Forge a key blade", "objectiveAr": "اصنع نصل المفتاح",
+      "choiceGroup": "ridge", "messageId": "reward", "rewardGold": 8, "rewardKeys": 1, "rewardShards": 3
+    },
+    {
+      "id": "stay", "enabled": true, "metric": "craftGear", "targetCount": 1,
+      "titleEn": "Stay", "titleAr": "ابق", "objectiveEn": "Keep the blade", "objectiveAr": "احتفظ بالنصل",
+      "choiceGroup": "ridge", "rewardGold": 10
+    },
+    {
+      "id": "road", "enabled": true, "metric": "clearGates", "targetCount": 3,
+      "titleEn": "Follow the stones", "titleAr": "اتبع الحجارة", "objectiveEn": "Clear three Gates", "objectiveAr": "أنهِ ثلاث بوابات",
+      "requiresQuest": "pass", "rewardShards": 7
+    }
+  ]
+}

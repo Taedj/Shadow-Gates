@@ -57,6 +57,16 @@ Before starting **any** implementation of the next major evolution, confirm:
 
 Once confirmed, execute strictly in order: **P0 fixes → P1 modular refactor → P2 rendering/camera/physics upgrade → P3 audio/content/multiplayer.** Before any production release, close the Milestone 1.3 release-gate items above.
 
+### Map duplication and route parity
+
+**30 December 2026 · R-14, R-21 and R-22 · `Unit-Tested`.** Build 16 uses existing save receipts for quests, exclusive groups and NPC clues. Rollback tests preserve claimed outcomes and gear across missing definitions. Builder and Android share the new wave, skill and economy fixtures. The standard feed can refresh documents independently. NPCs wait for the matching spawn. Use the pinned dev channel for an atomic multi-document update. Device checks remain `Pending`. [Roadmap verification](BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
+
+**29 December 2026 · R-22 · `Unit-Tested`.** Returning to the city from the quick menu cleared earlier discoveries. The [runtime fix](BUILDER_PIPELINE_REVIEW.md#custom-map-returns) preserves the session's markers. Android build and device acceptance are `Pending`.
+
+**29 December 2026 · R-20 and R-22 · `Unit-Tested`.** Custom map IDs share the Android translation namespace. The Builder generates reserved keys from the bundled locale and blocks renaming a custom map that collides with built-in text. The first translation publish now contains only edited entries. Locale and world refreshes are independent, so a new map can briefly show its ID before its translation arrives. [Checks and rollback](BUILDER_PIPELINE_REVIEW.md#map-names--2026-12-29)
+
+**29 December 2026 · R-20 and R-22 · `Unit-Tested`.** The local Builder validates the copy and its travel links before committing the draft. Simulated publishing and reopened exports preserve the links. Android simulation exercises collision, same-map travel and return travel from the same exported world. Hosted rollout and physical Android acceptance remain `Pending`. [Evidence](BUILDER_PIPELINE_REVIEW.md#map-duplication--2026-12-29)
+
 ### Local map publish protection
 
 **29 December 2026 · R-20 · `Unit-Tested`.** The [single branch publisher](GITHUB_DELIVERY.md#single-branch-publisher) checks the content trees on `main` before pushing. A simulated concurrent online map change survived an interrupted upload and retry. GitHub Pages deployment and release promotion remain separate operations. The batch can resume a matching release and repeat verification after a disconnect.

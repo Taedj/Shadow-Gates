@@ -33,10 +33,14 @@ class ForgeCostOverride {
   const ForgeCostOverride({
     this.shards,
     this.gold,
+    this.slot,
+    this.qualityPct,
   });
 
   final int? shards;
   final int? gold;
+  final EquipmentSlot? slot;
+  final int? qualityPct;
 }
 
 /// Remote-overridable Skill scaling row from `content/gameplay/catalog.json`.
@@ -44,6 +48,8 @@ class SkillCatalogOverride {
   const SkillCatalogOverride({
     this.maxRank,
     this.perRankPct,
+    this.classCaps = const {},
+    this.requiresNode,
   });
 
   // Historical ceiling for earned ranks written by catalog-enabled builds.
@@ -51,6 +57,8 @@ class SkillCatalogOverride {
 
   final int? maxRank;
   final double? perRankPct;
+  final Map<HunterClass, int> classCaps;
+  final SkillNode? requiresNode;
 }
 
 /// Pure-Dart validated representation of `content/gameplay/catalog.json`
@@ -66,6 +74,7 @@ class GameCatalog {
     this.enemies = const {},
     this.dropOdds = const {},
     this.forge = const {},
+    this.keyPackCost,
     this.skills = const {},
   });
 
@@ -81,6 +90,11 @@ class GameCatalog {
   final Map<String, EnemyCatalogOverride> enemies;
   final Map<GateRank, Map<ItemRarity, double>> dropOdds;
   final Map<ItemRarity, ForgeCostOverride> forge;
+  final int? keyPackCost;
+  bool get requiresBuild16 =>
+      keyPackCost != null ||
+      forge.values.any((recipe) => recipe.slot != null || recipe.qualityPct != null) ||
+      skills.values.any((skill) => skill.classCaps.isNotEmpty || skill.requiresNode != null);
   final Map<String, SkillCatalogOverride> skills;
 
   static void apply(GameCatalog catalog) {
@@ -201,7 +215,13 @@ class GameCatalog {
         final rarity = _parseRarity(entry.key);
         if (rarity == null || entry.value is! Map<String, dynamic>) continue;
         final m = entry.value as Map<String, dynamic>;
+        final slot = EquipmentSlot.values.asNameMap()[m['slot']];
+        if (m['slot'] != null && slot == null) {
+          throw FormatException('Unknown forge slot: ${m['slot']}');
+        }
         forge[rarity] = ForgeCostOverride(
+          slot: slot,
+          qualityPct: _optInt(m['qualityPct'], 80, 120, 'forge.${entry.key}.qualityPct'),
           shards: _optInt(m['shards'], 0, 1000000, 'forge.${entry.key}.shards'),
           gold: _optInt(m['gold'], 0, 100000000, 'forge.${entry.key}.gold'),
         );
@@ -214,7 +234,27 @@ class GameCatalog {
       for (final entry in rawSkills.entries) {
         if (entry.value is! Map<String, dynamic>) continue;
         final m = entry.value as Map<String, dynamic>;
+        final caps = <HunterClass, int>{};
+        final rawCaps = m['classCaps'] ?? <String, dynamic>{};
+        if (rawCaps is! Map<String, dynamic>) {
+          throw FormatException('Invalid class caps for ${entry.key}');
+        }
+        for (final cap in rawCaps.entries) {
+          final hunter = HunterClass.values.asNameMap()[cap.key];
+          final value = _optInt(cap.value, 1, SkillCatalogOverride.maxSupportedRank,
+              'skills.${entry.key}.classCaps.${cap.key}');
+          if (hunter == null || value == null) throw FormatException('Invalid class: ${cap.key}');
+          caps[hunter] = value;
+        }
+        final node = SkillNode.values.asNameMap()[entry.key];
+        final parent = SkillNode.values.asNameMap()[m['requiresNode']];
+        if ((m['requiresNode'] != null && (parent == null || node == null || parent.index >= node.index)) ||
+            (caps.isNotEmpty && node == null)) {
+          throw FormatException('Invalid skill tree entry: ${entry.key}');
+        }
         skills[entry.key] = SkillCatalogOverride(
+          classCaps: Map.unmodifiable(caps),
+          requiresNode: parent,
           maxRank: _optInt(
             m['maxRank'],
             1,
@@ -233,6 +273,7 @@ class GameCatalog {
       enemies: Map.unmodifiable(enemies),
       dropOdds: Map.unmodifiable(dropOdds),
       forge: Map.unmodifiable(forge),
+      keyPackCost: _optInt(decoded['keyPackCost'], 1, 1000000, 'keyPackCost'),
       skills: Map.unmodifiable(skills),
     );
   }

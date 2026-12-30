@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/i18n/app_locale.dart';
-import '../core/models/achievement.dart';
 import '../core/models/codex.dart';
+import '../core/models/engine_config.dart';
 import '../core/models/commands.dart';
-import '../core/models/quest.dart';
 import '../engine/game_controller.dart';
 import 'design_system.dart';
 import 'system_theme.dart';
@@ -92,7 +91,7 @@ class QuestPanel extends StatelessWidget {
                 Expanded(
                   child: TabBarView(
                     children: [
-                      _QuestsTab(controller: controller),
+                      _QuestsTab(controller: controller, onClose: onClose),
                       _AchievementsTab(controller: controller),
                       const _CodexTab(),
                     ],
@@ -108,13 +107,15 @@ class QuestPanel extends StatelessWidget {
 }
 
 class _QuestsTab extends StatelessWidget {
-  const _QuestsTab({required this.controller});
+  const _QuestsTab({required this.controller, required this.onClose});
   final GameController controller;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final sim = controller.sim;
     final eco = sim.economy;
+    final quests = sim.availableQuests;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -214,11 +215,11 @@ class _QuestsTab extends StatelessWidget {
               crossAxisCount: 2,
               mainAxisSpacing: 6,
               crossAxisSpacing: 6,
-              childAspectRatio: 4.1,
+              mainAxisExtent: 76,
             ),
-            itemCount: QuestDef.catalog.length,
+            itemCount: quests.length,
             itemBuilder: (_, idx) {
-              final q = QuestDef.catalog[idx];
+              final q = quests[idx];
               final prog = sim.questProgress(q).clamp(0, q.target);
               final claimed = sim.claimedQuestIds.contains(q.id);
               final ready = !claimed && prog >= q.target;
@@ -256,13 +257,19 @@ class _QuestsTab extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            AppLocale.t('${q.id}_title'),
+                            sim.questTitle(q),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 10),
                           ),
                           Text(
-                            '$prog/${q.target} • +${q.rewardSilver}${AppLocale.t('silver_short')} +${q.rewardGold}${AppLocale.t('gold_short')} +${q.rewardCrystals}${AppLocale.t('crystals_short')}',
+                            sim.questObjective(q),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 10),
+                          ),
+                          Text(
+                            '$prog/${q.target} • ${sim.questRewards(q)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: SgTokens.emberGold, fontSize: 8.5, fontWeight: FontWeight.w700),
@@ -282,13 +289,16 @@ class _QuestsTab extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     SizedBox(
-                      height: 24,
+                      height: 48,
                       child: ElevatedButton(
                         onPressed: ready
-                            ? () => controller.send(GameCommand(
+                            ? () {
+                                controller.send(GameCommand(
                                   type: CommandType.claimQuestReward,
                                   questId: q.id,
-                                ))
+                                ));
+                                if (sim.activeStoryTitle != null) onClose();
+                              }
                             : null,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: claimed ? Colors.white12 : SgTokens.success,
@@ -296,7 +306,7 @@ class _QuestsTab extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 7),
                         ),
                         child: Text(
-                          claimed ? AppLocale.t('completed') : AppLocale.t('claim'),
+                          AppLocale.t(claimed ? 'completed' : q.choiceGroup == null ? 'claim' : 'quest_choice'),
                           style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900),
                         ),
                       ),
@@ -319,16 +329,17 @@ class _AchievementsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sim = controller.sim;
+    final achievements = sim.achievements;
     return GridView.builder(
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         mainAxisSpacing: 6,
         crossAxisSpacing: 6,
-        childAspectRatio: 4.1,
+        mainAxisExtent: 76,
       ),
-      itemCount: AchievementDef.catalog.length,
+      itemCount: achievements.length,
       itemBuilder: (_, i) {
-        final a = AchievementDef.catalog[i];
+        final a = achievements[i];
         final prog = sim.achievementProgress(a).clamp(0, a.target);
         final claimed = sim.claimedAchievementIds.contains(a.id);
         final ready = !claimed && prog >= a.target;
@@ -353,10 +364,16 @@ class _AchievementsTab extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocale.t('${a.id}_title'),
+                      (AppLocale.isAr ? a.titleAr : a.titleEn) ?? AppLocale.t('${a.id}_title'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 10),
+                    ),
+                    Text(
+                      (AppLocale.isAr ? a.bodyAr : a.bodyEn) ?? AppLocale.t('${a.id}_desc'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 10),
                     ),
                     Text(
                       '$prog/${a.target} • +${a.rewardCrystals}${AppLocale.t('crystals_short')} +${a.rewardShards} ${AppLocale.t('shards')}',
@@ -378,7 +395,7 @@ class _AchievementsTab extends StatelessWidget {
                 ),
               ),
               SizedBox(
-                height: 24,
+                height: 48,
                 child: ElevatedButton(
                   onPressed: ready
                       ? () => controller.send(GameCommand(
@@ -410,6 +427,7 @@ class _CodexTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authored = EngineConfig.active?.codex ?? const <EngineSystemMessage>[];
     return GridView.builder(
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
@@ -417,10 +435,11 @@ class _CodexTab extends StatelessWidget {
         crossAxisSpacing: 6,
         childAspectRatio: 3.1,
       ),
-      itemCount: CodexEntry.catalog.length,
+      itemCount: CodexEntry.catalog.length + authored.length,
       itemBuilder: (_, i) {
-        final entry = CodexEntry.catalog[i];
-        final c = Color(entry.colorHex);
+        final message = i < authored.length ? authored[i] : null;
+        final entry = message == null ? CodexEntry.catalog[i - authored.length] : null;
+        final c = Color(entry?.colorHex ?? 0xFF38BDF8);
         return Container(
           padding: const EdgeInsets.all(7),
           decoration: BoxDecoration(
@@ -438,7 +457,8 @@ class _CodexTab extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocale.t(entry.titleKey),
+                      message == null ? AppLocale.t(entry!.titleKey)
+                          : AppLocale.isAr ? message.titleAr : message.titleEn,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: c, fontWeight: FontWeight.w900, fontSize: 10),
@@ -446,7 +466,8 @@ class _CodexTab extends StatelessWidget {
                     const SizedBox(height: 2),
                     Expanded(
                       child: Text(
-                        AppLocale.t(entry.loreKey),
+                        message == null ? AppLocale.t(entry!.loreKey)
+                            : AppLocale.isAr ? message.bodyAr : message.bodyEn,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white70, fontSize: 8.8, height: 1.2),

@@ -1,10 +1,16 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
 import 'package:shadow_gates/core/models/commands.dart';
+import 'package:shadow_gates/core/models/dev_bundle_documents.dart';
 import 'package:shadow_gates/core/models/enums.dart';
+import 'package:shadow_gates/core/models/world_map_patch.dart';
 import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/dungeon_painter.dart';
+import 'package:shadow_gates/engine/locale_sync.dart';
 import 'package:shadow_gates/engine/save_store.dart';
 import 'package:shadow_gates/ui/game_screen.dart';
 import 'package:shadow_gates/ui/sg_joystick.dart';
@@ -62,8 +68,97 @@ void main() {
   tearDown(SaveStore.resetForTesting);
 
   final joystick = find.byType(SgJoystick);
+  final namedWorld = WorldMapPatch.parsePublished(
+    File('test/fixtures/engine/three_maps.json').readAsStringSync(),
+  );
+  final names = File('test/fixtures/engine/map_names.json').readAsStringSync();
+  final worldData = jsonDecode(File('test/fixtures/engine/three_maps.json').readAsStringSync());
+  worldData['schemaVersion'] = 6;
+  final forestMap = worldData['maps']['shadow_forest'];
+  forestMap['landmarks'] = jsonDecode(File('test/fixtures/engine/landmarks.json').readAsStringSync());
+  forestMap['rules']['discoveryRadius'] = 3;
+  final landmarkWorld = jsonEncode(worldData);
+  test('landmark bundles require a compatible Android build', () {
+    final docs = DevBundleDocuments(
+      (path) => path == DevBundleDocuments.worldPath
+          ? landmarkWorld
+          : '{"schemaVersion":1,"revision":1,"assets":{}}',
+      DevBundleDocuments.requiredDocuments.toSet(),
+    );
+    expect(() => docs.checkMinimumBuild(15), throwsFormatException);
+    docs.checkMinimumBuild(16);
+  });
   for (final size in [const Size(844, 390), const Size(1280, 720)]) {
     for (final language in AppLanguage.values) {
+      testWidgets('custom landmark discovery at $size in ${language.name}', (tester) async {
+        final sim = await openGame(tester, size, language);
+        sim.applyMapPatch(WorldMapPatch.parsePublished(landmarkWorld));
+        final gate = sim.overworldMap.travelDoors.singleWhere((door) => door.id == 'to_shadow_forest');
+        sim.playerX = gate.position.x;
+        sim.playerY = gate.position.y;
+        await pumpWorld(tester);
+        await tester.tap(find.byKey(const Key('hud_primary_action')));
+        await pumpWorld(tester);
+        expect(sim.visibleMapLandmarks.single.id, 'landmark_2');
+        sim.playerX = 8.9;
+        await pumpWorld(tester);
+        expect(sim.visibleMapLandmarks, hasLength(1));
+        sim.playerX = 9;
+        await pumpWorld(tester);
+        sim.playerX = 0;
+        await pumpWorld(tester);
+        expect(sim.visibleMapLandmarks, hasLength(2));
+        await tester.tap(find.byKey(const Key('hud_minimap')));
+        await pumpWorld(tester);
+        expect(find.text(AppLocale.isAr ? 'التلة' : 'Hill'), findsOneWidget);
+        expect(find.text(AppLocale.isAr ? 'المخيم' : 'Camp'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('map names survive offline travel at $size in ${language.name}', (
+        tester,
+      ) async {
+        addTearDown(AppLocale.clearOverrides);
+        final sync = LocaleSync(
+          cachedJson: names,
+          fetchText: (_) async => throw const SocketException('offline'),
+          persistJson: (_) async => fail('Offline refresh replaced the cache'),
+        );
+        addTearDown(sync.dispose);
+        await sync.refresh();
+        expect(sync.status, LocaleSyncStatus.failed);
+        final sim = await openGame(tester, size, language);
+        sim.applyMapPatch(namedWorld);
+        final city = AppLocale.isAr ? 'قلعة القمر' : 'Moon Citadel';
+        final forest = AppLocale.isAr ? 'غابة الهمس' : 'Whispering Woods';
+        expect(find.text(city), findsOneWidget);
+
+        Future<void> travel(String id, String destination) async {
+          final gate = sim.overworldMap.travelDoors.singleWhere(
+            (door) => door.id == id,
+          );
+          sim.playerX = gate.position.x;
+          sim.playerY = gate.position.y;
+          await pumpWorld(tester);
+          final label = AppLocale.t('map_travel_to', {'map': destination});
+          expect(find.byTooltip(label), findsOneWidget);
+          await tester.tap(find.byKey(const Key('hud_primary_action')));
+          await pumpWorld(tester);
+          expect(find.text(destination), findsOneWidget);
+        }
+
+        await travel('to_shadow_forest', forest);
+        expect(sim.overworldRegionId, 'shadow_forest');
+        await tester.tap(find.byKey(const Key('hud_minimap')));
+        await pumpWorld(tester);
+        expect(find.text(forest), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.close));
+        await pumpWorld(tester);
+        await travel('shadow_forest_gate', city);
+        expect(sim.overworldRegionId, 'city_main');
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets(
         'overworld touch and region HUD at $size in ${language.name}',
         (tester) async {
@@ -125,6 +220,53 @@ void main() {
       );
     }
   }
+
+  testWidgets('quick return from a custom map keeps session discoveries', (
+    tester,
+  ) async {
+    final sim = await openGame(tester, const Size(844, 390), AppLanguage.ar);
+    sim.applyMapPatch(namedWorld);
+
+    Future<void> travel(String id) async {
+      final door = sim.overworldMap.travelDoors.singleWhere((d) => d.id == id);
+      sim.playerX = door.position.x;
+      sim.playerY = door.position.y;
+      await pumpWorld(tester);
+      await tester.tap(find.byKey(const Key('hud_primary_action')));
+      await pumpWorld(tester);
+      expect(sim.overworldRegionId, door.targetMapId);
+    }
+
+    await travel('north_gate');
+    final stone = sim.overworldMap.landmarks.singleWhere(
+      (marker) => marker.id == 'standing_stone',
+    );
+    sim.playerX = stone.position.x;
+    sim.playerY = stone.position.y;
+    await pumpWorld(tester);
+    expect(sim.visibleMapLandmarks, contains(stone));
+    await travel('south_gate');
+    await travel('to_shadow_forest');
+    expect(sim.visibleMapLandmarks, isEmpty);
+    await tester.tap(find.byKey(const Key('hud_menu')));
+    await pumpWorld(tester);
+    await tester.tap(find.byKey(const Key('hud_menu_item_return_city')));
+    await pumpWorld(tester);
+    expect(sim.overworldRegionId, 'city_main');
+    expect((sim.playerX, sim.playerY), (0, 3.5));
+    await travel('north_gate');
+    expect(sim.visibleMapLandmarks, contains(stone));
+    sim.applyMapPatch(namedWorld);
+    expect(sim.visibleMapLandmarks, isEmpty);
+    sim.playerX = stone.position.x;
+    sim.playerY = stone.position.y;
+    await pumpWorld(tester);
+    expect(sim.visibleMapLandmarks, contains(stone));
+    sim.resetProgress();
+    await travel('north_gate');
+    expect(sim.visibleMapLandmarks, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'opening a hub modal neutralizes the held touch and hides the HUD label',

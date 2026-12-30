@@ -1,5 +1,7 @@
 # 02 — Classes, Stats, Formulas & Skills
 
+**Build 16 · Skill bindings** · Bind an authored skill to Slash, Dash, Storm or Domain. Original costs, input actions and class modifiers apply. Slash damage uses attack, Storm uses skill power per dagger and Domain uses skill power before the existing evolution modifier. Damage accepts 0–2000%. Range accepts 0.5–25 world units. Dash moves over 0.2 seconds subject to collision. Storm range measures travel after launch. Bound effects, animation and sound use the supplied slot, state and cue. Unbound legacy built-ins retain cooldown overrides. Monarch Will adds one slot every three ranks. [Example](../test/fixtures/engine/gameplay.json)
+
 > **Source files:** `lib/core/models/enums.dart`, `lib/core/models/stats.dart`, `lib/core/systems/simulation.dart`
 
 ---

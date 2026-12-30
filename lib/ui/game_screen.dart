@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/i18n/app_locale.dart';
 import '../core/models/commands.dart';
+import '../core/models/engine_config.dart';
 import '../core/models/enums.dart';
 import '../core/models/world_map.dart';
 import '../engine/dungeon_painter.dart';
@@ -312,6 +313,7 @@ class _GameScreenState extends State<GameScreen>
         final layout = HudLayout.resolve(
           size: size,
           safePadding: safePadding,
+          config: EngineConfig.active,
         );
         final metrics = layout.metrics;
         final storyActive =

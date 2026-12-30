@@ -1,5 +1,7 @@
 # Shadow Gates (بوابات الظل) — Codebase-Exact Game Design Document
 
+**2026-12-30 · Local Android build 16** · [Roadmap and device acceptance](../task.md#builder-completion-roadmap) · [Builder paths](GAME_ENGINE_MASTER_PLAN.md#quick-guide-for-the-current-builder) · [Validation](../audit/BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
+
 > **Source of Truth:** Extracted directly from the live verified codebase in `d:\work\Dev\Game\` (`lib/`, `server/`, `assets/`, `tool/`, `test/`).  
 > **Map support** · The hosted Builder and Android build 14 support same-map travel and cross-map gates. Phone checks are `Pending`. [Create and link travel gates](WORLD_MAP_CONTRACT.md#game-builder-exchange-v5)
 >

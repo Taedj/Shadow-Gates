@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/i18n/app_locale.dart';
 import '../../core/models/commands.dart';
+import '../../core/models/engine_config.dart';
 import '../../core/models/enums.dart';
 import '../../engine/game_controller.dart';
 import '../../engine/sfx_service.dart';
@@ -73,6 +74,7 @@ class HudRadialCluster extends StatelessWidget {
   Widget build(BuildContext context) {
     final sim = controller.sim;
     final metrics = layout.metrics;
+    final labelScale = metrics.unit * (EngineConfig.active?.largeActionLabels == true ? 1.3 : 1);
     // Peaceful maps show only the contextual travel button.
     if (sim.phase == GamePhase.hub && !sim.canUseCombatActions) {
       if (sim.nearbyTravelDoor == null) return const SizedBox.shrink();
@@ -92,7 +94,7 @@ class HudRadialCluster extends StatelessWidget {
                 iconAssetId: primaryData.iconAssetId,
                 hitSize: metrics.primaryHitSize,
                 visualSize: metrics.primaryDiameter,
-                fontScale: metrics.unit,
+                fontScale: labelScale,
                 accent: primaryData.accent,
                 enabled: primaryData.enabled,
                 selected: primaryData.selected,
@@ -116,7 +118,10 @@ class HudRadialCluster extends StatelessWidget {
     final isAtOverworldDoor =
         sim.phase == GamePhase.hub && sim.nearbyTravelDoor != null;
     final primaryData = isAtOverworldDoor ? _hubPrimary() : _dungeonPrimary();
-    final secondaryData = _dungeonSecondaries(context);
+    final actions = _dungeonSecondaries(context);
+    final secondaryData = EngineConfig.active?.hudPreset == 'reversed'
+        ? actions.reversed.toList()
+        : actions;
 
     final children = <Widget>[];
     final primaryAccent = primaryData.accent;
@@ -131,7 +136,7 @@ class HudRadialCluster extends StatelessWidget {
           iconAssetId: primaryData.iconAssetId,
           hitSize: metrics.primaryHitSize,
           visualSize: metrics.primaryDiameter,
-          fontScale: metrics.unit,
+          fontScale: labelScale,
           accent: primaryAccent,
           enabled: primaryData.enabled,
           selected: primaryData.selected,
@@ -163,7 +168,7 @@ class HudRadialCluster extends StatelessWidget {
             iconAssetId: data.iconAssetId,
             hitSize: slot.hitSize,
             visualSize: slot.visualSize,
-            fontScale: metrics.unit,
+            fontScale: labelScale,
             accent: data.accent,
             enabled: data.enabled,
             selected: data.selected,
@@ -215,7 +220,7 @@ class HudRadialCluster extends StatelessWidget {
     final cooldown = sim.skillCooldowns[SkillId.slash] ?? 0.0;
     return _RadialActionData(
       actionId: 'slash',
-      label: AppLocale.t('slash'),
+      label: sim.skillLabel(SkillId.slash),
       iconAssetId: HudLayoutSpec.assetIconSlash,
       accent: SgTokens.spectralCyan,
       cooldown: cooldown,
@@ -240,7 +245,7 @@ class HudRadialCluster extends StatelessWidget {
     return [
       _RadialActionData(
         actionId: 'dash',
-        label: AppLocale.t('dash'),
+        label: sim.skillLabel(SkillId.dash),
         iconAssetId: HudLayoutSpec.assetIconDash,
         accent: const Color(0xFF38BDF8),
         cooldown: sim.skillCooldowns[SkillId.dash] ?? 0.0,
@@ -254,7 +259,7 @@ class HudRadialCluster extends StatelessWidget {
       ),
       _RadialActionData(
         actionId: 'storm',
-        label: AppLocale.t('storm'),
+        label: sim.skillLabel(SkillId.storm),
         iconAssetId: HudLayoutSpec.assetIconStorm,
         accent: const Color(0xFFA855F7),
         cooldown: sim.skillCooldowns[SkillId.storm] ?? 0.0,
@@ -268,7 +273,7 @@ class HudRadialCluster extends StatelessWidget {
       ),
       _RadialActionData(
         actionId: 'domain',
-        label: AppLocale.t('domain'),
+        label: sim.skillLabel(SkillId.monarchBurst),
         iconAssetId: HudLayoutSpec.assetIconDomain,
         accent: SgTokens.arcaneViolet,
         cooldown: sim.skillCooldowns[SkillId.monarchBurst] ?? 0.0,

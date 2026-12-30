@@ -1,15 +1,353 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadow_gates/core/i18n/app_locale.dart';
+import 'package:shadow_gates/core/models/commands.dart';
+import 'package:shadow_gates/core/models/dev_bundle_documents.dart';
 import 'package:shadow_gates/core/models/engine_config.dart';
 import 'package:shadow_gates/core/models/enums.dart';
+import 'package:shadow_gates/core/models/game_catalog.dart';
+import 'package:shadow_gates/core/models/world_map_patch.dart';
 import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/engine_sync.dart';
 
 void main() {
   tearDown(() {
     EngineConfig.clear();
+    GameCatalog.clear();
   });
 
   group('EngineConfig & EngineSync', () {
+    final authored = File('test/fixtures/engine/encounter.json').readAsStringSync();
+    final gameplay = File('test/fixtures/engine/gameplay.json').readAsStringSync();
+    final economy = File('test/fixtures/engine/economy.json').readAsStringSync();
+
+    test('active encounters inherit parent changes and retain overrides after retirement', () {
+      final data = jsonDecode(authored);
+      final parent = data['prefabs']['enemy.bow'];
+      parent['retired'] = true;
+      parent['speed'] = 4;
+      parent['baseHp'] = 99;
+      final scout = EngineConfig.parse(jsonEncode(data)).prefabs['enemy.scout']!;
+      expect(scout.speed, 4);
+      expect(scout.baseHp, 90);
+      expect(scout.behavior, 'archer');
+      data['prefabs']['enemy.archer'] = {'kind': 'monster', 'inherits': 'enemy.scout', 'speed': null};
+      parent.remove('behavior');
+      final child = EngineConfig.parse(jsonEncode(data)).prefabs['enemy.archer']!;
+      expect(child.behavior, 'goblin');
+      expect(child.speed, 4);
+      parent['inherits'] = 'enemy.scout';
+      expect(() => EngineConfig.parse(jsonEncode(data)), throwsFormatException);
+      parent['inherits'] = 'unknown';
+      expect(() => EngineConfig.parse(jsonEncode(data)), throwsFormatException);
+    });
+
+    test('Codex and one-time achievement grants survive removal and replay', () {
+      final config = EngineConfig.parse(gameplay);
+      EngineConfig.apply(config);
+      expect(config.codex.single.titleAr, 'الممر');
+      final sim = GameSimulation();
+      final starting = sim.economy.manaCrystals;
+      const claim = GameCommand(type: CommandType.claimAchievement, achievementId: 'studio.clue');
+      sim.applyCommand(claim);
+      expect(sim.claimedAchievementIds, isEmpty);
+      sim.itemsCrafted = 1;
+      sim.applyCommand(claim);
+      expect(sim.economy.manaCrystals, starting + 20);
+      EngineConfig.clear();
+      final restored = GameSimulation();
+      expect(restored.importSaveJson(sim.exportSaveJson()), isTrue);
+      EngineConfig.apply(config);
+      restored.applyCommand(claim);
+      expect(restored.economy.manaCrystals, starting + 20);
+    });
+
+    test('Tower opt-in queues all authored waves and awards one floor', () {
+      final data = jsonDecode(authored);
+      data['waves']['e']['tower'] = true;
+      data['waves']['e']['enabled'] = false;
+      EngineConfig.apply(EngineConfig.parse(jsonEncode(data)));
+      final sim = GameSimulation(seed: 10)..enterTowerFloor();
+      expect(sim.layout.seed, 47);
+      expect(sim.enemies.last.kind, EnemyKind.archer);
+      expect(sim.layout.totalWaves, 2);
+      for (var i = 0; i < 5; i++) {
+        sim.enemies.clear();
+        sim.tick(0.05);
+      }
+      expect(sim.currentTowerFloor, 2);
+      expect(sim.bestTowerFloor, 1);
+      expect(sim.lastRunLoot, hasLength(1));
+      expect(sim.economy.totalGatesCleared, 0);
+    });
+
+    test('a downloaded skill drives combat, cooldown, art, sound and fallback', () async {
+      final sync = EngineSync(fetchText: (_) async => gameplay, persistJson: (_) async {});
+      await sync.refresh();
+      expect(sync.status, EngineSyncStatus.current);
+      final sim = GameSimulation(seed: 18)..enterGate(GateRank.e);
+      sim.dismissStory();
+      final originalSfx = GameSimulation.onSfx;
+      addTearDown(() => GameSimulation.onSfx = originalSfx);
+      final sounds = <String>[];
+      GameSimulation.onSfx = sounds.add;
+      const cast = GameCommand(type: CommandType.skill, skill: SkillId.storm);
+      sim.applyCommand(cast);
+      sim.applyCommand(cast);
+      expect(sim.skillCooldowns[SkillId.storm], 2);
+      expect(sim.projectiles, hasLength(6));
+      final dagger = sim.projectiles.first;
+      expect(dagger.damage, closeTo(sim.derived.skillPower * 1.65, 0.0001));
+      expect(dagger.initialTtl, 0.5);
+      expect(dagger.vfxSlot, 'vfx.hit_spark');
+      expect(sim.playerActionState, 'cast');
+      expect(sounds, ['crit']);
+      EngineConfig.clear();
+      expect(sim.cooldownDuration(SkillId.storm), SkillId.storm.cooldown);
+    });
+
+    test('healing uses the bound action cost and cooldown without exceeding max health', () {
+      final data = jsonDecode(gameplay);
+      data['skills']['ice']['pattern'] = 'heal';
+      EngineConfig.apply(EngineConfig.parse(jsonEncode(data)));
+      final sim = GameSimulation(seed: 14)..enterGate(GateRank.e);
+      sim.dismissStory();
+      sim.playerHp = sim.derived.maxHp - 1;
+      final mp = sim.playerMp;
+      const cast = GameCommand(type: CommandType.skill, skill: SkillId.storm);
+      sim.applyCommand(cast);
+      sim.applyCommand(cast);
+      expect(sim.playerHp, sim.derived.maxHp);
+      expect(sim.playerMp, mp - SkillId.storm.manaCost);
+      expect(sim.projectiles, isEmpty);
+      data['skillBindings'] = {'dash': 'ice'};
+      expect(() => EngineConfig.parse(jsonEncode(data)), throwsFormatException);
+    });
+
+    test('class caps and prerequisites preserve purchased ranks across class changes', () {
+      GameCatalog.apply(GameCatalog.parse(economy));
+      final sim = GameSimulation()..level = 12..skillPoints = 3;
+      const upgrade = GameCommand(type: CommandType.upgradeSkillNode, skillNode: SkillNode.arcaneSurge);
+      sim.applyCommand(upgrade);
+      expect(sim.skillPoints, 3);
+      sim.applyCommand(const GameCommand(type: CommandType.upgradeSkillNode, skillNode: SkillNode.ironVitality));
+      sim.applyCommand(upgrade);
+      expect(sim.skillPoints, 1);
+      sim.skillRanks[SkillNode.arcaneSurge] = 13;
+      expect(sim.effectiveSkillRank(SkillNode.arcaneSurge), 10);
+      sim.applyCommand(const GameCommand(type: CommandType.changeClass, hunterClass: HunterClass.battlemage));
+      expect(sim.effectiveSkillRank(SkillNode.arcaneSurge), 13);
+      sim.applyCommand(upgrade);
+      GameCatalog.clear();
+      final restored = GameSimulation();
+      expect(restored.importSaveJson(sim.exportSaveJson()), isTrue);
+      expect(restored.effectiveSkillRank(SkillNode.arcaneSurge), 10);
+      expect(restored.skillRank(SkillNode.arcaneSurge), 14);
+    });
+
+    test('forge, shop, equip, respec and reload survive catalog rollback', () {
+      GameCatalog.apply(GameCatalog.parse(economy));
+      final sim = GameSimulation(seed: 31);
+      final gold = sim.economy.gold;
+      final keys = sim.economy.gateKeys;
+      final crystals = sim.economy.manaCrystals;
+      sim.applyCommand(const GameCommand(type: CommandType.buyKeyPack));
+      expect(sim.economy.gateKeys, keys + 5);
+      expect(sim.economy.manaCrystals, crystals - 12);
+      sim.applyCommand(const GameCommand(
+          type: CommandType.craftGuaranteedGear, targetRarity: ItemRarity.rare));
+      final item = sim.inventory.first;
+      expect(item.slot, EquipmentSlot.weapon);
+      expect(sim.economy.gold, gold - 10);
+      sim.applyCommand(GameCommand(type: CommandType.equipItem, itemId: item.id));
+      sim.statPoints = 1;
+      sim.applyCommand(const GameCommand(type: CommandType.allocateStat, statKey: 'str'));
+      expect(sim.respecStats(), isTrue);
+      GameCatalog.clear();
+      final restored = GameSimulation(seed: 11);
+      expect(restored.importSaveJson(sim.exportSaveJson()), isTrue);
+      expect(restored.equipped[item.slot]?.id, item.id);
+      expect(restored.equipped[item.slot]?.qualityPct, 115);
+      expect(restored.keyPackCost, 40);
+      expect(restored.economy.gold, gold - 10);
+      expect(restored.statPoints, 1);
+      expect(restored.itemsCrafted, 1);
+    });
+
+    for (final route in ['pass', 'stay']) {
+      test('quest choice $route is exclusive, atomic and replay-safe across rollback', () {
+        final config = EngineConfig.parse(gameplay);
+        EngineConfig.apply(config);
+        final sim = GameSimulation(seed: 15);
+        final choice = GameCommand(type: CommandType.claimQuestReward, questId: 'studio.$route');
+        final other = GameCommand(type: CommandType.claimQuestReward,
+            questId: route == 'pass' ? 'studio.stay' : 'studio.pass');
+        final gold = sim.economy.gold;
+        final shards = sim.economy.shadowShards;
+        sim.applyCommand(choice);
+        expect(sim.claimedQuestIds, isEmpty);
+        sim.itemsCrafted = 1;
+        sim.economy.gold = 1000000000;
+        sim.applyCommand(choice);
+        expect(sim.claimedQuestIds, isEmpty);
+        expect(sim.economy.shadowShards, shards);
+        sim.economy.gold = gold;
+        sim.applyCommand(choice);
+        sim.applyCommand(other);
+        sim.applyCommand(choice);
+        expect(sim.economy.gold, gold + (route == 'pass' ? 8 : 10));
+        expect(sim.economy.shadowShards, shards + (route == 'pass' ? 3 : 0));
+        expect(sim.availableQuests.any((q) => q.id == 'studio.road'), route == 'pass');
+        if (route == 'pass') {
+          expect(sim.activeStoryBody, AppLocale.isAr ? 'اتبع الحجارة.' : 'Follow the stones.');
+        }
+        EngineConfig.clear();
+        final older = GameSimulation();
+        expect(older.importSaveJson(sim.exportSaveJson()), isTrue);
+        expect(older.availableQuests.any((q) => q.id == 'studio.pass'), isFalse);
+        EngineConfig.apply(config);
+        final restored = GameSimulation();
+        expect(restored.importSaveJson(older.exportSaveJson()), isTrue);
+        restored.applyCommand(GameCommand.fromJson(choice.toJson()));
+        restored.applyCommand(other);
+        expect(restored.economy.gold, sim.economy.gold);
+        expect(restored.activeStoryBody, isNull);
+      });
+    }
+
+    test('a choice opens only its optional shortcut and survives relaunch', () {
+      final data = jsonDecode(gameplay);
+      data['quests'][0]['revealGate'] = 'city_main/city_main_gate_1';
+      final config = EngineConfig.parse(jsonEncode(data));
+      final patch = WorldMapPatch.parsePublished(
+          File('test/fixtures/engine/portal_routes.json').readAsStringSync());
+      config.checkWorld(patch.maps);
+      EngineConfig.apply(config);
+      for (final id in ['stay', 'pass']) {
+        final sim = GameSimulation()..applyMapPatch(patch);
+        sim.playerX = 2;
+        sim.playerY = 6;
+        expect(sim.nearbyTravelDoor, isNull);
+        const travel = GameCommand(type: CommandType.travelDoor, doorId: 'city_main_gate_1');
+        sim.applyCommand(travel);
+        expect(sim.playerX, 2);
+        sim.itemsCrafted = 1;
+        sim.applyCommand(GameCommand(type: CommandType.claimQuestReward, questId: 'studio.$id'));
+        final restored = GameSimulation()..applyMapPatch(patch);
+        expect(restored.importSaveJson(sim.exportSaveJson()), isTrue);
+        restored.playerX = 2;
+        restored.playerY = 6;
+        expect(restored.isGateVisible('city_main_gate_1'), id == 'pass');
+        restored.applyCommand(travel);
+        expect(restored.playerX, id == 'pass' ? 5 : 2);
+      }
+      data['quests'][0]['revealGate'] = 'city_main/missing';
+      expect(() => EngineConfig.parse(jsonEncode(data)).checkWorld(patch.maps), throwsFormatException);
+    });
+
+    test('new NPC, zones and economy require build 16 and honor named spawns', () {
+      final source = jsonDecode(File('test/fixtures/engine/world.json').readAsStringSync());
+      final city = source['maps']['city_main'];
+      city['rules'] = {'combat': true};
+      city['solids'] = [
+        for (final role in ['no_combat', 'spawn_zone', 'trigger'])
+          {'type': 'circle', 'points': [[4, 4]], 'radius': 1, 'gameplay': true,
+           'name': 'guide', 'role': role},
+      ];
+      final files = {
+        DevBundleDocuments.worldPath: jsonEncode(source),
+        DevBundleDocuments.manifestPath: '{"schemaVersion":1,"revision":1,"assets":{}}',
+        DevBundleDocuments.enginePath: gameplay,
+        DevBundleDocuments.catalogPath: economy,
+      };
+      final docs = DevBundleDocuments((path) => files[path]!, files.keys.toSet());
+      expect(() => docs.checkMinimumBuild(15), throwsFormatException);
+      docs.checkMinimumBuild(16);
+      EngineConfig.apply(docs.engine!);
+      final sim = GameSimulation()..applyMapPatch(docs.world);
+      expect(sim.canUseCombatActions, isTrue);
+      expect(sim.visibleNpcs, isEmpty);
+      sim.playerX = sim.playerY = 4;
+      sim.tick(0.05);
+      expect(sim.visibleNpcs.single.point.y, 3.5);
+      expect(sim.canUseCombatActions, isFalse);
+      expect(sim.activeStoryBody, AppLocale.isAr ? 'فتش التلة.' : 'Search the ridge.');
+      sim.dismissStory();
+      sim.tick(0.05);
+      expect(sim.activeStoryBody, isNull);
+      for (final zone in city['solids']) {
+        zone.remove('gameplay');
+      }
+      sim.applyMapPatch(WorldMapPatch.parsePublished(jsonEncode(source)));
+      sim.playerX = sim.playerY = 4;
+      expect(sim.canUseCombatActions, isTrue);
+    });
+
+    test('enabled Gate pins enemy variants, queues reinforcements and ends after the boss', () {
+      EngineConfig.apply(EngineConfig.parse(authored));
+      final sim = GameSimulation(seed: 7)..enterGate(GateRank.e);
+      sim.dismissStory();
+      expect(sim.layout.seed, 47);
+      expect(sim.layout.totalWaves, 2);
+      expect(sim.enemies, hasLength(2));
+      expect(sim.enemies.first.tier, EnemyTier.elite);
+      expect(sim.enemies.last.kind, EnemyKind.archer);
+      expect(sim.enemies.last.radius, 0.55);
+      expect(sim.enemies.last.assetSlot, 'enemy.archer');
+      expect(sim.enemies.last.maxHp, 90 * GateRank.e.difficulty);
+      sim.phase = GamePhase.defeat;
+      sim.enterGate(GateRank.e);
+      expect(sim.enemies, hasLength(2));
+      EngineConfig.clear();
+      sim.enemies.removeAt(0);
+      sim.tick(0.05);
+      expect(sim.enemies.last.kind, EnemyKind.archer);
+      expect(sim.enemies, hasLength(2));
+      void clearGroup() {
+        sim.enemies.clear();
+        sim.tick(0.05);
+      }
+      clearGroup();
+      expect(sim.enemies.single.tier, EnemyTier.miniBoss);
+      expect(sim.currentWave, 1);
+      clearGroup();
+      expect(sim.currentWave, 2);
+      expect(sim.enemies.single.kind, EnemyKind.wolf);
+      clearGroup();
+      final boss = sim.enemies.single;
+      expect(boss.kind, EnemyKind.boss);
+      boss
+        ..x = 0.1
+        ..y = 0.1
+        ..attackCooldown = 0
+        ..hp = boss.maxHp * 0.3;
+      sim.tick(0.05);
+      expect(boss.telegraphMax, closeTo(0.54, 0.001));
+      clearGroup();
+      expect(sim.phase, GamePhase.victory);
+      sim.dismissStory();
+      sim.returnToHub();
+      sim.enterGate(GateRank.e);
+      expect(sim.layout.totalWaves, 4);
+    });
+
+    test('invalid active encounters fail before replacing the current configuration', () {
+      for (final change in <void Function(dynamic)>[
+        (gate) => gate['bossPhases'] = [0.4, 0.6],
+        (gate) => gate['waves'][0]['maxAlive'] = 0,
+        (gate) => gate['waves'][0]['enemies'][0]['id'] = 'gone',
+        (gate) => gate['bossId'] = 'enemy.scout',
+      ]) {
+        final data = jsonDecode(authored);
+        change(data['waves']['e']);
+        expect(() => EngineConfig.parse(jsonEncode(data)), throwsFormatException);
+        data['waves']['e']['enabled'] = false;
+        expect(EngineConfig.parse(jsonEncode(data)).encounters, isEmpty);
+      }
+    });
+
     const validEngine = '''
 {
   "schemaVersion": 1,

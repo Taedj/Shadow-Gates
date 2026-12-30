@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../engine/world_art_assets.dart';
 import '../design_system.dart';
 import 'hud_layout_spec.dart';
 
@@ -271,7 +272,19 @@ class SgHudAssets {
 
   static HudAssetDescriptor? descriptor(String assetId) => _descriptors[assetId];
 
-  static bool hasOverride(String assetId) => _overrides.containsKey(assetId);
+  static const _builderSlots = {
+    HudLayoutSpec.assetPrimaryFrame: 'hud.primary_frame',
+    HudLayoutSpec.assetSecondaryFrame: 'hud.secondary_frame',
+    HudLayoutSpec.assetMinimapFrame: 'hud.minimap_frame',
+    HudLayoutSpec.assetCurrencySilver: 'icon.currency.silver',
+    HudLayoutSpec.assetCurrencyGold: 'icon.currency.gold',
+    HudLayoutSpec.assetCurrencyCrystals: 'icon.currency.crystal',
+    HudLayoutSpec.assetCurrencyKeys: 'icon.currency.key',
+  };
+
+  static bool hasOverride(String assetId) =>
+      _overrides.containsKey(assetId) ||
+      WorldArtAssets.resolve(_builderSlots[assetId] ?? assetId) != null;
 
   static void registerOverride(String assetId, HudAssetBuilder builder) {
     assert(
@@ -302,6 +315,17 @@ class SgHudAssets {
       child: child,
     );
     if (override != null) return override(context, visual);
+
+    final image = WorldArtAssets.resolve(_builderSlots[assetId] ?? assetId);
+    if (image != null) {
+      final art = IgnorePointer(
+        child: RawImage(image: image, width: size, height: size, fit: BoxFit.contain),
+      );
+      if (child == null || _descriptors[assetId]?.kind != HudAssetKind.frame) {
+        return art;
+      }
+      return Stack(fit: StackFit.expand, children: [child, art]);
+    }
 
     final descriptor = _descriptors[assetId];
     if (descriptor == null) {

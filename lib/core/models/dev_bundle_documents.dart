@@ -22,7 +22,9 @@ class DevBundleDocuments {
           : null,
       strings = paths.contains(localePath)
           ? LocaleDocument.parse(read(localePath)).strings
-          : const {};
+          : const {} {
+    engine?.checkWorld(world.maps);
+  }
 
   static const worldPath = 'content/maps/world.json';
   static const manifestPath = 'content/assets/manifest.json';
@@ -59,6 +61,7 @@ class DevBundleDocuments {
     ContentBundle bundle,
     Map<String, Uint8List> files,
   ) {
+    checkMinimumBuild(bundle.minBuildCode);
     final entries = {for (final file in bundle.files) file.path: file};
     final expected = {...requiredDocuments, ...optionalDocuments};
     final clips = <String, Uint8List>{};
@@ -92,5 +95,21 @@ class DevBundleDocuments {
       throw const FormatException('Unexpected file in dev bundle.');
     }
     return clips;
+  }
+
+  void checkMinimumBuild(int minBuild) {
+    if (minBuild < 16 &&
+        (engine?.requiresBuild16 == true || catalog?.requiresBuild16 == true ||
+         world.maps.values.any((map) => map.solids.any((zone) => zone.gameplay)))) {
+      throw const FormatException('Authored gameplay requires build 16 or later.');
+    }
+    if (world.schemaVersion == WorldMapPatch.landmarkSchema &&
+        minBuild < WorldMapPatch.landmarkBuild) {
+      throw const FormatException('Schema 6 landmarks require build 16 or later.');
+    }
+    if (world.schemaVersion == WorldMapPatch.multiMapSchema &&
+        minBuild < WorldMapPatch.multiMapBuild) {
+      throw const FormatException('Schema 5 travel requires build 14 or later.');
+    }
   }
 }

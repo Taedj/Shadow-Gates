@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1, "revision": 5, "keyPackCost": 12,
+  "forge": {"rare": {"slot": "weapon", "gold": 10, "shards": 2, "qualityPct": 115}},
+  "skills": {"arcaneSurge": {"requiresNode": "ironVitality", "classCaps": {"battlemage": 14}}}
+}

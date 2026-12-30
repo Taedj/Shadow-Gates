@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +34,128 @@ void main() {
   tearDown(() {
     WorldArtAssets.clearOverrides();
     WorldArtAssets.debugSetBundled(city: null, gate: null);
+  });
+
+  test('standard assets survive an interrupted replacement, offline reopen, retry and corruption', () async {
+    final directory = await Directory.systemTemp.createTemp('sg-media-');
+    addTearDown(() => directory.delete(recursive: true));
+    final requests = <String>[];
+    final files = {
+      for (final name in ['a', 'b', 'c', 'd'])
+        '$name.png': Uint8List.fromList(utf8.encode(name)),
+    };
+    String manifest(int revision, String tree, String rock) => jsonEncode({
+      'schemaVersion': 1, 'revision': revision,
+      'assets': {
+        for (final pair in {'prop.tree': tree, 'prop.rock': rock}.entries)
+          pair.key: {'file': pair.value, 'bytes': 1,
+            'sha256': sha256.convert(files[pair.value]!).toString()},
+      },
+    });
+    final first = manifest(1, 'a.png', 'b.png');
+    final second = manifest(2, 'c.png', 'd.png');
+    var remote = first;
+    var disconnected = false;
+    var storageFull = false;
+    String? saved;
+    AssetSync open() => AssetSync(
+      mediaDirectory: directory,
+      cachedManifest: saved,
+      persistManifest: (raw) async {
+        if (storageFull) throw const FileSystemException('full');
+        saved = raw;
+      },
+      fetchText: (_) async => remote,
+      fetchBytes: (uri, _) async {
+        final name = uri.pathSegments.last;
+        requests.add(name);
+        if (disconnected) throw const SocketException('offline');
+        if (name == 'c.png') disconnected = true;
+        return files[name]!;
+      },
+      decodeImage: (_) => _makeTestImage(),
+    );
+    var sync = open();
+    await sync.refresh();
+    expect(saved, first);
+    final tree = WorldArtAssets.resolve('prop.tree');
+    expect(tree, isNotNull);
+    remote = second;
+    await sync.refresh();
+    expect(sync.status, AssetSyncStatus.failed);
+    expect(WorldArtAssets.resolve('prop.tree'), same(tree));
+    expect(saved, first);
+    WorldArtAssets.clearOverrides();
+    sync = open();
+    requests.clear();
+    await sync.restoreMedia();
+    expect(sync.loadedOverrides, 2);
+    expect(requests, isEmpty);
+    expect(WorldArtAssets.resolve('prop.rock'), isNotNull);
+    disconnected = false;
+    storageFull = true;
+    await sync.refresh();
+    expect(sync.status, AssetSyncStatus.failed);
+    expect(requests, ['d.png']);
+    expect(saved, first);
+    storageFull = false;
+    await sync.refresh();
+    expect(saved, second);
+    expect(requests, ['d.png']);
+    expect(await directory.list().length, 2);
+    final badFile = File('${directory.path}/${sha256.convert(files['d.png']!)}.media');
+    await badFile.writeAsBytes(Uint8List(33));
+    WorldArtAssets.clearOverrides();
+    sync = open();
+    await sync.restoreMedia();
+    expect(sync.status, AssetSyncStatus.failed);
+    expect(WorldArtAssets.resolve('prop.tree'), isNull);
+    await sync.refresh();
+    expect(sync.status, AssetSyncStatus.current);
+    expect(requests, ['d.png', 'd.png']);
+    remote = first;
+    await sync.refresh();
+    expect(sync.manifest?.revision, 2);
+  });
+
+  test('standard cue replacements roll back on native failure and retire on deletion', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('shadow_gates/sfx');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final directory = await Directory.systemTemp.createTemp('sg-cues-');
+    addTearDown(() => directory.delete(recursive: true));
+    final activations = <int>[];
+    var reject = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'loadBundle');
+      if (call.arguments['activate'] == true) {
+        if (reject) throw PlatformException(code: 'decode');
+        activations.add((call.arguments['clips'] as Map).length);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var revision = 1;
+    String? saved;
+    final sync = AssetSync(
+      mediaDirectory: directory,
+      persistManifest: (raw) async => saved = raw,
+      fetchText: (_) async => jsonEncode({'schemaVersion': 1, 'revision': revision,
+        'assets': {if (revision == 1) 'sfx.slash': {'file': 'slash.wav', 'bytes': 128}}}),
+      fetchBytes: (_, _) async => Uint8List(128),
+    );
+    await sync.refresh();
+    final original = saved;
+    expect(activations, [1]);
+    revision++;
+    reject = true;
+    await sync.refresh();
+    expect(saved, original);
+    expect(sync.manifest?.revision, 1);
+    reject = false;
+    await sync.refresh();
+    expect(activations, [1, 0]);
+    expect(sync.manifest?.revision, 2);
   });
 
   test('AssetSync downloads manifest, registers image overrides, and persists revision', () async {
@@ -479,17 +602,27 @@ void main() {
     );
     const size = ui.Size(100, 100);
     final renderer = OverworldRenderer();
+    // Exercise the large map index with an image reaching across a cell
+    // boundary. Replacing art must invalidate the cached cell extent.
+    final objects = [
+      tree,
+      for (var i = 0; i < 96; i++)
+        WorldObject(id: 'far_$i', regionId: 'city_main', kind: WorldObjectKind.rock,
+            x: 32 + i.toDouble(), y: 0, radius: 1, height: 1, scale: 1, variant: ''),
+    ];
     Iterable<WorldObject> visible() => renderer.visibleProps(
       size,
       projection,
       'city_main',
-      objects: const [tree],
+      objects: objects,
       map: worldMaps['city_main'],
     );
     expect(projection.project(tree.x, tree.y), const ui.Offset(160, 50));
     final source = ui.PictureRecorder();
     ui.Canvas(source).drawColor(const ui.Color(0xFFFF00FF), ui.BlendMode.src);
     final art = await source.endRecording().toImage(4, 2);
+    WorldArtAssets.registerOverride('prop.city_main_prop_1', art, anchorY: 0);
+    expect(visible(), isEmpty);
     WorldArtAssets.registerOverride(
       'prop.city_main_prop_1',
       art,

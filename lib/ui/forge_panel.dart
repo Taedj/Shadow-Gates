@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../core/i18n/app_locale.dart';
 import '../core/models/commands.dart';
 import '../core/models/enums.dart';
+import '../core/models/game_catalog.dart';
 import '../core/models/item.dart';
 import '../core/models/quest.dart';
 import '../core/systems/simulation.dart';
 import '../engine/game_controller.dart';
+import 'hud/hud_assets.dart';
 import 'design_system.dart';
 import 'system_theme.dart';
 
@@ -51,6 +53,9 @@ class ForgePanel extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (SgHudAssets.hasOverride('icon.currency.shard'))
+                    SgHudAssets.resolve(context, 'icon.currency.shard',
+                        size: 14, accent: SgTokens.arcaneViolet),
                   Text(
                     '${eco.gold}${AppLocale.t('gold_short')} • ${eco.shadowShards} ${AppLocale.t('shards')} • ${eco.silver}${AppLocale.t('silver_short')}',
                     style: const TextStyle(
@@ -389,7 +394,13 @@ class _CraftCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            AppLocale.t('rarity_${rarity.name}'),
+            [
+              AppLocale.t('rarity_${rarity.name}'),
+              if (GameCatalog.active?.forge[rarity]?.slot case final slot?)
+                AppLocale.t('slot_${slot.name}'),
+              if (GameCatalog.active?.forge[rarity]?.qualityPct case final quality?)
+                '$quality%',
+            ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: c, fontWeight: FontWeight.w900, fontSize: 10.5),

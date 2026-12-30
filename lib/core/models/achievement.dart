@@ -15,6 +15,10 @@ class AchievementDef {
     required this.target,
     required this.rewardCrystals,
     required this.rewardShards,
+    this.titleEn,
+    this.titleAr,
+    this.bodyEn,
+    this.bodyAr,
   });
 
   final String id;
@@ -22,6 +26,10 @@ class AchievementDef {
   final int target;
   final int rewardCrystals;
   final int rewardShards;
+  final String? titleEn;
+  final String? titleAr;
+  final String? bodyEn;
+  final String? bodyAr;
 
   static const List<AchievementDef> catalog = [
     AchievementDef(

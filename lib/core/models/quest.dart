@@ -29,6 +29,15 @@ class QuestDef {
     required this.rewardCrystals,
     required this.rewardKeys,
     required this.rewardXp,
+    this.rewardShards = 0,
+    this.titleEn,
+    this.titleAr,
+    this.objectiveEn,
+    this.objectiveAr,
+    this.messageId,
+    this.requiresQuest,
+    this.choiceGroup,
+    this.revealGate,
   });
 
   final String id;
@@ -40,6 +49,15 @@ class QuestDef {
   final int rewardCrystals;
   final int rewardKeys;
   final int rewardXp;
+  final int rewardShards;
+  final String? titleEn;
+  final String? titleAr;
+  final String? objectiveEn;
+  final String? objectiveAr;
+  final String? messageId;
+  final String? requiresQuest;
+  final String? choiceGroup;
+  final String? revealGate;
 
   /// Ordered easiest -> hardest matching the Master Game Bible (Book II).
   static const List<QuestDef> catalog = [

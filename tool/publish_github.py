@@ -30,7 +30,7 @@ APK_OUTPUT = ROOT / "build/app/outputs/flutter-apk" / APK_NAME
 PUBLISHED_SIGNER = "faec9846a84d6e0d4d567d5efc67c6611ffffd2e01fefb8ea794f0b59ad1419c"
 BUILDER_FILES = (
     "index.html", "editor.css", "editor.js", "builder.js", "studio.js",
-    "engine_studio.js", "play_and_merge.js", "capabilities.generated.json",
+    "engine_studio.js", "hud_studio.js", "play_and_merge.js", "capabilities.generated.json",
 )
 
 

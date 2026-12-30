@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../core/models/engine_config.dart';
 import 'hud_layout_metrics.dart';
 import 'hud_layout_spec.dart';
 
@@ -115,6 +116,7 @@ class HudLayout {
   factory HudLayout.resolve({
     required Size size,
     required EdgeInsets safePadding,
+    EngineConfig? config,
   }) {
     final metrics = HudLayoutMetrics.resolve(
       size: size,
@@ -202,7 +204,7 @@ class HudLayout {
 
     // Bottom-left joystick, lifted slightly off the extreme bottom edge.
     final joystickBottomLift = (h * 0.045).clamp(14.0, 26.0).toDouble();
-    final joystickRect = Rect.fromLTWH(
+    var joystickRect = Rect.fromLTWH(
       left,
       bottom - metrics.joystickDiameter - joystickBottomLift,
       metrics.joystickDiameter,
@@ -214,7 +216,7 @@ class HudLayout {
       right - metrics.primaryHitSize / 2,
       bottom - metrics.primaryHitSize / 2,
     );
-    final primaryRect = Rect.fromCenter(
+    var primaryRect = Rect.fromCenter(
       center: primaryCenter,
       width: metrics.primaryHitSize,
       height: metrics.primaryHitSize,
@@ -322,7 +324,7 @@ class HudLayout {
     final storyCenterX = (joystickRect.right + clusterLeft) / 2;
     final storyHeight =
         (metrics.regionHeight * 0.86).clamp(20.0, 28.0).toDouble();
-    final hubStoryRect = Rect.fromLTWH(
+    var hubStoryRect = Rect.fromLTWH(
       storyCenterX - storyWidth / 2,
       questPillTouchRect.top - metrics.gap - storyHeight,
       storyWidth,
@@ -342,6 +344,43 @@ class HudLayout {
       popupWidth,
       popupHeight,
     );
+
+    if (config != null && config.hudAnchors.isNotEmpty) {
+      final order = EngineConfig.secondaryActions;
+      final secondary = config.hudPreset == 'reversed' ? order.reversed.toList() : order;
+      final controls = {
+        'joystick': joystickRect,
+        'primary': primaryRect,
+        for (final slot in slots) secondary[slot.index]: slot.rect,
+      };
+      final safe = Rect.fromLTRB(left, top, right, bottom);
+      final reserved = [
+        portraitRect, statusPanelRect, ...shortcutRects, regionPillRect,
+        minimapRect, settingsRect, menuRect, currencyStripRect, questPillTouchRect,
+        bossBarRect, saveStatusRect, statusBannerRect, comboRect,
+      ];
+      if (_placeAnchors(controls, config.hudAnchors, safe, reserved)) {
+        joystickRect = controls['joystick']!;
+        primaryRect = controls['primary']!;
+        // The hub clue can take the larger free span beside a moved control.
+        for (final name in config.hudAnchors.keys) {
+          final occupied = controls[name]!.inflate(metrics.gap);
+          if (!occupied.overlaps(hubStoryRect)) continue;
+          final free = occupied.center.dx < hubStoryRect.center.dx
+              ? Rect.fromLTRB(occupied.right, hubStoryRect.top, hubStoryRect.right, hubStoryRect.bottom)
+              : Rect.fromLTRB(hubStoryRect.left, hubStoryRect.top, occupied.left, hubStoryRect.bottom);
+          hubStoryRect = free.width >= 80 ? free : Rect.zero;
+        }
+        for (var i = 0; i < slots.length; i++) {
+          final slot = slots[i];
+          slots[i] = HudRadialSlot(
+            index: i, ring: slot.ring, angleDegrees: slot.angleDegrees,
+            center: controls[secondary[i]]!.center,
+            hitSize: slot.hitSize, visualSize: slot.visualSize,
+          );
+        }
+      }
+    }
 
     return HudLayout._(
       metrics: metrics,
@@ -365,6 +404,38 @@ class HudLayout {
       hubStoryRect: hubStoryRect,
       menuPopupRect: menuPopupRect,
     );
+  }
+
+  // Resolve all moves together so a pair of actions can exchange places.
+  // The caller retains the complete default layout if any move is unsafe.
+  static bool _placeAnchors(
+    Map<String, Rect> controls,
+    Map<String, (double, double)> anchors,
+    Rect safe,
+    List<Rect> reserved,
+  ) {
+    for (final entry in anchors.entries) {
+      final rect = controls[entry.key]!;
+      final area = safe.deflate(rect.width / 2);
+      if (area.isEmpty) return false;
+      final (x, y) = entry.value;
+      controls[entry.key] = Rect.fromCenter(
+        center: Offset(area.left + x * area.width, area.top + y * area.height),
+        width: rect.width, height: rect.height,
+      );
+    }
+    for (final name in anchors.keys) {
+      final rect = controls[name]!;
+      final hit = HudHitArea.circle(name, rect.center, rect.width / 2);
+      if (reserved.any((region) => hit.overlaps(HudHitArea.rect('reserved', region)))) return false;
+      for (final other in controls.entries) {
+        if (other.key != name && hit.overlaps(HudHitArea.circle(
+            other.key, other.value.center, other.value.width / 2))) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   static Offset _polar(Offset origin, double radius, double angleDegrees) {

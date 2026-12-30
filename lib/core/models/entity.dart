@@ -33,6 +33,10 @@ class EnemyEntity {
     required this.speed,
     this.level = 1,
     this.tier = EnemyTier.normal,
+    this.assetSlot,
+    this.hitEffect,
+    this.hitSound,
+    this.hitboxRadius,
   }) : hp = maxHp;
 
   final String id;
@@ -40,6 +44,10 @@ class EnemyEntity {
   final GateRank rank;
   final int level;
   final EnemyTier tier;
+  final String? assetSlot;
+  final String? hitEffect;
+  final String? hitSound;
+  final double? hitboxRadius;
   double x;
   double y;
   double vx = 0;
@@ -68,7 +76,7 @@ class EnemyEntity {
   bool get isTelegraphing => telegraphTimer > 0;
   bool get alive => hp > 0;
   double get radius =>
-      (kind.isBoss ? 0.72 : (kind == EnemyKind.brute ? 0.5 : 0.36)) *
+      (hitboxRadius ?? (kind.isBoss ? 0.72 : (kind == EnemyKind.brute ? 0.5 : 0.36))) *
       (kind.isBoss ? (tier == EnemyTier.sovereign ? 1.12 : 1.0) : tier.sizeScale);
 }
 
@@ -106,6 +114,7 @@ class Projectile {
     required this.fromPlayer,
     required this.colorHex,
     this.skill,
+    this.vfxSlot,
     this.radius = 0.2,
     this.ttl = 2.0,
   }) : initialTtl = ttl;
@@ -117,6 +126,7 @@ class Projectile {
   final double damage;
   final bool fromPlayer;
   final SkillId? skill;
+  final String? vfxSlot;
   final double initialTtl;
   final int colorHex;
   final double radius;
@@ -131,17 +141,29 @@ class SlashArc {
     required this.range,
     required this.colorHex,
     this.duration = 0.22,
+    this.vfxSlot,
   }) : maxDuration = duration;
 
   final double x;
   final double y;
   final double angle;
   final double range;
+  final String? vfxSlot;
   final int colorHex;
   double duration;
   final double maxDuration;
 
   double get progress => 1.0 - (duration / maxDuration).clamp(0.0, 1.0);
+}
+
+class CombatEffect {
+  CombatEffect(this.slot, this.x, this.y, this.size);
+
+  final String slot;
+  final double x;
+  final double y;
+  final double size;
+  double elapsed = 0;
 }
 
 class AfterImage {

@@ -40,6 +40,10 @@ class WorldArtAssets {
       _transforms = {};
   static bool _loading = false;
   static bool _loaded = false;
+  static int _geometryRevision = 0;
+
+  /// Cached prop bounds depend on image dimensions, frame sizes and anchors.
+  static int get geometryRevision => _geometryRevision;
 
   /// Public art getters always prefer a registered Builder override and only
   /// fall back to the bundled PNG before/after [ensureLoaded] completes.
@@ -82,6 +86,7 @@ class WorldArtAssets {
     double anchorX = 0.5,
     double anchorY = 0.85,
   }) {
+    _geometryRevision++;
     _overrides[slotId] = image;
     _transforms[slotId] = (
       scale: scale.isFinite ? scale.clamp(0.1, 4.0) : 1.0,
@@ -97,12 +102,14 @@ class WorldArtAssets {
 
   /// Clears Builder overrides while keeping bundled art available as fallback.
   static void clearOverrides() {
+    _geometryRevision++;
     _overrides.clear();
     _meta.clear();
     _transforms.clear();
   }
 
   static void retainOverrides(Set<String> slots) {
+    _geometryRevision++;
     _overrides.removeWhere((key, _) => !slots.contains(key));
     _meta.removeWhere((key, _) => !slots.contains(key));
     _transforms.removeWhere((key, _) => !slots.contains(key));
@@ -110,6 +117,7 @@ class WorldArtAssets {
 
   @visibleForTesting
   static void debugSetBundled({ui.Image? city, ui.Image? gate}) {
+    _geometryRevision++;
     _bundledCityMainBg = city;
     _bundledDungeonGate = gate;
   }
@@ -364,6 +372,7 @@ class WorldArtAssets {
       // remote Builder override that already arrived from AssetSync.
       _bundledCityMainBg = results[0];
       _bundledDungeonGate = results[1];
+      _geometryRevision++;
       _loaded = true;
       onLoaded?.call();
     } catch (_) {

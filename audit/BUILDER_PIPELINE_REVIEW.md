@@ -1,5 +1,26 @@
 # Builder to Android pipeline review · 28 December 2026
 
+## Roadmap verification · 2026-12-30
+
+The local Builder and Android candidate target build 16. The delivery baseline at `6256794` uses world 74 and manifest 53. All authored examples below use isolated fixtures. The user controls publication through `publish_github.bat`.
+
+| Operation | Result |
+| --- | --- |
+| Scene and travel | `Unit-Tested` · Map duplication preserves linked return points, independent names and discovery. Schema 6 adds bilingual minimap landmarks. Legacy drafts use their prior schema. Standard feed publication of landmark worlds is gated. |
+| Waves and prefabs | `Unit-Tested` · A pinned rank configuration spawns an authored archer, queues excess enemies, advances to a mini-boss and finishes with a phased boss. Retry, disable, invalid references and Tower reward isolation passed. |
+| Combat and economy | `Unit-Tested` · A bound Storm variant produces six projectiles with authored power, sound, animation and lifetime. A recipe creates a rare weapon. Equipping, respec, key purchases and save reload after catalog rollback passed. |
+| NPCs, zones and choices | `Unit-Tested` · NPC spawn and trigger zones, safe area, one-time translated clue, both exclusive branches, prerequisite visibility, full-currency rejection, replay and rollback passed. |
+| HUD | `Unit-Tested` · Secondary order and skill labels at 844×390 Arabic and 1280×720 English. The suite also checks touch, Auto-Battle, modals, cancellation, cooldown and lifecycle behavior. |
+| Source checks | `Unit-Tested` · 454 Flutter tests, 52 simulated Builder operations, 33 game/delivery cases including stale-copy detection. Capability and delivery drift checks passed. The isolated checkout accepted world 14 with schema 6, manifest 17, catalog 5 and engine 8. Live tree comparison passed. |
+
+**Rollback** · Remove bindings or clear enable flags and deliver a higher compatible revision. For dev bundles, use a new revision containing the last complete payload. Keep the same quest, group and NPC IDs to preserve receipts. Build 15 uses schema 5 or earlier. A signed APK correction needs a higher version code.
+
+**Pending** · Observe the new Pages build and GitHub Actions after the user runs the publisher. Verify the debug candidate on an authorized Android device. Exercise A → B → A offline recovery, rendering, actual WAV playback, frame pacing, storage pressure and install over a saved profile. Production signing is `Blocked` under R-08.
+
+## Historical baseline
+
+> The opening warning and original findings below describe the December 28 baseline. See the dated follow-ups for schema 5 maps and routes.
+
 **Keep public edits to the two bundled maps, their existing spawn IDs and original routes.** New map previews disappear on reload. Add Spawn can invalidate a complete world update. Add Gate can publish a world that the Builder cannot open again. Turn off Auto-publish before experimenting and use an isolated copy of the world.
 
 ## Evidence and versions
@@ -14,6 +35,26 @@
 | Local checks | `Unit-Tested` · 32 Builder tests, 410 Flutter tests and 19 validator parity cases passed. Capability generation, delivery validator drift and checkout content checks passed. Optional catalog, locale and engine inputs used isolated fixtures. |
 
 The review also exercised the actual editor handlers with the [simulated GitHub harness](../test/studio_publish_test.cjs), then sent exported JSON through [WorldMapPatch.parsePublished](../lib/core/models/world_map_patch.dart) and [GameSimulation.travelDoor handling](../lib/core/systems/simulation.dart). These probes are separate from the passing regression suites. Revision **69** below existed only in the simulation.
+
+## Custom map returns
+
+**29 December 2026 · `Unit-Tested`.** The [map regression](../test/world_editor_test.dart) resizes the Builder copy to 128×80 in memory. At 844×390 and 1280×720 it checks the camera limit near an edge, the painted player position, two portal rings, same-map arrival, Gate retry, Tower floor change, exact return and fallback after removing the map.
+
+The [quick-menu test](../test/milestone2_5_step6_test.dart) reproduced loss of the wilderness standing stone after returning from a custom map. The simulation now clears discoveries on world replacement or a progress reset. Quick return only moves the player to the city spawn and performs the usual hub cleanup. This internal fix requires an updated Android build. Build 15 predates the change.
+
+48 Builder and 65 focused Flutter tests passed. Targeted Dart analysis passed. Hosted rollout and device verification remain `Pending`. New custom landmark definitions remain `Pending`.
+
+## Map names · 2026-12-29
+
+`Unit-Tested` on local `main` based on `6256794`. **Scene → Rename map → Save draft → Review text** uses the existing locale publisher. The map selector and Door linker resolve each label from the same draft. A simulated first publication contained only the edited translation. Reopening the [shared fixture](../test/fixtures/engine/map_names.json) preserved unrelated text and metadata, the world, routes and background manifest. A later revision cleared the override and restored defaults after restart.
+
+The [Builder suite](../test/studio_publish_test.cjs) passed 48/48. The focused [HUD](../test/milestone2_5_step6_test.dart), [sync](../test/content_sync_test.dart) and [world](../test/world_editor_test.dart) suites passed 41/41. English and Arabic travel tooltips, region names, enlarged map titles and return travel passed at 844×390 and 1280×720 with a cached locale and failed refresh. Targeted analysis, capability generation check, checkout validation and isolated world 14 with locale 5 passed. ADB listed zero devices. Hosted rollout and Android device acceptance are `Pending`.
+
+## Map duplication · 2026-12-29
+
+`Unit-Tested` locally on `main` based on `6256794`. The Builder harness verifies copy, undo and redo, simulated publish and reopen, deletion and copying a bundled map. A [Builder export](../test/fixtures/engine/duplicate_map.json) passed the Flutter simulation for copied collision, preserved movement rules, a same-map portal and the return gate to the source. All 45 Builder tests and 18 focused Flutter tests passed.
+
+The copy keeps IDs local to the new map and uses schema 5, supported by Android build 14 or later. External outbound routes and map backgrounds are assigned separately. The hosted release remains build 15 with world 74 and manifest 53. Hosted duplication and Android device acceptance are `Pending`.
 
 ## Independent travel gates · 2026-12-29
 

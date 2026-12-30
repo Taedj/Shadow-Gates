@@ -88,6 +88,19 @@ void verify(String root) {
   final multiMap = File('test/fixtures/engine/three_maps.json').readAsStringSync();
   content(world).writeAsStringSync(multiMap);
   check('Builder world with automatic return gates');
+  final named = jsonDecode(multiMap);
+  final landmarks = jsonDecode(
+    File('test/fixtures/engine/landmarks.json').readAsStringSync(),
+  );
+  named['maps']['shadow_forest']['landmarks'] = landmarks;
+  content(world).writeAsStringSync(jsonEncode(named));
+  check('landmarks in an older world', error: world);
+  named['schemaVersion'] = 6;
+  content(world).writeAsStringSync(jsonEncode(named));
+  check('bilingual landmarks');
+  landmarks['landmark_1']['position'] = [45, 45];
+  content(world).writeAsStringSync(jsonEncode(named));
+  check('landmark outside oval', error: world);
   final brokenMap = jsonDecode(multiMap);
   brokenMap['maps']['shadow_forest']['doors'] = {};
   content(world).writeAsStringSync(jsonEncode(brokenMap));
@@ -170,6 +183,60 @@ void verify(String root) {
       'map.title': {'en': 'City', 'ar': 'المدينة'},
     },
   });
+  final encounter = jsonDecode(File('test/fixtures/engine/encounter.json').readAsStringSync());
+  content(engine).writeAsStringSync(jsonEncode(encounter));
+  check('enabled Gate with queued reinforcements');
+  encounter['prefabs']['enemy.bow']['inherits'] = 'enemy.scout';
+  content(engine).writeAsStringSync(jsonEncode(encounter));
+  check('cyclic prefab inheritance', error: engine);
+  encounter['prefabs']['enemy.bow'].remove('inherits');
+  encounter['waves']['e']['waves'][0]['maxAlive'] = 41;
+  content(engine).writeAsStringSync(jsonEncode(encounter));
+  check('invalid spawn cap', error: engine);
+  final story = jsonDecode(File('test/fixtures/engine/gameplay.json').readAsStringSync());
+  File('test/fixtures/engine/economy.json').copySync(content(catalog).path);
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('NPC, skill binding, forge and quest choices');
+  story['quests'][0]['revealGate'] = 'city_main/city_main_gate_1';
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('missing quest shortcut', error: engine);
+  final combined = jsonDecode(portals);
+  combined['schemaVersion'] = 6;
+  combined['maps']['city_main']['landmarks'] =
+      jsonDecode(File('test/fixtures/engine/landmarks.json').readAsStringSync());
+  content(world).writeAsStringSync(jsonEncode(combined));
+  encounter['waves']['e']['waves'][0]['maxAlive'] = 2;
+  story['prefabs'].addAll(encounter['prefabs']);
+  story['waves'] = encounter['waves'];
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('landmarks, quest gate, both combat prefabs, HUD, NPC and catalog');
+  story['hudAnchors']['primary'] = [1.5, 0];
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('out of range HUD anchor', error: engine);
+  story['hudAnchors'].remove('primary');
+  story['systemMessages'][0]['rewardCrystals'] = -1;
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('negative achievement reward', error: engine);
+  story['systemMessages'][0]['rewardCrystals'] = 20;
+  story['prefabs']['guide']['spawnId'] = 'missing';
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('missing NPC spawn', error: engine);
+  story['prefabs']['guide']['spawnId'] = 'plaza';
+  story['quests'][0]['rewardKeys'] = 101;
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('invalid quest reward', error: engine);
+  story['quests'][0]['rewardKeys'] = 1;
+  story['skillBindings']['storm'] = 'missing';
+  content(engine).writeAsStringSync(jsonEncode(story));
+  check('missing skill definition', error: engine);
+  write(engine, {});
+  write(catalog, {'keyPackCost': 0});
+  check('invalid shop cost', error: catalog);
+  write(catalog, {'skills': {'bladeMastery': {'requiresNode': 'arcaneSurge'}}});
+  check('invalid skill prerequisite', error: catalog);
+  write(catalog, {'forge': {'rare': {'qualityPct': 121}}});
+  check('invalid gear quality', error: catalog);
+  File('test/fixtures/engine/economy.json').copySync(content(catalog).path);
   for (final value in [
     false,
     {'cooldown': '1'},

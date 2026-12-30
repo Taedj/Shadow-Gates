@@ -1,6 +1,6 @@
 # Game Builder assets and Android · 2026-12-28
 
-**20 of 61 built-in asset slots have no Android consumer.** The local Builder labels them “Preview only” / “للمعاينة فقط”. The other 41 have source paths in the current checkout. The active action, class, map and equipment still determine which art the player sees. [Builder slots](../tool/world_editor/studio.js) · [Runtime registry](../lib/engine/world_art_assets.dart)
+**2026-12-30 · Build 16** · `Source-Verified` paths for the 14 HUD and six VFX slots previously limited to preview. The active action, class, map and equipment determine which artwork appears. Device-specific art verification is `Pending`. [Builder slots](../tool/world_editor/studio.js) · [Runtime registry](../lib/engine/world_art_assets.dart)
 
 ## Asset library
 
@@ -24,8 +24,8 @@ The candidate changes `docs/index.html`, `docs/editor.css` and `docs/studio.js`.
 | Monsters · 11 | Idle, movement and hit use the matching strip or atlas. The boss uses attack during the slam warning. Frost Lancer uses `enemy.frostelf`. Sprites retain HP and elite labels. | Compare moving, stationary and damaged enemies. Ordinary monster attack, dash and death rows are previews. |
 | Characters · 7 | Four hunter classes use idle, walk, dash and skill actions. Slash and storm can use attack. Domain can use cast or attack. Three portraits use static images. | Try the novice master sheet in Combat preview. In Android, check the equipped class and rarity. Hunter hit, death and arise rows are previews. |
 | Shadows · 3 | Soldier, knight and commander select idle, walk, attack and hit. A damaged shadow retains its HP bar. Elite knight falls back to soldier without a dedicated slot. | Map distinct rows, summon a shadow in a Gate and compare movement, attack and damage. Dash and death rows are previews. |
-| HUD · 14 | Three frames, six gear icons and five currency icons are previews. The HUD uses its own registry. | For the player image use Characters → Portrait. |
-| VFX · 8 | Slash arc and Dagger Storm have painters. Dagger Storm uses projectile age and only the hunter's storm projectiles. Dash trail, domain, arise, level up, hit spark and boss enrage are previews. | Compare a storm cast with enemy fire and shadow projectiles. |
+| HUD · 14 | The HUD registry reads primary, secondary and minimap frames and four currency icons. The Forge shows the shard icon and Character uses the six equipment slots. | Use transparent centers for ring art. Check the cooldown, tap and fallback after removal. |
+| VFX · 8 | Slash and Dagger Storm use the arc and projectile painters. Dash, domain, extraction, level-up, hit and enrage emit transient visual effects. | Compare a Storm cast with enemy fire. Verify effect expiry and fallback when art is missing. |
 | Audio · 6 | Slash, crit, dash, domain, arise and level up trigger the SoundPool channel. A new clip replaces the old ID after a successful load callback. | Check the cue with sound enabled. Failed decode, timeout or invalid size should keep the previous clip. Real playback is `Pending`. |
 
 Additional outfits use `char.hunter.<class>.armor_<rarity>` or `weapon_<rarity>`. Rarities are common, uncommon, rare, epic, legendary and mythic. Other custom outfits are previews. The two former mixed-case IDs failed the schema 1 slot rule. Re-stage those files in the lowercase slots on a compatible build. [Painter](../lib/engine/dungeon_painter.dart) · [Rig](../lib/engine/procedural_rig.dart) · [HUD](../lib/ui/hud/hud_status_cluster.dart)
