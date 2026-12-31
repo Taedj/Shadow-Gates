@@ -50,7 +50,7 @@ class HudQuickMenu extends StatelessWidget {
 
   final HudLayout layout;
   final VoidCallback onClose;
-  final VoidCallback onOpenGates;
+  final VoidCallback? onOpenGates;
   final VoidCallback onOpenCharacter;
   final VoidCallback onOpenForge;
   final VoidCallback onOpenQuests;
@@ -64,13 +64,15 @@ class HudQuickMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final baseRect = layout.menuPopupRect;
     final rows = <_QuickMenuEntry>[
-      _QuickMenuEntry(
-        id: 'gates',
-        label: AppLocale.t('tt_gates'),
-        iconAssetId: HudLayoutSpec.assetIconGate,
-        accent: SgTokens.spectralCyan,
-        onTap: onOpenGates,
-      ),
+      if (onOpenGates != null)
+        _QuickMenuEntry(
+          id: 'gates',
+          label: AppLocale.t(EngineConfig.active?.hasGateJournal == true
+              ? 'gate_journal' : 'tt_gates'),
+          iconAssetId: HudLayoutSpec.assetIconGate,
+          accent: SgTokens.spectralCyan,
+          onTap: onOpenGates!,
+        ),
       _QuickMenuEntry(
         id: 'character',
         label: AppLocale.t('tt_char'),

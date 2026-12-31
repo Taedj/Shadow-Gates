@@ -34,8 +34,11 @@ class HudQuestPill extends StatelessWidget {
     QuestDef? activeQuest;
     for (final quest in sim.availableQuests) {
       if (sim.claimedQuestIds.contains(quest.id)) continue;
-      activeQuest = quest;
-      break;
+      activeQuest ??= quest;
+      if (quest.campId != null || quest.metric == QuestMetric.reportDungeon) {
+        activeQuest = quest;
+        break;
+      }
     }
 
     final String title;

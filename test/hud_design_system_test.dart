@@ -4,10 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
+import 'package:shadow_gates/core/models/commands.dart';
 import 'package:shadow_gates/core/models/enums.dart';
 import 'package:shadow_gates/core/models/engine_config.dart';
 import 'package:shadow_gates/core/models/game_catalog.dart';
 import 'package:shadow_gates/core/models/quest.dart';
+import 'package:shadow_gates/core/models/world_map_patch.dart';
 import 'package:shadow_gates/engine/game_controller.dart';
 import 'package:shadow_gates/engine/iso_projection.dart';
 import 'package:shadow_gates/engine/save_store.dart';
@@ -131,6 +133,132 @@ void main() {
 
   for (final size in const [Size(844, 390), Size(1280, 720)]) {
     for (final language in AppLanguage.values) {
+      testWidgets('patrol guide fare and physical confirmation at $size in ${language.name}', (tester) async {
+        addTearDown(EngineConfig.clear);
+        const root = 'test/fixtures/solo_campaign/content';
+        EngineConfig.apply(EngineConfig.parse(File('$root/gameplay/engine.json').readAsStringSync()));
+        final controller = await pumpGame(tester, size: size, language: language);
+        controller.applyMapPatch(WorldMapPatch.parsePublished(File('$root/maps/world.json').readAsStringSync()));
+        final sim = controller.sim;
+        sim.economy.silver = 20;
+        sim.playerX = 5;
+        sim.playerY = -4;
+        await pumpFrames(tester);
+        await tester.tap(find.text(AppLocale.t('ok')));
+        await pumpFrames(tester);
+        await tester.tap(find.byKey(const Key('hud_primary_action')));
+        await tester.pump();
+        expect(find.text(AppLocale.t('gate_guide')), findsOneWidget);
+        expect(find.text(AppLocale.t('guide_fare', {
+          'price': '20', 'currency': AppLocale.t('silver'),
+        })), findsOneWidget);
+        expect(tester.widget<FilledButton>(find.byKey(const Key('guide_d'))).onPressed, isNull);
+        await tester.tap(find.byKey(const Key('guide_e')));
+        await pumpFrames(tester);
+        expect(sim.economy.silver, 0);
+        expect(sim.nearbyEntrance?.rank, GateRank.e);
+        expect(sim.phase, GamePhase.hub);
+        await tester.tap(find.byKey(const Key('hud_primary_action')));
+        await tester.pump();
+        expect(find.text(AppLocale.t('enter_free')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('patrol dungeon HUD, map and retry at $size in ${language.name}', (tester) async {
+        addTearDown(EngineConfig.clear);
+        const root = 'test/fixtures/solo_campaign/content';
+        EngineConfig.apply(EngineConfig.parse(File('$root/gameplay/engine.json').readAsStringSync()));
+        final controller = await pumpGame(tester, size: size, language: language);
+        controller.applyMapPatch(WorldMapPatch.parsePublished(File('$root/maps/world.json').readAsStringSync()));
+        final sim = controller.sim;
+        await tester.tap(find.byKey(const Key('hud_menu')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('hud_menu_item_gates')));
+        await tester.pump();
+        expect(find.text(AppLocale.t('gate_journal')), findsOneWidget);
+        expect(find.textContaining(AppLocale.t('route_find')), findsOneWidget);
+        expect(find.text(AppLocale.t('enter_free')), findsNothing);
+        await closeModal(tester);
+        sim.playerY = -24;
+        controller.send(GameCommand(type: CommandType.travelDoor, doorId: sim.nearbyTravelDoor!.id));
+        sim.playerY = 14;
+        await pumpFrames(tester);
+        await tester.tap(find.byKey(const Key('hud_primary_action')));
+        await tester.pump();
+        await tester.tap(find.text(AppLocale.t('enter_free')));
+        await pumpFrames(tester);
+        expect(sim.inMappedGate, isTrue);
+        expect(find.text(sim.routeObjective!), findsOneWidget);
+        sim.playerHp = 1;
+        sim.playerY = 14;
+        sim.tick(0.05);
+        expect(sim.enemies, hasLength(2));
+        await tester.tap(find.byKey(const Key('hud_minimap')));
+        await tester.pump();
+        expect(find.byType(HudMapPanel), findsOneWidget);
+        for (var i = 0; i < 100; i++) {
+          sim.tick(0.05);
+        }
+        expect(sim.phase, GamePhase.inDungeon);
+        await closeModal(tester);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+        for (var i = 0; i < 100; i++) {
+          sim.tick(0.05);
+        }
+        expect(sim.phase, GamePhase.inDungeon);
+        expect(sim.playerHp, 1);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        for (var i = 0; i < 100 && sim.phase == GamePhase.inDungeon; i++) {
+          sim.tick(0.05);
+        }
+        await pumpFrames(tester);
+        expect(sim.phase, GamePhase.defeat);
+        expect(find.text(AppLocale.t('next_gate')), findsNothing);
+        await tester.tap(find.text(AppLocale.t('retry')));
+        await pumpFrames(tester);
+        expect(sim.phase, GamePhase.inDungeon);
+        expect(sim.playerY, 24);
+        expect(sim.playerHp, sim.derived.maxHp);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('camp tracker and captain at $size in ${language.name}', (tester) async {
+        addTearDown(EngineConfig.clear);
+        const root = 'test/fixtures/solo_campaign/content';
+        final config = EngineConfig.parse(File('$root/gameplay/engine.json').readAsStringSync());
+        EngineConfig.apply(config);
+        final controller = await pumpGame(tester, size: size, language: language);
+        controller.applyMapPatch(WorldMapPatch.parsePublished(File('$root/maps/world.json').readAsStringSync()));
+        final sim = controller.sim;
+        sim.playerX = -3;
+        sim.playerY = -4;
+        sim.tick(0.05);
+        sim.dismissStory();
+        sim.playerX = 0;
+        sim.playerY = -24;
+        controller.send(GameCommand(type: CommandType.travelDoor, doorId: sim.nearbyTravelDoor!.id));
+        sim.playerX = 4;
+        sim.playerY = 17;
+        await pumpFrames(tester);
+        expect(sim.campAlarm, isNotNull);
+        expect(find.text(sim.campStatus!), findsOneWidget);
+        final badge = config.quests.singleWhere((q) => q.campId == 'bell_camp');
+        expect(find.text(sim.questTitle(badge)), findsOneWidget);
+        sim.playerX = 10;
+        sim.playerY = 22;
+        sim.autoBattleEnabled = true;
+        for (var i = 0; i < 1200 && sim.activeBoss == null; i++) {
+          sim.tick(0.05);
+        }
+        sim.autoBattleEnabled = false;
+        await pumpFrames(tester);
+        expect(find.byKey(const Key('hud_boss_bar')), findsOneWidget);
+        expect(find.text(AppLocale.t('camp_captain')), findsWidgets);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('choose class and Forge design at $size in ${language.name}', (tester) async {
         addTearDown(GameCatalog.clear);
         GameCatalog.apply(GameCatalog.parse(

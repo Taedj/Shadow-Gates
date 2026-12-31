@@ -56,6 +56,9 @@ class GameController extends ChangeNotifier {
       }
     };
     transport = coop;
+    if (sessionWorld != null) sim.applyMapPatch(sessionWorld);
+    _lastSavedVersion = sim.saveVersion;
+    _lastRequestedSaveVersion = _lastSavedVersion;
     final saved = SaveStore.load();
     if (saved != null) {
       if (!sim.importSaveJson(saved)) {
@@ -68,10 +71,7 @@ class GameController extends ChangeNotifier {
         );
       }
     }
-    if (sessionWorld != null) sim.applyMapPatch(sessionWorld);
     SfxService.enabled = sim.sfxEnabled;
-    _lastSavedVersion = sim.saveVersion;
-    _lastRequestedSaveVersion = _lastSavedVersion;
     _syncCameraBounds();
   }
 
@@ -121,8 +121,8 @@ class GameController extends ChangeNotifier {
   }
 
   bool _syncCameraBounds() {
-    final arena = sim.phase == GamePhase.hub ? null : sim.layout;
-    final map = arena == null ? sim.overworldMap : null;
+    final arena = sim.usesSceneMap ? null : sim.layout;
+    final map = arena == null ? sim.sceneMap : null;
     if (_cameraBoundsInitialized &&
         identical(_cameraArena, arena) &&
         _cameraMapId == map?.id) {
@@ -246,7 +246,9 @@ class GameController extends ChangeNotifier {
   }
 
   void send(GameCommand command) {
-    final isTravel = command.type == CommandType.travelDoor;
+    final isTravel = command.type == CommandType.travelDoor ||
+        command.type == CommandType.takeGuide ||
+        (command.type == CommandType.enterGate && sim.inMappedGate);
     final before = isTravel ? (sim.playerX, sim.playerY) : null;
     transport.send(command);
     if (command.type == CommandType.move) {
@@ -330,6 +332,7 @@ class GameController extends ChangeNotifier {
       return false;
     }
     corruptSaveRaw = raw;
+    final versionBeforeImport = sim.saveVersion;
     if (!sim.importSaveJson(raw)) {
       saveLoadError =
           sim.lastImportError ?? 'Saved game data still could not be imported.';
@@ -339,8 +342,10 @@ class GameController extends ChangeNotifier {
     _saveBlocked = false;
     saveLoadError = null;
     corruptSaveRaw = null;
-    _lastSavedVersion = sim.saveVersion;
-    _lastRequestedSaveVersion = sim.saveVersion;
+    // A stale dungeon refund is a new change even after save recovery.
+    _lastSavedVersion = versionBeforeImport;
+    _lastRequestedSaveVersion = versionBeforeImport;
+    _syncCameraBounds();
     SfxService.enabled = sim.sfxEnabled;
     notifyListeners();
     return true;

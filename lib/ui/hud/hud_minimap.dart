@@ -34,7 +34,7 @@ class HudMapPanel extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(AppLocale.t(sim.overworldMap.nameKey)),
+                  Text(sim.routeObjective ?? AppLocale.t(sim.overworldMap.nameKey)),
                   IconButton(
                     tooltip: AppLocale.t('save_details_close'),
                     onPressed: onClose,
@@ -131,7 +131,7 @@ class HudMinimapPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    if (sim.phase == GamePhase.hub) {
+    if (sim.usesSceneMap) {
       _paintOverworld(canvas, rect);
     } else {
       _paintDungeon(canvas, rect);
@@ -180,7 +180,7 @@ class HudMinimapPainter extends CustomPainter {
   }
 
   void _paintOverworld(Canvas canvas, Rect rect) {
-    final map = sim.overworldMap;
+    final map = sim.sceneMap;
     final bounds = map.bounds;
     final spanX = math.max(1e-3, bounds.maxX - bounds.minX);
     final spanY = math.max(1e-3, bounds.maxY - bounds.minY);
@@ -239,12 +239,25 @@ class HudMinimapPainter extends CustomPainter {
     final trailPaint = Paint()
       ..color = const Color(0x998FABA4)
       ..strokeWidth = math.max(1.2, rect.width * 0.008);
-    for (final trail in map.paths) {
+    for (final trail in [...map.paths, if (sim.inMappedGate) sim.routeTrail]) {
       var previous = project(trail.first.x, trail.first.y);
       for (final point in trail.skip(1)) {
         final next = project(point.x, point.y);
         canvas.drawLine(previous, next, trailPaint);
         previous = next;
+      }
+    }
+
+    if (sim.inMappedGate) {
+      final path = sim.routeTrail;
+      final last = path[path.length - 2];
+      canvas.drawCircle(project(last.x, last.y), 3.0, Paint()..color = SgTokens.spectralCyan);
+      canvas.drawCircle(project(path.last.x, path.last.y), 4.0,
+          Paint()..color = SgTokens.manaCyan..style = PaintingStyle.stroke..strokeWidth = 1.5);
+      final rescue = sim.routeRescue;
+      if (rescue != null) canvas.drawCircle(project(rescue.x, rescue.y), 3.5, Paint()..color = SgTokens.emberGold);
+      for (final e in sim.enemies) {
+        canvas.drawCircle(project(e.x, e.y), e.kind.isBoss ? 3.5 : 2.0, Paint()..color = SgTokens.bloodRed);
       }
     }
 
@@ -265,6 +278,7 @@ class HudMinimapPainter extends CustomPainter {
     }
 
     for (final entry in sim.visibleEntrances) {
+      if (entry.gate.pool.isNotEmpty && !sim.gateDiscovered(entry.gate.rank)) continue;
       final pos = project(entry.point.x, entry.point.y);
       canvas.drawCircle(pos, math.max(3.0, rect.width * 0.032),
           Paint()..color = Color(entry.gate.rank.colorHex));

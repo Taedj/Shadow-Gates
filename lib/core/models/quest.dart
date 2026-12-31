@@ -1,3 +1,5 @@
+import 'enums.dart';
+
 enum ResourceKind {
   scrapIron,
   manaHerb,
@@ -16,6 +18,9 @@ enum QuestMetric {
   craftGear,
   clearDCGate,
   clearRedGate,
+  clearGateRank,
+  clearCamp,
+  reportDungeon,
 }
 
 class QuestDef {
@@ -38,6 +43,8 @@ class QuestDef {
     this.requiresQuest,
     this.choiceGroup,
     this.revealGate,
+    this.gateRank,
+    this.campId,
   });
 
   final String id;
@@ -58,6 +65,8 @@ class QuestDef {
   final String? requiresQuest;
   final String? choiceGroup;
   final String? revealGate;
+  final GateRank? gateRank;
+  final String? campId;
 
   /// Ordered easiest -> hardest matching the Master Game Bible (Book II).
   static const List<QuestDef> catalog = [

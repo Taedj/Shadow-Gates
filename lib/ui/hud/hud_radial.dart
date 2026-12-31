@@ -7,6 +7,7 @@ import '../../core/i18n/app_locale.dart';
 import '../../core/models/commands.dart';
 import '../../core/models/engine_config.dart';
 import '../../core/models/enums.dart';
+import '../../core/systems/simulation.dart';
 import '../../engine/game_controller.dart';
 import '../../engine/sfx_service.dart';
 import '../design_system.dart';
@@ -77,7 +78,11 @@ class HudRadialCluster extends StatelessWidget {
     final labelScale = metrics.unit * (EngineConfig.active?.largeActionLabels == true ? 1.3 : 1);
     // Peaceful maps show only the contextual travel button.
     if (sim.phase == GamePhase.hub && !sim.canUseCombatActions) {
-      if (sim.nearbyTravelDoor == null && sim.nearbyEntrance == null) return const SizedBox.shrink();
+      if (sim.nearbyTravelDoor == null &&
+          sim.nearbyEntrance == null &&
+          sim.nearbyGuide == null) {
+        return const SizedBox.shrink();
+      }
       final primaryData = _hubPrimary();
       return SizedBox.fromSize(
         size: layout.size,
@@ -116,7 +121,10 @@ class HudRadialCluster extends StatelessWidget {
 
     // Combat maps swap the primary action for Travel near a door.
     final isAtOverworldDoor =
-        sim.phase == GamePhase.hub && (sim.nearbyTravelDoor != null || sim.nearbyEntrance != null);
+        sim.phase == GamePhase.hub &&
+        (sim.nearbyTravelDoor != null ||
+            sim.nearbyEntrance != null ||
+            sim.nearbyGuide != null);
     final primaryData = isAtOverworldDoor ? _hubPrimary() : _dungeonPrimary();
     final actions = _dungeonSecondaries(context);
     final secondaryData = EngineConfig.active?.hudPreset == 'reversed'
@@ -206,6 +214,15 @@ class HudRadialCluster extends StatelessWidget {
       );
     }
     final gate = controller.sim.nearbyEntrance;
+    if (gate == null && controller.sim.nearbyGuide != null) {
+      return _RadialActionData(
+        actionId: 'gate_guide',
+        label: AppLocale.t('gate_guide'),
+        accent: SgTokens.emberGold,
+        onTap: onOpenGates,
+        child: const Icon(Icons.explore_outlined),
+      );
+    }
     return _RadialActionData(
       actionId: 'enter_gate',
       label: [AppLocale.t('enter_gate'), ?gate?.rank.label].join(' '),

@@ -1,5 +1,13 @@
 # 05 — Quests, Achievements, UI Screens & Controls
 
+**Solo P3 and first P4 region · Unit-Tested** · The Gate Journal shows discovery and replacement status. Approach the Main City guide to see fares and separate key costs. In Shadow Forest, the Quest Book offers two mutually exclusive repairs. Claiming one reveals its travel door. The Sluice Ledger report accepts an earlier C exit independently of the repair. [Checks](../test/roaming_gates_test.dart)
+
+**Solo P2 · Unit-Tested** · **Story → Quests → Count → Report dungeon to scout** requires one mapped rank, a scout and a message. The Quest Book tracks the report. Approach the designated scout after the physical exit to receive the reward. The HUD shows the next room, checkpoint, boss or exit. Tap the minimap to expand the discovered trail and rescue marker. [AR/EN widget checks](../test/hud_design_system_test.dart)
+
+**Solo P1 · Unit-Tested** · **Story → Quests → Count → Camp clues and captain → Camp** derives the target from the selected clues plus one captain. The optional quest giver unlocks the journal entry on first conversation. Prior discoveries count immediately. The HUD prioritizes an available camp quest, shows pack and enemy counts, then displays the captain's health. The private badge claim reveals the second seal. [Phone and tablet widget tests](../test/hud_design_system_test.dart)
+
+**Build 17 target · Unit-Tested** · In **Story → Quests → Count → Clear Gates by rank**, select **Gate rank** and set **Target Count**. The preview displays the selected rank. The player can earn credit before meeting the scout. Any completed Gate of the selected rank counts, including an existing menu entry. Tower floors have separate records. [Patrol quest](../test/fixtures/solo_campaign/content/gameplay/engine.json)
+
 **Build 16 · Menu and events** · HUD → Theme selects Standard, Frost or Ember for circular controls and the quick menu. Quick menu can start with Gates, Character or Forge. The phone and tablet tests exercise both languages, timed Gate selection, class selection and a named Forge craft. Story events use the existing modal and save receipts. [HUD checks](../test/hud_design_system_test.dart)
 
 **Build 16 · Story and HUD** · A System Message can award crystals and shards once for a selected achievement counter. The HUD tab previews phone and tablet layouts. Drag the joystick, primary or secondary controls and enable larger labels. Android checks hit areas and fixed panels after applying safe insets. A collision restores the automatic positions for that viewport. The hub story banner fits beside moved controls.

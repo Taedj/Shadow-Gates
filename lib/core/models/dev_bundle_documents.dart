@@ -98,6 +98,10 @@ class DevBundleDocuments {
   }
 
   void checkMinimumBuild(int minBuild) {
+    if (minBuild < 17 && (engine?.requiresBuild17 == true ||
+        world.maps.values.any((m) => m.isDungeon))) {
+      throw const FormatException('Camps, dungeons and rank quests require build 17 or later.');
+    }
     if (minBuild < 16 &&
         (engine?.requiresBuild16 == true || catalog?.requiresBuild16 == true ||
          world.maps.values.any((map) => map.solids.any((zone) => zone.gameplay)))) {

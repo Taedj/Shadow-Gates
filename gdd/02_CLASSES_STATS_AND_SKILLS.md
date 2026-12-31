@@ -1,5 +1,11 @@
 # 02 — Classes, Stats, Formulas & Skills
 
+**Solo P3 and first P4 region · Unit-Tested** · Guide quotes and physical admission use the same rank requirements. C needs a class and A needs a sub-evolution. The forest tests start with a qualified hunter. Leveling pace and combat balance through C are `Pending`. [Tests](../test/roaming_gates_test.dart)
+
+**Solo P2 · Unit-Tested** · Inside a mapped Gate the hunter steers between encounters. Auto-Battle engages during fights. Clearing a room heals 14% of maximum HP up to the cap. Reaching the checkpoint refills HP and MP. The mapped fight pauses while the route map is open or the app is inactive. [Combat and route](../lib/core/systems/dungeon_route.dart)
+
+**Solo P1 · Unit-Tested** · Overworld attacks use the hunter's existing skill bindings and class stats. A solid or active no-combat zone blocks melee, bursts and projectile paths. Manual movement can approach a bell while Auto-Battle and deployed Shadows wait for the pack to engage. [Combat tests](../test/camp_combat_test.dart)
+
 **Build 16 · Classes & gear** · Add a bilingual class based on Assassin, Battlemage or Monarch. It inherits that class's combat, artwork and rank limits. Choose a level from 10 to 200 and an attack bonus of 0–100%. The Character panel lists the name, unlock level and bonus. A missing or incompatible design falls back to the saved base class. Reinstating the same ID and base restores the bonus at the required level. [Catalog fixture](../test/fixtures/engine/designs.json)
 
 **Build 16 · Skill tree** · Each node can require a rank in an earlier node for purchases. Each class can override the shared rank cap from 1 to 50. Switching class preserves earned ranks. Attack bindings accept frontal strike, six projectiles, area burst or self-heal. Healing scales with skill power and stops at maximum health. The bound button supplies the mana cost and cooldown. Dash retains its movement handler.

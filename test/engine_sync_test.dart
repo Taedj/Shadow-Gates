@@ -19,6 +19,69 @@ void main() {
   });
 
   group('EngineConfig & EngineSync', () {
+    final patrol = File('test/fixtures/solo_campaign/content/gameplay/engine.json')
+        .readAsStringSync();
+
+    test('rank quest imports earlier clears and rejects an invalid update', () async {
+      final veteran = GameSimulation()
+        ..level = 47
+        ..hunterClass = HunterClass.monarch
+        ..subEvolution = SubEvolution.soulReaper
+        ..bestTowerFloor = 30
+        ..currentTowerFloor = 31;
+      veteran.economy
+        ..gold = 900
+        ..silver = 225
+        ..totalGatesCleared = 8
+        ..gateClears['d'] = 8;
+      final legacy = veteran.exportSaveJson();
+      final invalid = jsonDecode(patrol);
+      invalid['revision']++;
+      invalid['quests'][0]['gateRank'] = 'z';
+      final sync = EngineSync(
+        cachedJson: patrol,
+        persistJson: (_) async => fail('Invalid draft replaced the cache'),
+        fetchText: (_) async => jsonEncode(invalid),
+      );
+      await sync.refresh();
+      expect(sync.status, EngineSyncStatus.failed);
+      final quest = EngineConfig.active!.quests.singleWhere((q) => q.id == 'studio.patrol_report');
+      final restored = GameSimulation();
+      expect(restored.importSaveJson(legacy), isTrue);
+      expect(jsonDecode(restored.exportSaveJson()), jsonDecode(legacy));
+      expect(restored.questProgress(quest), 0);
+      veteran.economy.gateClears['e'] = 1;
+      veteran.economy.totalGatesCleared++;
+      expect(restored.importSaveJson(veteran.exportSaveJson()), isTrue);
+      expect(restored.questProgress(quest), 1);
+      final claim = GameCommand(type: CommandType.claimQuestReward, questId: quest.id);
+      restored.applyCommand(claim);
+      expect(restored.economy.gold, 912);
+      EngineConfig.clear();
+      final rollback = GameSimulation();
+      expect(rollback.importSaveJson(restored.exportSaveJson()), isTrue);
+      expect(rollback.availableQuests.any((q) => q.id == quest.id), isFalse);
+      EngineConfig.apply(sync.config!);
+      rollback.applyCommand(claim);
+      expect(rollback.economy.gold, 912);
+    });
+
+    test('rejected Gate entry keeps Tower combat and rewards isolated', () {
+      final config = EngineConfig.parse(patrol);
+      EngineConfig.apply(config);
+      final sim = GameSimulation()..enterTowerFloor();
+      sim.enterGate(GateRank.red);
+      expect(sim.playArea, PlayArea.tower);
+      sim.debugClearWave();
+      sim.tick(0.05);
+      expect(sim.bestTowerFloor, 1);
+      expect(sim.questProgress(config.quests.first), 0);
+      expect(sim.economy.totalGatesCleared, 0);
+      sim.returnToHub();
+      expect(sim.inTowerMode, isFalse);
+      expect(sim.playArea, PlayArea.overworld);
+    });
+
     final authored = File('test/fixtures/engine/encounter.json').readAsStringSync();
     final gameplay = File('test/fixtures/engine/gameplay.json').readAsStringSync();
     final economy = File('test/fixtures/engine/economy.json').readAsStringSync();

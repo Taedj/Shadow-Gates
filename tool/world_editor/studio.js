@@ -1253,6 +1253,7 @@ async function readStudioDocument(kind, sha) {
     (kind === 'locale' && (!isRecord(data?.strings) || Object.values(data.strings).some(pair =>
       !isRecord(pair) || ['ar', 'en'].some(lang => pair[lang] != null && typeof pair[lang] !== 'string')))) ||
     (kind === 'engine' && (!isRecord(data?.prefabs) || !isRecord(data?.skills) ||
+      (data.camps != null && (!isRecord(data.camps) || Object.values(data.camps).some(c => !isRecord(c)))) ||
       !isRecord(data?.waves) || !Array.isArray(data?.systemMessages) || !Array.isArray(data?.quests)));
   if (data?.schemaVersion !== 1 || !Number.isInteger(data.revision) ||
       data.revision < 1 || data.revision > 2147483647 ||
@@ -1750,7 +1751,8 @@ async function commitStudioDocument(kind, base, action = {}) {
   data.revision = base.sha ? base.data.revision + 1 : 1;
   if (kind === 'engine') {
     const hasNpc = Object.values(data.prefabs).some(p => p.kind === 'npc' && p.interactive === true);
-    const needsWorld = hasNpc || Object.values(data.waves ?? {}).some(g => g?.entrance != null) ||
+    const needsWorld = hasNpc || Object.values(data.camps ?? {}).some(c => c.enabled === true) ||
+      Object.values(data.waves ?? {}).some(g => g?.entrance != null) ||
       data.systemMessages.some(m => m.eventTrigger === 'map') || data.quests.some(q => q?.enabled === true && q.revealGate != null);
     const worldSha = current.files.get('content/maps/world.json');
     if (needsWorld && !worldSha) {

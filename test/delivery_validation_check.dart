@@ -202,6 +202,69 @@ void verify(String root) {
   content(engine).writeAsStringSync(jsonEncode(encounter));
   check('invalid spawn cap', error: engine);
   final story = jsonDecode(File('test/fixtures/engine/gameplay.json').readAsStringSync());
+  final rankStory = jsonDecode(jsonEncode(story));
+  rankStory['quests'][0]['metric'] = 'clearGateRank';
+  rankStory['quests'][0]['gateRank'] = 'e';
+  content(engine).writeAsStringSync(jsonEncode(rankStory));
+  check('quest counts one Gate rank');
+  rankStory['quests'][0]['gateRank'] = 'unknown';
+  content(engine).writeAsStringSync(jsonEncode(rankStory));
+  check('invalid Gate quest rank', error: engine);
+  const patrolRoot = 'test/fixtures/solo_campaign/content';
+  final originalWorld = content(world).readAsStringSync();
+  File('$patrolRoot/$world').copySync(content(world).path);
+  final patrol = jsonDecode(File('$patrolRoot/$engine').readAsStringSync());
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('camp patrol, clues, scout and captain');
+  for (final (name, field, value) in [
+    ('invalid Gate weight', 'weight', 0),
+    ('unsafe guide landing', 'arrivalId', 'from_pass'),
+    ('overlapping Gate markers', 'spawnId', 'deep_wood'),
+  ]) {
+    final modified = jsonDecode(jsonEncode(patrol));
+    modified['waves']['e']['entrance']['alternatives'][0][field] = value;
+    content(engine).writeAsStringSync(jsonEncode(modified));
+    check(name, error: engine);
+  }
+  for (final (field, value) in [('price', -1), ('currency', 'keys'), ('npcId', 'patrol.survivor')]) {
+    final modified = jsonDecode(jsonEncode(patrol));
+    modified['waves']['e']['entrance']['guide'][field] = value;
+    content(engine).writeAsStringSync(jsonEncode(modified));
+    check('invalid guide $field', error: engine);
+  }
+  final gateRoute = patrol['waves']['e']['dungeon'];
+  gateRoute['exitId'] = 'firepit';
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('exit reuses the checkpoint', error: engine);
+  gateRoute['exitId'] = 'exit';
+  gateRoute['rescueMessageId'] = 'missing';
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('missing rescue dialogue', error: engine);
+  gateRoute['rescueMessageId'] = 'patrol.rescued';
+  final routeWorld = jsonDecode(content(world).readAsStringSync());
+  routeWorld['maps']['ridge_hollow']['solids'].add({
+    'type': 'wall', 'points': [[-5,-10], [5,-10]], 'radius': 0.5
+  });
+  content(world).writeAsStringSync(jsonEncode(routeWorld));
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('blocked route to boss', error: engine);
+  routeWorld['maps']['ridge_hollow'].remove('dungeon');
+  content(world).writeAsStringSync(jsonEncode(routeWorld));
+  check('unreachable ordinary world map', error: world);
+  File('$patrolRoot/$world').copySync(content(world).path);
+  final bell = patrol['camps']['bell_camp'];
+  bell['waves'][0]['patrolId'] = 'missing';
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('missing patrol destination', error: engine);
+  bell['waves'][0]['patrolId'] = 'bell_watch';
+  bell['clues'].add('landmark_1');
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('duplicate camp clue', error: engine);
+  bell['clues'].removeLast();
+  bell['enabled'] = false;
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('quest points to disabled camp', error: engine);
+  content(world).writeAsStringSync(originalWorld);
   File('test/fixtures/engine/economy.json').copySync(content(catalog).path);
   content(engine).writeAsStringSync(jsonEncode(story));
   check('NPC, skill binding, forge and quest choices');

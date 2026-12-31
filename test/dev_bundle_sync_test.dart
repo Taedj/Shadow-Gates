@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
+import 'package:shadow_gates/core/models/commands.dart';
 import 'package:shadow_gates/core/models/content_bundle.dart';
 import 'package:shadow_gates/core/models/dev_bundle_audio.dart';
 import 'package:shadow_gates/core/models/engine_config.dart';
 import 'package:shadow_gates/core/models/enums.dart';
 import 'package:shadow_gates/core/models/game_catalog.dart';
 import 'package:shadow_gates/core/models/world_map_patch.dart';
+import 'package:shadow_gates/core/systems/simulation.dart';
 import 'package:shadow_gates/engine/content_bundle_manager.dart';
 import 'package:shadow_gates/engine/content_snapshot_store.dart';
 import 'package:shadow_gates/engine/dev_bundle_sync.dart';
@@ -165,6 +167,203 @@ void main() {
     EngineConfig.clear();
     SaveStore.resetForTesting();
     directory.deleteSync(recursive: true);
+  });
+
+  test('private patrol bundle supports scout and free-roam clears offline', () async {
+    final draft = Directory('test/fixtures/solo_campaign');
+    ContentBundle package(int build) =>
+        packageDevBundle(draft, output, revision: 1, minBuild: build);
+    expect(() => package(16), throwsFormatException);
+    final staged = package(17);
+    messenger.setMockMethodCallHandler(soundChannel, (_) async => null);
+    Future<WorldMapSync> launch(int build) => DevBundleSync.open(
+      directory: Directory('${directory.path}/patrol-cache'),
+      appBuildCode: build,
+      download: (uri, _) async {
+        if (offline) throw const SocketException('Offline');
+        final path = uri.pathSegments.skip(3).join('/');
+        return File('${output.path}/$path').readAsBytes();
+      },
+    );
+
+    final legacy = await launch(16);
+    await legacy.refresh();
+    expect(legacy.queuedBundleRevision, isNull);
+    final fresh = await launch(17);
+    await fresh.refresh();
+    expect(fresh.queuedBundleRevision, staged.revision);
+    expect(EngineConfig.active, isNull);
+    offline = true;
+    final active = await launch(17);
+    await active.refresh();
+    expect(active.activeBundleRevision, staged.revision);
+    final quest = EngineConfig.active!.quests.singleWhere((q) => q.id == 'studio.patrol_report');
+    expect(quest.gateRank, GateRank.e);
+    final claim = GameCommand(type: CommandType.claimQuestReward, questId: quest.id);
+    for (final talkToScout in [false, true]) {
+      var sim = GameSimulation()..applyMapPatch(active.latest!);
+      bool survivorVisible() => sim.visibleNpcs.any((n) => n.npc.prefab.id == 'patrol.survivor');
+      expect(survivorVisible(), isFalse);
+      sim.enterGate(GateRank.e);
+      expect(sim.phase, GamePhase.hub);
+      if (talkToScout) {
+        sim.playerX = -3;
+        sim.playerY = -4;
+        sim.tick(0.05);
+        expect(sim.activeStoryTitle, isNotNull);
+        sim.dismissStory();
+        sim.playerX = 0;
+      }
+      void walkUntil(bool Function() arrived) {
+        sim.applyCommand(const GameCommand(type: CommandType.move, dy: -1, dx: 0));
+        for (var i = 0; i < 300 && !arrived(); i++) {
+          sim.tick(0.05);
+        }
+        expect(arrived(), isTrue);
+      }
+
+      walkUntil(() => sim.nearbyTravelDoor != null);
+      sim.applyCommand(GameCommand(
+        type: CommandType.travelDoor,
+        doorId: sim.nearbyTravelDoor!.id,
+      ));
+      expect(sim.overworldRegionId, 'wilderness_north');
+      walkUntil(() => sim.nearbyEntrance != null);
+      expect(sim.seenStoryIds.contains('npc.patrol.scout'), talkToScout);
+      sim.applyCommand(const GameCommand(type: CommandType.move));
+      sim.enterGate(GateRank.e);
+      expect(sim.phase, GamePhase.hub);
+      void clearCamp() {
+        sim.playerX = 10;
+        sim.playerY = 22;
+        sim.autoBattleEnabled = true;
+        sim.tick(0.05);
+        expect(sim.activeCampId, 'bell_camp');
+        for (var i = 0; i < 1800 && sim.activeCampId != null; i++) {
+          sim.tick(0.05);
+        }
+        expect(sim.seenStoryIds, contains('camp.bell_camp'));
+      }
+      if (talkToScout) {
+        clearCamp();
+        sim.playerX = 0;
+        sim.playerY = 14;
+      }
+      final returnPoint = (sim.playerX, sim.playerY);
+      sim.applyCommand(GameCommand(
+        type: CommandType.enterGate,
+        doorId: sim.nearbyEntrance!.id,
+        gateRank: GateRank.e,
+      ));
+      expect(sim.playArea, PlayArea.gate);
+      expect(sim.sceneMap.id, 'ridge_hollow');
+      expect(sim.enemies, isEmpty);
+      expect(sim.questProgress(quest), 0);
+      void approach(String id) {
+        final p = sim.sceneMap.spawnPoints[id]!;
+        for (var i = 0; i < 300 && sim.inMappedGate; i++) {
+          final dx = p.x - sim.playerX, dy = p.y - sim.playerY;
+          if (dx * dx + dy * dy < 0.09 || sim.enemies.isNotEmpty) break;
+          sim.applyCommand(GameCommand(type: CommandType.move, dx: dx, dy: dy));
+          sim.tick(0.05);
+        }
+        sim.applyCommand(const GameCommand(type: CommandType.move));
+      }
+      void fight(String id) {
+        approach(id);
+        expect(sim.enemies, isNotEmpty, reason: id);
+        if (id == 'collapsed_tunnel') expect(sim.enemies.first.maxHp, 45);
+        if (id == 'warchief') expect(sim.activeBoss, isNotNull);
+        for (var i = 0; i < 1600 && sim.enemies.isNotEmpty; i++) {
+          sim.tick(0.05);
+        }
+        expect(sim.phase, GamePhase.inDungeon, reason: id);
+        expect(sim.enemies, isEmpty, reason: id);
+      }
+      sim.autoBattleEnabled = true;
+      fight('collapsed_tunnel');
+      fight('guard_room');
+      approach('firepit');
+      if (talkToScout) {
+        approach('flooded_store');
+        expect(sim.routeRescue, isNull);
+        approach('firepit');
+      }
+      final saved = sim.exportSaveJson();
+      expect(jsonDecode(saved)['dungeonRun']['last'], 'firepit');
+      sim = GameSimulation()..applyMapPatch(active.latest!);
+      expect(sim.importSaveJson(saved), isTrue);
+      expect((sim.playerX, sim.playerY), (0.0, -6.0));
+      fight('warchief');
+      expect(sim.questProgress(quest), 0);
+      expect(sim.economy.totalGatesCleared, 0);
+      final afterBoss = sim.exportSaveJson();
+      sim = GameSimulation()..applyMapPatch(active.latest!);
+      expect(sim.importSaveJson(afterBoss), isTrue);
+      expect(sim.routeTarget, sim.sceneMap.spawnPoints['exit']);
+      approach('exit');
+      expect(sim.phase, GamePhase.hub);
+      expect(sim.seenStoryIds.contains('rescue.ridge_hollow'), talkToScout);
+      expect(sim.economy.totalGatesCleared, 1);
+      expect(sim.questProgress(quest), 1);
+      sim.dismissStory();
+      expect(sim.playArea, PlayArea.overworld);
+      expect((sim.playerX, sim.playerY), returnPoint);
+      final gold = sim.economy.gold;
+      sim.applyCommand(claim);
+      expect(sim.economy.gold, gold + 12);
+      sim.applyCommand(const GameCommand(
+        type: CommandType.craftGuaranteedGear,
+        targetRarity: ItemRarity.epic,
+        designId: 'patrol_blade',
+      ));
+      expect(sim.inventory.first.designId, 'patrol_blade');
+      void reload() {
+        final data = sim.exportSaveJson();
+        sim = GameSimulation()..applyMapPatch(active.latest!);
+        expect(sim.importSaveJson(data), isTrue);
+        expect(sim.inMappedGate, isFalse);
+      }
+      sim.applyCommand(claim);
+      expect(sim.economy.gold, gold);
+      if (!talkToScout) clearCamp();
+      sim.playerX = 0;
+      sim.playerY = 46;
+      sim.applyCommand(GameCommand(type: CommandType.travelDoor, doorId: sim.nearbyTravelDoor!.id));
+      expect(sim.overworldRegionId, 'city_main');
+      expect(survivorVisible(), talkToScout);
+      reload();
+      expect(sim.inventory.first.designId, 'patrol_blade');
+      expect(survivorVisible(), talkToScout);
+      void visitScout() {
+        sim.playerX = -3;
+        sim.playerY = -4;
+        sim.tick(0.05);
+      }
+      visitScout();
+      expect(sim.activeStoryTitle != null, !talkToScout);
+      sim.dismissStory();
+      sim.applyCommand(const GameCommand(
+        type: CommandType.claimQuestReward, questId: 'studio.patrol_badge',
+      ));
+      sim.dismissStory();
+      const report = 'studio.patrol_homecoming';
+      final shards = sim.economy.shadowShards;
+      sim.applyCommand(const GameCommand(type: CommandType.claimQuestReward, questId: report));
+      expect(sim.claimedQuestIds, isNot(contains(report)));
+      visitScout();
+      final messageId = talkToScout ? 'patrol.rescued' : 'patrol.unanswered';
+      final message = EngineConfig.active!.systemMessages.singleWhere((m) => m.id == messageId);
+      expect(sim.activeStoryBody, AppLocale.isAr ? message.bodyAr : message.bodyEn);
+      expect(sim.claimedQuestIds, contains(report));
+      expect(sim.economy.shadowShards, shards + 1);
+      reload();
+      visitScout();
+      sim.applyCommand(claim);
+      expect(sim.activeStoryTitle, isNull);
+      expect(sim.economy.shadowShards, shards + 1);
+      expect(sim.economy.totalGatesCleared, 1);
+    }
   });
 
   test(

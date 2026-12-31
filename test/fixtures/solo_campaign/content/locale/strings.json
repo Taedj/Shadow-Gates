@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": 2,
+  "strings": {
+    "watch_pass": {"en": "Watch Pass", "ar": "ممر الحرس"},
+    "shadow_forest": {"en": "Shadow Forest", "ar": "غابة الظلال"},
+    "sunken_sluice": {"en": "Sunken Sluice", "ar": "السد الغارق"},
+    "ridge_hollow": {"en": "Ridge Hollow", "ar": "جوف التلة"},
+    "webbed_cellar": {"en": "Webbed Cellar", "ar": "قبو العناكب"}
+  }
+}

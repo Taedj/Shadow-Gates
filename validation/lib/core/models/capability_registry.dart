@@ -294,6 +294,48 @@ class CapabilityRegistry {
       helpAr: 'احسب التقدم الإجمالي وامنح المكافأة مرة واحدة لكل حفظ.',
     ),
     CapabilityField(
+      id: 'encounter.roaming', path: 'waves.<rank>.entrance.alternatives', type: 'gateLocations',
+      defaultValue: [], support: CapabilitySupport.live, minBuild: '1.0.16+17',
+      helpEn: 'Place one Gate per rank. Choose weighted replacement spawns and a delay after each clear.',
+      helpAr: 'ضع بوابة لكل رتبة واختر نقاطًا بديلة بأوزان ووقت انتظار بعد كل اجتياز.',
+    ),
+    CapabilityField(
+      id: 'encounter.guide', path: 'waves.<rank>.entrance.guide', type: 'gateFare',
+      defaultValue: {}, support: CapabilitySupport.live, minBuild: '1.0.16+17',
+      helpEn: 'Assign a Main City NPC and a fare in Silver or Gold. Travel ends outside the Gate.',
+      helpAr: 'عيّن دليلًا في المدينة وحدد الأجرة بالفضة أو الذهب. تنتهي الرحلة خارج البوابة.',
+    ),
+    CapabilityField(
+      id: 'encounter.dungeon', path: 'waves.<rank>.dungeon', type: 'dungeonRoute',
+      defaultValue: {}, support: CapabilitySupport.live, minBuild: '1.0.16+17',
+      helpEn: 'Choose a private Scene map. Assign a spawn per wave, a checkpoint, boss, exit and optional rescue.',
+      helpAr: 'اختر خريطة زنزانة وحدّد نقطة لكل موجة ونقطة حفظ وزعيمًا ومخرجًا وإنقاذًا اختياريًا.',
+    ),
+    CapabilityField(
+      id: 'quest.reportDungeon', path: 'quests[].metric', type: 'enum',
+      defaultValue: 'reportDungeon', support: CapabilitySupport.live, minBuild: '1.0.16+17',
+      helpEn: 'Return to the scout after exiting the selected dungeon to receive the reward once.',
+      helpAr: 'عد إلى الكشاف بعد الخروج من الزنزانة المختارة لتحصل على المكافأة مرة واحدة.',
+    ),
+    CapabilityField(
+      id: 'encounter.camps', path: 'camps.<id>', type: 'encounter',
+      defaultValue: {}, support: CapabilitySupport.live, minBuild: '1.0.16+17',
+      helpEn: 'Bind packs and a captain to Scene spawns. Link a camp to a quest to track clues and first clear.',
+      helpAr: 'اربط المجموعات والقائد بنقاط ظهور المشهد. اربط المعسكر بمهمة لتتبع الأدلة وأول انتصار.',
+    ),
+    CapabilityField(
+      id: 'quest.campId', path: 'quests[].campId', type: 'string',
+      defaultValue: '', support: CapabilitySupport.live, minBuild: '1.0.16+17',
+      helpEn: 'Choose an active camp. The quest counts unique clues and the captain, even before meeting the scout.',
+      helpAr: 'اختر معسكرًا نشطًا. تُحتسب الأدلة المختلفة والقائد حتى قبل لقاء الكشاف.',
+    ),
+    CapabilityField(
+      id: 'quest.gateRank', path: 'quests[].gateRank', type: 'enum',
+      defaultValue: 'e', support: CapabilitySupport.live, minBuild: '1.0.16+17',
+      helpEn: 'Clear Gates by rank counts saved clears for the selected rank, including earlier exploration.',
+      helpAr: 'يحتسب عداد الرتبة البوابات المكتملة من الرتبة المختارة، بما فيها ما أُنجز أثناء الاستكشاف السابق.',
+    ),
+    CapabilityField(
       id: 'hud.preset', path: 'hudPreset', type: 'enum',
       defaultValue: 'standard', support: CapabilitySupport.live, minBuild: '1.0.15+16',
       helpEn: 'Reverse secondary button order while keeping touch targets fixed.',

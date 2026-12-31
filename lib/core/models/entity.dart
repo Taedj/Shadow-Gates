@@ -31,6 +31,7 @@ class EnemyEntity {
     required this.maxHp,
     required this.damage,
     required this.speed,
+    this.roomSlot,
     this.level = 1,
     this.tier = EnemyTier.normal,
     this.assetSlot,
@@ -42,6 +43,8 @@ class EnemyEntity {
   final String id;
   final EnemyKind kind;
   final GateRank rank;
+  /// Index within the current mapped encounter, stable across retries.
+  final int? roomSlot;
   final int level;
   final EnemyTier tier;
   final String? assetSlot;

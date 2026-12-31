@@ -283,3 +283,5 @@ enum GamePhase {
   victory,
   defeat,
 }
+
+enum PlayArea { overworld, gate, tower }

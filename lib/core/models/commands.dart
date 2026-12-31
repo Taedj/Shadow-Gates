@@ -32,6 +32,7 @@ enum CommandType {
   claimAchievement,
   upgradeSkillNode,
   travelDoor,
+  takeGuide,
   summonShadow,
   recallShadow,
   summonAllShadows,

@@ -29,8 +29,10 @@ class HudRegionPill extends StatelessWidget {
     final rect = layout.regionPillRect;
 
     final String label;
-    if (sim.phase == GamePhase.hub) {
-      label = regionLabel ?? '';
+    if (sim.inMappedGate) {
+      label = sim.routeObjective!;
+    } else if (sim.playArea == PlayArea.overworld) {
+      label = sim.campStatus ?? regionLabel ?? '';
     } else if (sim.inTowerMode) {
       label =
           '${AppLocale.t('tower_floor', {'f': '${sim.currentTowerFloor}'})} • ${AppLocale.t('foes')} ${sim.enemies.length}';
@@ -40,7 +42,7 @@ class HudRegionPill extends StatelessWidget {
     }
     if (label.isEmpty) return SizedBox.shrink(key: const Key('hud_region_pill'));
 
-    final accent = sim.phase == GamePhase.hub
+    final accent = sim.playArea == PlayArea.overworld
         ? SgTokens.spectralCyan
         : Color(sim.currentRank.colorHex);
     final fontSize = math.max(8.6, metrics.sp(10.5));

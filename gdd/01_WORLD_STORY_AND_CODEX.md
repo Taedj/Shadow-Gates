@@ -1,5 +1,11 @@
 # 01 — World, Story & Codex
 
+**Solo P3 and first P4 region · Unit-Tested** · Walk west from the north trail into Watch Pass and follow the north road to Shadow Forest. Salma tracks a convoy wheel, cut rope and Web Camp. With a D clear, choose the west ferry or east canopy bridge. Both banks remain reachable on foot. Report the C exit to Salma for a lead on the Sahara wells. Exploration before meeting her counts. [Private story](../test/fixtures/solo_campaign/content/gameplay/engine.json)
+
+**Solo P2 · Unit-Tested** · At the ridge, enter on foot, clear the collapsed tunnel and guard room, then decide whether to search the flooded store. After leaving through the exit, rescued Mira waits by the guild and recognizes the seal. Otherwise, the scout makes a charcoal rubbing. Both reports point to Shadow Forest. The scout accepts earlier exploration once the badge quest is claimed. [Dialogue](../test/fixtures/solo_campaign/content/gameplay/engine.json)
+
+**Solo P1 · Unit-Tested** · In the private [patrol world](../test/fixtures/solo_campaign/content/maps/world.json), meet the scout near the plaza or head straight north. Passing the torn banner, marked cart and cold fire records three clues in any order. The trail leads east to Bell Camp. Approach the lookout directly or circle east and silence the bell. The captain carries a badge with a second seal. The hunter can meet the scout after the fight and claim the same journal reward. The north trail also leads directly to `patrol_ridge_gate`.
+
 **Build 16 · Story events** · In Story → System Messages, choose a map visit or a threshold for level, Gates cleared or items crafted. The first eligible event displays during exploration after pending dialogue. Its gold and key rewards and the receipt use one save update. A full balance defers the event. [Event tests](../test/engine_sync_test.dart)
 
 **Build 16 · Journal and shortcuts** · A bilingual System Message can appear in the Codex and supply an achievement. A quest can reveal an authored gate by map and object ID. Claiming the chosen branch reveals the shortcut in the world, minimap and travel action. All destinations must remain reachable with every quest shortcut hidden.

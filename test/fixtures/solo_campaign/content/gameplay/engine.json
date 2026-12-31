@@ -1,0 +1,254 @@
+{
+  "schemaVersion": 1,
+  "revision": 5,
+  "skills": {},
+  "prefabs": {
+    "forest.warden": {
+      "kind": "npc", "interactive": true, "mapId": "shadow_forest", "spawnId": "warden",
+      "talkRadius": 1.8, "messageId": "forest.silk", "assetSlot": "char.hunter.novice"
+    },
+    "forest.spinner": {"kind": "boss", "behavior": "boss", "baseHp": 350, "baseDmg": 18},
+    "forest.tyrant": {"kind": "boss", "behavior": "boss", "baseHp": 540, "baseDmg": 30},
+    "guild.guide": {
+      "kind": "npc", "interactive": true, "mapId": "city_main", "spawnId": "guide_post",
+      "talkRadius": 1.8, "messageId": "guild.ride", "assetSlot": "char.hunter.novice"
+    },
+    "patrol.scout": {
+      "kind": "npc",
+      "interactive": true,
+      "mapId": "city_main",
+      "spawnId": "patrol_scout",
+      "talkRadius": 1.5,
+      "messageId": "patrol.empty_watch",
+      "assetSlot": "char.hunter.novice"
+    },
+    "patrol.lookout": {
+      "kind": "monster",
+      "behavior": "goblin",
+      "assetSlot": "enemy.goblin",
+      "baseHp": 45
+    },
+    "patrol.survivor": {
+      "kind": "npc", "interactive": true, "mapId": "city_main", "spawnId": "patrol_survivor",
+      "talkRadius": 1.5, "messageId": "patrol.witness", "assetSlot": "char.hunter.novice"
+    },
+    "patrol.warchief": {"kind": "boss", "behavior": "boss", "baseHp": 230, "baseDmg": 10},
+    "patrol.captain": {
+      "kind": "boss",
+      "behavior": "boss",
+      "baseHp": 160,
+      "baseDmg": 8
+    }
+  },
+  "camps": {
+    "web_camp": {
+      "enabled": true, "rank": "d", "scoutId": "forest.warden",
+      "mapId": "shadow_forest", "spawnId": "web_camp", "radius": 10,
+      "clues": ["landmark_1", "landmark_2"], "respawnSeconds": 180,
+      "bossId": "forest.spinner", "bossPhases": [0.5],
+      "waves": [
+        {"spawnId": "outriders", "patrolId": "sentry", "enemies": [{"id": "spider", "count": 3}], "maxAlive": 2},
+        {"spawnId": "cocoons", "enemies": [{"id": "archer", "count": 1}, {"id": "serpent", "count": 2}], "maxAlive": 2}
+      ]
+    },
+    "bell_camp": {
+      "enabled": true,
+      "scoutId": "patrol.scout",
+      "mapId": "wilderness_north",
+      "spawnId": "bell_captain",
+      "alarmId": "bell_alarm",
+      "reinforcements": 2,
+      "clues": ["landmark_1", "landmark_3", "landmark_4"],
+      "radius": 10,
+      "rank": "e",
+      "respawnSeconds": 120,
+      "bossId": "patrol.captain",
+      "bossPhases": [0.5],
+      "waves": [
+        {"spawnId": "bell_lookout", "patrolId": "bell_watch", "enemies": [{"id": "patrol.lookout", "count": 1}], "maxAlive": 2},
+        {"spawnId": "bell_stores", "enemies": [{"id": "archer", "count": 2}], "maxAlive": 2},
+        {"spawnId": "bell_stockade", "enemies": [{"id": "brute", "count": 2}], "maxAlive": 2}
+      ]
+    }
+  },
+  "waves": {
+    "e": {
+      "enabled": true,
+      "layoutSeed": 47,
+      "entrance": {
+        "mapId": "wilderness_north",
+        "spawnId": "patrol_ridge_gate",
+        "openSeconds": 60,
+        "closedSeconds": 0,
+        "alternatives": [
+          {"mapId": "wilderness_north", "spawnId": "stone_trail", "arrivalId": "stone_landing", "weight": 2},
+          {"mapId": "watch_pass", "spawnId": "bridge"}
+        ],
+        "guide": {"npcId": "guild.guide", "price": 20, "currency": "silver"}
+      },
+      "dungeon": {
+        "mapId": "ridge_hollow", "checkpointId": "firepit", "rescueId": "flooded_store",
+        "bossSpawnId": "warchief", "exitId": "exit", "scoutId": "patrol.scout",
+        "survivorId": "patrol.survivor", "rescueMessageId": "patrol.rescued"
+      },
+      "bossId": "patrol.warchief",
+      "waves": [
+        {"spawnId": "collapsed_tunnel", "enemies": [{"id": "patrol.lookout", "count": 2}], "maxAlive": 2},
+        {"spawnId": "guard_room", "enemies": [{"id": "archer", "count": 1}, {"id": "brute", "count": 1}], "maxAlive": 2}
+      ]
+    },
+    "d": {
+      "enabled": true,
+      "entrance": {
+        "mapId": "wilderness_north", "spawnId": "deep_wood", "closedSeconds": 0,
+        "alternatives": [{"mapId": "watch_pass", "spawnId": "mill"}],
+        "guide": {"npcId": "guild.guide", "price": 60, "currency": "silver"}
+      },
+      "dungeon": {"mapId": "webbed_cellar", "checkpointId": "hearth", "bossSpawnId": "nest", "exitId": "exit"},
+      "waves": [{"spawnId": "webs", "enemies": [{"id": "spider", "count": 3}], "maxAlive": 2}],
+      "bossId": "boss"
+    },
+    "c": {
+      "enabled": true,
+      "entrance": {
+        "mapId": "shadow_forest", "spawnId": "west_sluice", "closedSeconds": 0,
+        "alternatives": [{"mapId": "shadow_forest", "spawnId": "east_sluice"}],
+        "guide": {"npcId": "guild.guide", "price": 100, "currency": "silver"}
+      },
+      "dungeon": {
+        "mapId": "sunken_sluice", "checkpointId": "valve", "bossSpawnId": "tyrant",
+        "exitId": "exit", "scoutId": "forest.warden"
+      },
+      "waves": [
+        {"spawnId": "spillway", "enemies": [{"id": "serpent", "count": 4}], "maxAlive": 2},
+        {"spawnId": "chain_lift", "enemies": [{"id": "brute", "count": 2}, {"id": "archer", "count": 2}], "maxAlive": 3}
+      ],
+      "bossId": "forest.tyrant", "bossPhases": [0.65, 0.3]
+    }
+  },
+  "systemMessages": [
+    {
+      "id": "forest.silk", "titleEn": "Web and Witness", "titleAr": "الشباك والشاهد",
+      "bodyEn": "The convoy carried rope for both crossings. I found silk on the axle. Follow the wheel north, then look east for the cut rope and the camp. Bring back what you can.",
+      "bodyAr": "حملت القافلة حبال المعبرين. وجدت حريرًا على محور العجلة. تتبّع العجلة شمالًا ثم ابحث شرقًا عن الحبل المقطوع والمعسكر. أعِد ما تستطيع."
+    },
+    {
+      "id": "forest.rope", "titleEn": "One length of rope", "titleAr": "حبل واحد",
+      "bodyEn": "Only one coil survived. The rest binds the Webbed Cellar shut. Clear the D Gate, then decide which crossing Salma should repair. You can still walk to either bank.",
+      "bodyAr": "لم تبقَ سوى لفّة واحدة. أما البقية فتغلق قبو العناكب. طهّر بوابة D ثم اختر المعبر الذي ستصلحه سلمى. يمكنك بلوغ الضفتين سيرًا."
+    },
+    {
+      "id": "forest.ferry", "titleEn": "The ferryman's testimony", "titleAr": "شهادة الملّاح",
+      "bodyEn": "The ferry runs again. Its keeper saw a buyer sink a ledger in the sluice. Take the west crossing from Salma's post. Search the C Gate for the missing pages.",
+      "bodyAr": "عادت العبّارة للعمل. رأى الملّاح مشتريًا يغرق سجلًا في السد. خذ المعبر الغربي من موقع سلمى وابحث عن الصفحات المفقودة في بوابة C."
+    },
+    {
+      "id": "forest.canopy", "titleEn": "Above the web", "titleAr": "فوق الشباك",
+      "bodyEn": "The treetop scouts can see again. A page floats below the sluice. Take the east crossing to patrol that bank, then find the ledger inside the C Gate.",
+      "bodyAr": "عاد الكشّافة إلى قمم الأشجار. رأوا صفحة تطفو أسفل السد. اسلك المعبر الشرقي لتفقد الضفة ثم ابحث عن السجل داخل بوابة C."
+    },
+    {
+      "id": "forest.ledger", "titleEn": "The buyer's mark", "titleAr": "علامة المشتري",
+      "bodyEn": "Salma holds the page to the fire. A second column appears beside the price of rope. Someone paid for the exact hour each Gate moved. The ink came from the wells of Sahara.",
+      "bodyAr": "قرّبت سلمى الورقة من النار فظهر عمود ثانٍ بجوار ثمن الحبال. دفع أحدهم مقابل معرفة ساعة انتقال كل بوابة. جاء الحبر من آبار الصحراء."
+    },
+    {
+      "id": "guild.ride", "titleEn": "A road to the breach", "titleAr": "طريق إلى الصدع",
+      "bodyEn": "I track the moving Gates. I can take you to the entrance, or you can follow the road west through Watch Pass. Keep a key for the D Gate.",
+      "bodyAr": "أتتبع البوابات المتنقلة. يمكنني نقلك إلى المدخل أو يمكنك السير غربًا عبر ممر الحرس. احتفظ بمفتاح لبوابة الرتبة D."
+    },
+    {
+      "id": "patrol.witness", "titleEn": "Mira of the Watch", "titleAr": "ميرا من الحرس",
+      "bodyEn": "They took our badges to open the forest road. I hid the last one under the water.",
+      "bodyAr": "أخذوا شاراتنا لفتح طريق الغابة. أخفيت الشارة الأخيرة تحت الماء."
+    },
+    {
+      "id": "patrol.rescued", "titleEn": "A witness returns", "titleAr": "عودة الشاهدة",
+      "bodyEn": "Mira recognizes the second seal. The buyers wore it on the road to Shadow Forest. Take her pattern to the Forge before you follow them.",
+      "bodyAr": "عرفت ميرا الختم الثاني. كان المشترون يحملونه على طريق غابة الظلال. خذ مخططها إلى الحدّاد قبل أن تتبعهم."
+    },
+    {
+      "id": "patrol.unanswered", "titleEn": "The scout's rubbing", "titleAr": "نسخة الختم",
+      "bodyEn": "The scout rubs charcoal across the seal. A black tree emerges, the old mark of Shadow Forest. Take the charcoal pattern to the Forge.",
+      "bodyAr": "مسح الكشّاف الختم بالفحم فظهرت شجرة سوداء، علامة غابة الظلال القديمة. خذ الرسم إلى الحدّاد."
+    },
+    {
+      "id": "patrol.empty_watch",
+      "titleEn": "The Empty Watch",
+      "titleAr": "المخفر الخالي",
+      "bodyEn": "Our watch missed the dawn signal. Follow the banner, cart and cold fire north. At Bell Camp, circle east to silence the bell before the lookout spots you. Find our badge.",
+      "bodyAr": "فاتت دوريتنا إشارة الفجر. تتبّع الراية والعربة والرماد شمالًا. عند معسكر الجرس، التفّ شرقًا وأسكت الجرس قبل أن يراك الحارس. استعد شارتنا."
+    },
+    {
+      "id": "patrol.second_seal",
+      "titleEn": "A second seal",
+      "titleAr": "ختم ثانٍ",
+      "bodyEn": "The captain carried our badge. Someone stamped a second seal over the guild mark. It glows near the E Gate west of the camp.",
+      "bodyAr": "كان القائد يحمل شارتنا. طبع أحدهم ختمًا ثانيًا فوق علامة النقابة. يضيء الختم قرب بوابة الرتبة E غرب المعسكر."
+    }
+  ],
+  "quests": [
+    {
+      "id": "patrol_report",
+      "enabled": true,
+      "metric": "clearGateRank",
+      "gateRank": "e",
+      "targetCount": 1,
+      "titleEn": "The Missing Patrol",
+      "titleAr": "الدورية المفقودة",
+      "objectiveEn": "Clear an E Gate to trace the patrol beyond the ridge.",
+      "objectiveAr": "أكمل بوابة من الرتبة E لتتبّع الدورية خلف التلة.",
+      "rewardGold": 12
+    },
+    {
+      "id": "patrol_badge",
+      "enabled": true,
+      "metric": "clearCamp",
+      "campId": "bell_camp",
+      "titleEn": "The Empty Watch",
+      "titleAr": "المخفر الخالي",
+      "objectiveEn": "Find the banner, cart and cold fire on the north trail. Defeat the captain at Bell Camp to the east.",
+      "objectiveAr": "اعثر على الراية والعربة والرماد على الطريق الشمالي. اهزم قائد معسكر الجرس شرقًا.",
+      "messageId": "patrol.second_seal",
+      "rewardGold": 18
+    },
+    {
+      "id": "patrol_homecoming", "enabled": true, "metric": "reportDungeon",
+      "requiresQuest": "patrol_badge", "gateRank": "e", "targetCount": 1,
+      "titleEn": "Below the ridge", "titleAr": "تحت التلة",
+      "objectiveEn": "Leave the E dungeon by its exit. Report to the guild scout near the plaza.",
+      "objectiveAr": "اعبر مخرج زنزانة الرتبة E ثم عُد إلى كشّاف النقابة قرب الساحة.",
+      "messageId": "patrol.unanswered", "rewardShards": 1
+    },
+    {
+      "id": "forest_silk", "enabled": true, "metric": "clearCamp", "campId": "web_camp",
+      "titleEn": "Web and Witness", "titleAr": "الشباك والشاهد",
+      "objectiveEn": "Trace the wheel and cut rope north of Salma. Defeat the Web Camp captain.",
+      "objectiveAr": "تتبّع العجلة والحبل المقطوع شمال سلمى واهزم قائد معسكر الشباك.",
+      "messageId": "forest.rope", "rewardKeys": 1
+    },
+    {
+      "id": "forest_ferry", "enabled": true, "metric": "clearGateRank", "gateRank": "d", "targetCount": 1,
+      "requiresQuest": "forest_silk", "choiceGroup": "forest_crossing", "revealGate": "shadow_forest/ferry",
+      "titleEn": "Restore the ferry", "titleAr": "إصلاح العبّارة",
+      "objectiveEn": "Clear D. Spend the only rope on the west ferry. This rules out the east bridge.",
+      "objectiveAr": "طهّر بوابة D. خصّص الحبل الوحيد للعبّارة الغربية لتتخلّى عن الجسر الشرقي.",
+      "messageId": "forest.ferry", "rewardShards": 2
+    },
+    {
+      "id": "forest_canopy", "enabled": true, "metric": "clearGateRank", "gateRank": "d", "targetCount": 1,
+      "requiresQuest": "forest_silk", "choiceGroup": "forest_crossing", "revealGate": "shadow_forest/canopy",
+      "titleEn": "Rebuild the canopy bridge", "titleAr": "ترميم جسر الأشجار",
+      "objectiveEn": "Clear D. Spend the only rope on the east bridge. This rules out the west ferry.",
+      "objectiveAr": "طهّر بوابة D. خصّص الحبل الوحيد للجسر الشرقي لتتخلّى عن العبّارة الغربية.",
+      "messageId": "forest.canopy", "rewardShards": 2
+    },
+    {
+      "id": "forest_ledger", "enabled": true, "metric": "reportDungeon", "gateRank": "c", "targetCount": 1,
+      "titleEn": "The Sluice Ledger", "titleAr": "سجل السد",
+      "objectiveEn": "Exit the C Gate and show the ledger to Salma in southern Shadow Forest, north of Watch Pass.",
+      "objectiveAr": "اخرج من بوابة C وأرِ السجل لسلمى في جنوب غابة الظلال، شمال ممر الحرس.",
+      "messageId": "forest.ledger", "rewardGold": 30
+    }
+  ]
+}

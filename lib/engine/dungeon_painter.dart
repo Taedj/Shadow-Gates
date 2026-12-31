@@ -28,7 +28,7 @@ class DungeonPainter extends CustomPainter {
   final Listenable repaintListenable;
   final _overworld = OverworldRenderer();
   final _drawables = <WorldDrawable>[];
-  final _ariseLabels = <AppLanguage, TextPainter>{};
+  final _combatLabels = <(AppLanguage, String), TextPainter>{};
 
   static double baseScaleForViewport(double width, double height) =>
       min(width / 23.0, height / 15.0).clamp(24.0, 56.0);
@@ -49,28 +49,38 @@ class DungeonPainter extends CustomPainter {
       cameraY: camera.y,
     );
 
-    final inHub = sim.phase == GamePhase.hub;
+    final useMap = sim.usesSceneMap;
     final drawables = _drawables;
-    if (inHub) {
+    if (useMap) {
       canvas.save();
       canvas.clipRect(Offset.zero & size);
-      final regionId = sim.overworldRegionId;
+      final regionId = sim.sceneMap.id;
       _overworld.paintGround(canvas, size, proj, regionId,
-          map: sim.overworldMap, doors: sim.visibleTravelDoors);
+          map: sim.sceneMap, doors: sim.visibleTravelDoors);
+      if (sim.inMappedGate) _drawRoute(canvas, size, proj);
       for (final entry in sim.visibleEntrances) {
         final prop = WorldObject(
           id: entry.gate.id, regionId: regionId, kind: WorldObjectKind.gateArch,
           x: entry.point.x, y: entry.point.y, radius: 1.4, height: 3.2,
           scale: 1, variant: 'hub_portal', authored: true,
         );
-        drawables.add(WorldDrawable(prop.y, () => _drawHubGatePortal(canvas, proj, prop),
-            id: prop.id, priority: 2));
+        drawables.add(WorldDrawable(prop.y, () {
+          _drawHubGatePortal(canvas, proj, prop);
+          final label = _combatLabel('rank_${entry.gate.rank.name}', rank: entry.gate.rank);
+          final anchor = proj.project(prop.x, prop.y, 3.6);
+          label.paint(canvas, anchor - Offset(label.width / 2, label.height));
+        }, id: prop.id, priority: 2));
       }
       for (final entry in sim.visibleNpcs) {
         final point = entry.point;
         final slot = entry.npc.prefab.assetSlot;
         drawables.add(WorldDrawable(point.y, () {
           final anchor = proj.project(point.x, point.y, 0);
+          if (sim.gateDefinitions.any((g) => g.guide?.enabled == true &&
+              g.guide?.npcId == entry.npc.prefab.id)) {
+            final label = _combatLabel('gate_guide');
+            label.paint(canvas, anchor - Offset(label.width / 2, 2.6 * proj.scale + label.height));
+          }
           if (slot != null && WorldArtAssets.drawAnchoredMatch(
             canvas, [slot], anchor, baseHeight: 2.4 * proj.scale,
             time: sim.worldTime, state: 'idle',
@@ -81,11 +91,11 @@ class DungeonPainter extends CustomPainter {
           canvas.drawCircle(anchor, 6, Paint()..color = const Color(0xFF182442));
         }, id: entry.npc.prefab.id, priority: 2));
       }
-      final paintedCity = sim.overworldMap.terrain == 'city' &&
+      final paintedCity = sim.sceneMap.terrain == 'city' &&
           (WorldArtAssets.resolve('world.$regionId.bg') != null ||
               WorldArtAssets.cityMainBg != null);
       for (final prop in _overworld.visibleProps(
-        size, proj, regionId, objects: sim.overworldObjects, map: sim.overworldMap,
+        size, proj, regionId, objects: sim.sceneObjects, map: sim.sceneMap,
       )) {
         if (prop.kind == WorldObjectKind.gateArch && !sim.isGateVisible(prop.id)) continue;
         final isPortal = prop.variant == 'hub_portal';
@@ -109,8 +119,6 @@ class DungeonPainter extends CustomPainter {
       _drawFloor(canvas, proj);
       _drawHazards(canvas, proj);
       _drawResourceNodes(canvas, proj);
-      _drawTelegraphs(canvas, proj);
-      _drawCorpses(canvas, proj);
       _drawAfterImages(canvas, proj);
       for (final p in sim.layout.pillars) {
         drawables.add(WorldDrawable(
@@ -120,6 +128,16 @@ class DungeonPainter extends CustomPainter {
       }
     }
 
+    _drawTelegraphs(canvas, proj);
+    _drawCorpses(canvas, proj);
+    final bell = sim.campAlarm;
+    if (bell != null) {
+      final p = proj.project(bell.x, bell.y);
+      canvas.drawOval(Rect.fromCenter(center: p, width: 3.5 * proj.scale, height: 1.75 * proj.scale),
+          Paint()..color = const Color(0xFFFFCB66)..style = PaintingStyle.stroke..strokeWidth = 2);
+      final label = _combatLabel('camp_bell');
+      label.paint(canvas, p - Offset(label.width / 2, label.height / 2));
+    }
     for (final s in sim.deployedShadows) {
       drawables.add(WorldDrawable(
         s.y,
@@ -129,13 +147,12 @@ class DungeonPainter extends CustomPainter {
       ));
     }
 
-    if (!inHub) {
-      for (final e in sim.enemies) {
-        drawables.add(WorldDrawable(
-          e.y,
-          () => ProceduralRig.drawEnemy(canvas, proj, e, sim.worldTime),
-        ));
-      }
+    for (final e in sim.enemies) {
+      drawables.add(WorldDrawable(
+        e.y,
+        () => ProceduralRig.drawEnemy(canvas, proj, e, sim.worldTime),
+        id: e.id, priority: 1,
+      ));
     }
 
     for (final peer in sim.remoteHunters.values) {
@@ -201,7 +218,7 @@ class DungeonPainter extends CustomPainter {
     ));
 
     drawables.sort(
-      inHub ? WorldDrawable.compareDepth : (a, b) => a.sortY.compareTo(b.sortY),
+      useMap ? WorldDrawable.compareDepth : (a, b) => a.sortY.compareTo(b.sortY),
     );
     for (final d in drawables) {
       d.draw();
@@ -221,7 +238,7 @@ class DungeonPainter extends CustomPainter {
     }
 
     if (sim.canUseCombatActions) {
-      if (inHub) _drawAfterImages(canvas, proj);
+      if (useMap) _drawAfterImages(canvas, proj);
       _drawSlashArcs(canvas, proj);
       _drawProjectiles(canvas, proj);
       _drawParticles(canvas, proj);
@@ -231,13 +248,13 @@ class DungeonPainter extends CustomPainter {
       _drawDebugHitboxes(canvas, proj);
     }
     _drawVignette(canvas, size, sim.currentRank);
-    if (inHub) {
+    if (useMap) {
       _overworld.paintAtmosphere(
         canvas,
         size,
         sim.worldTime,
-        weather: sim.overworldMap.weather,
-        density: sim.overworldMap.weatherDensity,
+        weather: sim.sceneMap.weather,
+        density: sim.sceneMap.weatherDensity,
       );
       canvas.restore();
     } else {
@@ -646,13 +663,61 @@ class DungeonPainter extends CustomPainter {
     }
   }
 
-  void _drawCorpses(Canvas canvas, IsoProjection proj) {
-    if (sim.corpses.isEmpty) return;
-    final label = _ariseLabels.putIfAbsent(
-      AppLocale.current.value,
+  void _drawRoute(Canvas canvas, Size size, IsoProjection proj) {
+    // Draw the same authored boundaries that constrain the hunter.
+    for (final zone in sim.sceneMap.solids.where((zone) => zone.blocksMovement)) {
+      final path = Path();
+      final first = zone.points.first;
+      if (zone.kind == SolidKind.circle || zone.kind == SolidKind.ellipse) {
+        path.addOval(Rect.fromCenter(center: proj.project(first.x, first.y),
+            width: zone.radius * 2 * proj.scale,
+            height: zone.effectiveRadiusY * 2 * proj.scale * IsoProjection.ySquash));
+      } else {
+        path.addPolygon([for (final p in zone.points) proj.project(p.x, p.y)],
+            zone.kind == SolidKind.polygon);
+      }
+      final outline = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = max(2.0, zone.radius * 2 * proj.scale)
+        ..color = const Color(0xFF51486B);
+      canvas.drawPath(path, outline);
+      if (zone.kind == SolidKind.wall || !zone.fill) continue;
+      if (zone.side == SolidSide.exterior) {
+        path.fillType = PathFillType.evenOdd;
+        path.addRect(Offset.zero & size);
+      }
+      canvas.drawPath(path, Paint()..color = const Color(0xEB0C0C19));
+    }
+    final trail = sim.routeTrail;
+    final guide = Path()..addPolygon([for (final p in trail) proj.project(p.x, p.y)], false);
+    canvas.drawPath(guide, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = const Color(0x665BDADC));
+    void mark(Offset point, Color color) {
+      final ring = Rect.fromCenter(center: point, width: proj.scale * 3, height: proj.scale * 1.5);
+      canvas.drawOval(ring, Paint()..color = color.withValues(alpha: 0.16));
+      canvas.drawOval(ring, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2);
+    }
+    final target = sim.routeTarget!;
+    if (sim.enemies.isEmpty) mark(proj.project(target.x, target.y), const Color(0xFF79EBFF));
+    final rescue = sim.routeRescue;
+    if (rescue != null) {
+      final p = proj.project(rescue.x, rescue.y);
+      mark(p, const Color(0xFFF5C35C));
+      final label = _combatLabel('route_rescue');
+      label.paint(canvas, p - Offset(label.width / 2, label.height / 2));
+    }
+  }
+
+  TextPainter _combatLabel(String key, {GateRank? rank}) {
+    return _combatLabels.putIfAbsent(
+      (AppLocale.current.value, key),
       () => TextPainter(
         text: TextSpan(
-          text: AppLocale.t('arise'),
+          text: rank == null ? AppLocale.t(key) : '${rank.label} · ${AppLocale.t(key)}',
           style: const TextStyle(
             color: Color(0xFFE9D5FF),
             fontSize: 10,
@@ -662,6 +727,11 @@ class DungeonPainter extends CustomPainter {
         textDirection: AppLocale.isAr ? TextDirection.rtl : TextDirection.ltr,
       )..layout(),
     );
+  }
+
+  void _drawCorpses(Canvas canvas, IsoProjection proj) {
+    if (sim.corpses.isEmpty) return;
+    final label = _combatLabel('arise');
     for (final c in sim.corpses) {
       final p = proj.project(c.x, c.y);
       final pulse = 0.85 + sin(sim.worldTime * 8) * 0.15;
@@ -848,7 +918,7 @@ class DungeonPainter extends CustomPainter {
     }
 
     ring(sim.playerX, sim.playerY, hunterRadius, pPaint);
-    if (sim.phase == GamePhase.hub) {
+    if (sim.usesSceneMap) {
       canvas.save();
       canvas.translate(proj.center.dx, proj.center.dy);
       canvas.scale(proj.scale, proj.scale * IsoProjection.ySquash);
@@ -857,7 +927,7 @@ class DungeonPainter extends CustomPainter {
         ..color = const Color(0x66FF6655)
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
-      for (final zone in sim.overworldMap.solids) {
+      for (final zone in sim.sceneMap.solids) {
         final first = zone.points.first;
         fill.style = PaintingStyle.fill;
         if (zone.kind == SolidKind.circle) {
@@ -909,9 +979,9 @@ class DungeonPainter extends CustomPainter {
       !identical(oldDelegate.repaintListenable, repaintListenable);
 
   void dispose() {
-    for (final label in _ariseLabels.values) {
+    for (final label in _combatLabels.values) {
       label.dispose();
     }
-    _ariseLabels.clear();
+    _combatLabels.clear();
   }
 }

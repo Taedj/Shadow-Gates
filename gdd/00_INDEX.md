@@ -1,5 +1,11 @@
 # Shadow Gates (بوابات الظل) — Codebase-Exact Game Design Document
 
+**Solo P3 and first P4 region · Unit-Tested** · [Roaming Gates, guide fares and Shadow Forest](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest) · Private world and engine 5, locale 2, minimum Android build 17. [Controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
+
+**Solo P2 · Unit-Tested** · [Ridge Hollow, two rescue outcomes and the scout report](../audit/BUILDER_PIPELINE_REVIEW.md#ridge-hollow) · [Builder steps](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) · [Dungeon map contract](WORLD_MAP_CONTRACT.md)
+
+**Solo P1 · Unit-Tested** · [Bell Camp and free exploration](../audit/BUILDER_PIPELINE_REVIEW.md#bell-camp) · [Private patrol fixture and rank-specific quests](../audit/BUILDER_PIPELINE_REVIEW.md#solo-campaign-foundation) · [Game and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) · [12 central and 24 regional campaigns, free exploration and progression](SOLO_CAMPAIGNS_AND_PROGRESSION.md)
+
 **2026-12-30 · Local Android build 16** · [Roadmap and device acceptance](../task.md#builder-completion-roadmap) · [Builder paths](GAME_ENGINE_MASTER_PLAN.md#quick-guide-for-the-current-builder) · [Validation](../audit/BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
 
 The Builder and runtime are `Unit-Tested` locally. Android debug `1.0.15+16` is `Build-Verified` with the same signer as the prior release. Hosted rollout and on-device acceptance are `Pending`.

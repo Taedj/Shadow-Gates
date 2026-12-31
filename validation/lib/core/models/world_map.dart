@@ -54,6 +54,7 @@ class WorldMap {
     this.speed = 1,
     this.discoveryRadius = landmarkDiscoveryRadius,
     this.combat = false,
+    this.isDungeon = false,
     this.terrain = 'city',
     this.weather = 'mana_motes',
     this.weatherDensity = 0.6,
@@ -72,6 +73,7 @@ class WorldMap {
   final double speed;
   final double discoveryRadius;
   final bool combat;
+  final bool isDungeon;
   final String terrain;
   final String weather;
   final double weatherDensity;
@@ -99,6 +101,16 @@ class WorldMap {
   List<SolidZone> zonesAt(double x, double y) => zonesIn(x, y, x, y);
 
   bool blockedAt(double x, double y) => zonesAt(x, y).any((zone) => zone.covers(x, y));
+
+  bool allowsCombat(double x, double y) => combat && !zonesAt(x, y).any(
+    (zone) => zone.gameplay && zone.role == ZoneRole.noCombat && zone.overlapsHunter(x, y),
+  );
+
+  bool clearCombatPath(double x, double y, double toX, double toY) {
+    if (solids.isEmpty) return combat;
+    final zones = zonesIn(math.min(x, toX), math.min(y, toY), math.max(x, toX), math.max(y, toY));
+    return combat && hasCombatPath(zones, x, y, toX, toY);
+  }
 
   bool canPlaceEntrance(WorldPosition point) {
     final clamped = clampWalkable(point.x, point.y);

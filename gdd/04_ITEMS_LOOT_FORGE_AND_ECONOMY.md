@@ -1,5 +1,11 @@
 # 04 — Items, Loot, Shadows, Forge & Economy
 
+**Solo P3 and first P4 region · Unit-Tested** · The private guide charges 20, 60 and 100 Silver for E, D and C. A confirmed fare buys travel to the entrance. Admission still checks keys there. The forest camp quest awards one key, either crossing awards two shards and Salma pays 30 Gold once for the ledger. Prices and rewards await progression playtests. [Fixture](../test/fixtures/solo_campaign/content/gameplay/engine.json)
+
+**Solo P2 · Unit-Tested** · Each kill in an unfinished room pays once. Retry retains the entry key payment. An incompatible saved run refunds the key and removes the run. The physical exit awards the standard Gate payout. The private homecoming report gives one Shadow Shard once after the badge claim, with either outcome. [Checks](../test/dungeon_route_test.dart)
+
+**Solo P1 · Unit-Tested** · Camp kills use the defeated actor's rank for XP, Gold, Silver, boss materials and ARISE. Each replay grants normal combat rewards. The badge is a saved first-clear record. The private `patrol_badge` quest pays 18 Gold once, independently of the 12 Gold E Gate objective. Map travel clears corpses and recalls deployed Shadows while preserving the roster. [Tests](../test/camp_combat_test.dart)
+
 **Build 16 · Classes & gear** · Named equipment uses the selected slot and the Epic, Legendary or Mythic recipe's price and quality. Open Forge → Craft and select the design or the original recipe. Sets can grant 0–100% defense for 2–6 equipped pieces in distinct slots. Set percentages add before multiplication. Save data retains the generated stats, quality, ID and fallback name through enhancement and catalog removal. A matching ID, slot and rarity restore the localized label and set membership. [Example](../test/fixtures/engine/designs.json)
 
 **Build 16 · Crafted quality** · A rarity recipe can set quality from 80% to 120%. The Forge displays the value before crafting. Blank restores the existing random roll. Created gear keeps its saved quality through equipment changes, enhancement and catalog rollback.

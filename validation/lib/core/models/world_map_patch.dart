@@ -76,11 +76,15 @@ class WorldMapPatch {
           edits.keys.any(
             (key) =>
                 !const {'size', 'objects', 'spawns'}.contains(key) &&
-                !(schema == landmarkSchema && key == 'landmarks') &&
+                !(schema == landmarkSchema && (key == 'landmarks' || key == 'dungeon')) &&
                 !(builder &&
                     (key == 'solids' || key == 'rules' || key == 'doors')),
           )) {
         throw const FormatException('Invalid map ID or edits.');
+      }
+      final dungeon = edits['dungeon'] == true;
+      if (edits.containsKey('dungeon') && (!dungeon || bundled != null)) {
+        throw const FormatException('Only custom maps can be dungeons.');
       }
       final size = edits['size'];
       if (size is! List ||
@@ -313,8 +317,12 @@ class WorldMapPatch {
         return insideTerritory(point);
       }
 
+      if (dungeon && (doors.isNotEmpty || rules['combat'] == false)) {
+        throw const FormatException('Dungeon maps need combat and use a Gate exit.');
+      }
       maps[entry.key] = WorldMap(
         id: base.id,
+        isDungeon: dungeon,
         nameKey: base.nameKey,
         bounds: bounds,
         walkBounds: walk,
@@ -429,7 +437,7 @@ class WorldMapPatch {
       for (final door in entry.value) {
         final target = maps[door.targetMapId];
         final spawn = target?.spawnPoints[door.targetSpawnId];
-        if (!safe(source, door.position) ||
+        if (target?.isDungeon == true || !safe(source, door.position) ||
             target == null ||
             spawn == null ||
             !safe(target, spawn)) {
@@ -474,8 +482,8 @@ class WorldMapPatch {
       (map) => !worldMaps.containsKey(map.id),
     )) {
       if (!safe(map, map.spawnPoints['start']!) ||
-          !fromCity.contains(map.id) ||
-          !reachable(map.id).contains(cityMapId)) {
+          (!map.isDungeon && (!fromCity.contains(map.id) ||
+          !reachable(map.id).contains(cityMapId)))) {
         throw FormatException(
           'Map ${map.id} needs a safe start and routes to and from the city.',
         );

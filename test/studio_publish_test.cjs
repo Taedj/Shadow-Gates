@@ -1262,6 +1262,295 @@ test('bind a custom action, select a HUD preset, enable a quest and reopen the s
   assert.deepEqual(saved, {...expected, revision: 9, waves: {}});
 });
 
+test('patrol rank counter survives a Builder edit and reopen against the isolated world', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const expected = read('engine');
+  const engine = structuredClone(expected);
+  engine.revision--;
+  engine.quests[0].metric = 'clearGates';
+  delete engine.quests[0].gateRank;
+  const git = fakeGit({world: read('world'), engine, catalog: read('catalog')});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; mode = "quests"; selectedStoryTab = "quests"; renderQuestsStudio()');
+  const edit = (qf, value) => ui.element('quests-editor').children[0].oninput({
+    target: {dataset: {qf}, value, type: 'select-one'}
+  });
+  edit('metric', 'clearGateRank');
+  assert.match(ui.element('quest-preview').textContent, /Rank E/);
+  edit('gateRank', 's');
+  assert.match(ui.element('quest-preview').textContent, /Rank S/);
+  edit('gateRank', '');
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /gateRank/);
+  edit('metric', 'clearGates');
+  assert.equal(ui.run('Object.hasOwn(engineData.quests[0], "gateRank")'), false);
+  edit('metric', 'clearGateRank');
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  assert.deepEqual(git.read('engine'), expected);
+  const reopened = editor(git);
+  await reopened.run('loadStudioDocuments()');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(engineData.quests)')), expected.quests);
+});
+
+test('private dungeon creation, room editing, reporting and removal round trip through Scene and Waves', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const engine = read('engine');
+  engine.waves.e.dungeon.future = {preserve: true};
+  delete engine.waves.e.entrance.alternatives;
+  delete engine.waves.e.entrance.guide;
+  engine.waves.e.waves[0].future = 4;
+  const git = fakeGit({world: read('world'), engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; globalThis.prompt = () => "sunken_pass"; globalThis.confirm = () => true');
+  ui.element('add-dungeon-btn').onclick();
+  assert.equal(ui.run('mapId'), 'sunken_pass');
+  assert.equal(ui.run('active().dungeon'), true);
+  assert.equal(ui.element('add-gate-btn').disabled, true);
+  assert.equal(ui.run('active().doors'), undefined);
+  ui.run('globalThis.prompt = () => "pass_copy"');
+  ui.element('duplicate-map-btn').onclick();
+  assert.equal(ui.run('mapId'), 'pass_copy');
+  assert.equal(ui.run('deepEq(maps.pass_copy, maps.sunken_pass)'), true);
+  ui.element('delete-map-btn').onclick();
+  assert.equal(ui.run('maps.pass_copy'), undefined);
+  const target = ui.element('door-linker-list').children[0].children[1].children[0];
+  assert.ok(target.options.some(o => o.value === 'wilderness_north'));
+  assert.ok(!target.options.some(o => o.value === 'sunken_pass'));
+  ui.run('mode = "waves"; refreshEngineStudio()');
+  const choose = value => ui.element('dungeon-map').onchange({target: {value}});
+  const edit = (dataset, value) => ui.element('waves-editor').oninput({target: {dataset, value, type: 'select-one'}});
+  choose('sunken_pass');
+  edit({route: 'rescueId'}, 'rescue');
+  edit({route: 'rescueMessageId'}, 'patrol.witness');
+  assert.match(ui.element('dungeon-preview').textContent, /room_1 .*room_2 .*checkpoint .*boss .*exit .*Detour · rescue/);
+  ui.element('waves-editor').onclick({target: {dataset: {copyRoom: '0'}}});
+  assert.equal(ui.run('engineData.waves.e.waves[1].future'), 4);
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /distinct/);
+  ui.element('waves-editor').onclick({target: {dataset: {delWave: '1'}}});
+  edit({wi: '1', wf: 'spawnId'}, 'room_1');
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /distinct/);
+  edit({wi: '1', wf: 'spawnId'}, 'room_2');
+  ui.run('arabic = true; refreshEngineStudio()');
+  assert.match(ui.element('dungeon-preview').textContent, /معاينة المسار/);
+  ui.run('arabic = false; mode = "scene"; mapId = "sunken_pass"; selected = "room_1"; refresh()');
+  ui.element('delete-spawn-btn').onclick();
+  ui.element('delete-map-btn').onclick();
+  assert.equal(ui.run('maps.sunken_pass.spawns.room_1[1]'), 14);
+  const world = JSON.parse(ui.run('packageText(4)'));
+  assert.equal(world.schemaVersion, 6);
+  assert.equal(ui.element('github-publish').disabled, true);
+  ui.run('mode = "waves"; refreshEngineStudio(); let exported; downloadJson = (_, value) => exported = value');
+  choose('');
+  assert.equal(ui.run('engineData.waves.e.dungeon.mapId'), 'sunken_pass');
+  ui.element('engine-export').onclick();
+  const exported = JSON.parse(ui.run('JSON.stringify(exported)'));
+  assert.equal(exported.revision, engine.revision + 1);
+  assert.equal(ui.run('engineData.revision'), engine.revision);
+  assert.deepEqual(exported.waves.e.dungeon.future, {preserve: true});
+  assert.equal(exported.waves.e.dungeon.rescueMessageId, 'patrol.witness');
+  await assert.rejects(ui.run('commitStudioDocument("engine", studioBases.get("engine"))'), /mapId/);
+  const reopened = editor(fakeGit({world, engine: exported}), {world: true});
+  reopened.wire();
+  await reopened.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await reopened.run('loadStudioDocuments()');
+  reopened.run('validateEngineDraft(engineData)');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(engineData.waves.e)')), exported.waves.e);
+  reopened.run('mode = "quests"; selectedStoryTab = "quests"; selectedQuestIdx = 2; renderQuestsStudio()');
+  const changeMetric = value => reopened.element('quests-editor').children[0].oninput({
+    target: {dataset: {qf: 'metric'}, value, type: 'select-one'}
+  });
+  changeMetric('clearGates');
+  changeMetric('reportDungeon');
+  assert.equal(reopened.run('engineData.quests[2].gateRank'), 'e');
+  reopened.run('validateEngineDraft(engineData)');
+  changeMetric('clearGates');
+  reopened.run('mode = "waves"; refreshEngineStudio()');
+  reopened.element('dungeon-map').onchange({target: {value: ''}});
+  assert.equal(reopened.run('engineData.waves.e.dungeon'), undefined);
+  reopened.run('validateEngineDraft(engineData)');
+});
+
+test('roaming Gate and guide fare round trip with markers, preview and reference guards', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const engine = read('engine');
+  const entry = engine.waves.e.entrance;
+  entry.future = 1;
+  delete entry.guide;
+  delete entry.alternatives;
+  const git = fakeGit({world: read('world'), engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; mode = "waves"; refreshEngineStudio()');
+  const card = () => ui.element('waves-editor').children.find(c => c.markup?.includes('gate-add-spot'));
+  const input = (id, value, dataset = {}, checked = false) => card().oninput({target: {dataset, id, value, checked}});
+  const choose = (site, field, value) => input('', value, {site, field});
+  const click = dataset => card().onclick({target: {dataset}});
+  ui.element('gate-add-spot').onclick();
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'));
+  choose('1', 'location', 'wilderness_north/stone_trail');
+  choose('1', 'arrivalId', 'stone_landing');
+  choose('1', 'weight', '7');
+  click({copySite: '1'});
+  choose('2', 'location', 'watch_pass/bridge');
+  assert.equal(ui.run('engineData.waves.e.entrance.alternatives[1].weight'), 7);
+  assert.equal(ui.run('locationInUse("watch_pass","bridge")'), true);
+  assert.equal(ui.run('locationInUse("wilderness_north","stone_landing")'), true);
+  assert.match(ui.element('gate-travel-preview').textContent, /stone_trail ×7.*bridge ×7/);
+  input('gate-delay', '15');
+  ui.element('gate-guide').onchange({target: {value: 'guild.guide'}});
+  input('guide-price', '35');
+  input('guide-currency', 'gold');
+  input('guide-enabled', '', {}, false);
+  assert.match(ui.element('gate-travel-preview').textContent, /Walking only/);
+  input('guide-enabled', '', {}, true);
+  assert.match(ui.element('gate-travel-preview').textContent, /15 s.*35 Gold/);
+  for (const change of [
+    'e.guide.price = -1', 'e.guide.currency = "keys"', 'e.guide.npcId = "patrol.survivor"',
+    'e.alternatives[0].weight = 0', 'e.alternatives[0].arrivalId = "from_pass"',
+    'e.alternatives[1].spawnId = "mill"', 'e.closedSeconds = 5', 'e.delaySeconds = -1'
+  ]) {
+    assert.throws(() => ui.run('{const c = structuredClone(engineData); const e = c.waves.e.entrance; ' +
+      change + '; validateEngineDraft(c)}'), /roaming/);
+  }
+  ui.run('arabic = true; refreshEngineStudio()');
+  assert.match(ui.element('gate-travel-preview').textContent, /35 ذهب/);
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  const reopened = editor(git, {world: true});
+  await reopened.run('loadStudioDocuments()');
+  const saved = JSON.parse(reopened.run('JSON.stringify(engineData.waves.e.entrance)'));
+  assert.equal(saved.future, 1);
+  assert.deepEqual(saved.guide, {enabled: true, npcId: 'guild.guide', currency: 'gold', price: 35});
+  assert.equal(saved.alternatives[0].arrivalId, 'stone_landing');
+  assert.equal(saved.alternatives[1].mapId, 'watch_pass');
+  click({removeSite: '2'});
+  click({removeSite: '1'});
+  assert.equal(ui.run('engineData.waves.e.entrance.alternatives.length'), 1);
+  ui.element('gate-guide').onchange({target: {value: ''}});
+  click({removeSite: '1'});
+  assert.equal(ui.run('engineData.waves.e.entrance.alternatives'), undefined);
+  ui.run('validateEngineDraft(engineData)');
+});
+
+test('dungeon rejects a blocked approach, unsafe door, hidden scout and broken rescue references', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const git = fakeGit({world: read('world'), engine: read('engine')});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false');
+  assert.throws(() => ui.run(`{
+    const copy = structuredClone(maps);
+    copy.ridge_hollow.solids.push({type: 'wall', points: [[-4,-10],[4,-10]], radius: 0.5});
+    validateEngineDraft(engineData, copy);
+  }`), /Blocked path to warchief/);
+  assert.match(ui.run(`{
+    const copy = structuredClone(maps);
+    placeGate(copy.city_main, 'shortcut', [10, 1], 'ridge_hollow', 'start');
+    validateDelivery(copy, true);
+  }`), /Door linker/);
+  for (const change of [
+    'd.survivorId = d.scoutId', 'd.rescueMessageId = "gone"', 'delete d.rescueId',
+    'delete gate.entrance', 'd.exitId = d.checkpointId', 'd.mapId = "city_main"'
+  ]) {
+    assert.throws(() => ui.run('{const c = structuredClone(engineData); const gate = c.waves.e; ' +
+      'const d = gate.dungeon; ' + change + '; validateEngineDraft(c)}'), /dungeon|survivor/);
+  }
+});
+
+test('camp creation, pack controls, clues and quest survive a published round trip', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const engine = read('engine');
+  engine.camps.bell_camp.futureField = {preserve: 1};
+  engine.camps.bell_camp.waves[0].futureField = true;
+  const git = fakeGit({world: read('world'), engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; mode = "waves"; refreshEngineStudio()');
+  const buttons = () => ui.element('engine-sidebar-list').children;
+  buttons().find(btn => btn.textContent.includes('New camp')).onclick();
+  assert.equal(ui.run('engineData.camps[selectedCampId].enabled'), false);
+  ui.element('engine-add-btn').onclick();
+  assert.equal(ui.run('engineData.camps[selectedCampId].waves.length'), 2);
+  ui.element('camp-delete').onclick();
+  buttons().find(btn => btn.textContent === 'bell_camp').onclick();
+  assert.match(ui.element('camp-preview').textContent, /Alarm \+2/);
+  assert.match(ui.element('camp-preview').textContent, /bell_lookout ↔ bell_watch/);
+  ui.element('camp-copy').onclick();
+  assert.equal(ui.run('engineData.camps[selectedCampId].waves.length'), 3);
+  assert.equal(ui.run('engineData.camps[selectedCampId].enabled'), false);
+  ui.element('wave-enabled').onchange({target: {checked: true}});
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /camp/);
+  ui.element('camp-delete').onclick();
+  buttons().find(btn => btn.textContent === 'bell_camp').onclick();
+  ui.element('camp-delete').onclick();
+  assert.equal(ui.run('Object.hasOwn(engineData.camps,"bell_camp")'), true);
+  const edit = (dataset, value, type = 'select-one', checked = false) =>
+    ui.element('waves-editor').oninput({target: {dataset, value, type, checked}});
+  edit({camp: 'respawnSeconds'}, '240', 'number');
+  edit({camp: 'reinforcements'}, '3', 'number');
+  edit({wf: 'patrolId', wi: '0'}, '');
+  assert.equal(ui.run('engineData.camps.bell_camp.waves[0].patrolId'), undefined);
+  edit({wf: 'patrolId', wi: '0'}, 'bell_watch');
+  edit({clue: 'landmark_4'}, '', 'checkbox');
+  assert.match(ui.element('camp-preview').textContent, /2 clues/);
+  edit({clue: 'landmark_4'}, '', 'checkbox', true);
+  assert.match(ui.element('camp-preview').textContent, /Alarm \+3/);
+  assert.equal(ui.run('locationInUse("wilderness_north", "bell_watch")'), true);
+  assert.equal(ui.run('locationInUse("wilderness_north")'), true);
+  ui.run('mode = "quests"; selectedStoryTab = "quests"; selectedQuestIdx = 1; renderQuestsStudio()');
+  const questEdit = (qf, value) => ui.element('quests-editor').children[0].oninput({
+    target: {dataset: {qf}, value, type: 'select-one'}
+  });
+  questEdit('campId', '');
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /campId/);
+  questEdit('campId', 'bell_camp');
+  assert.match(ui.element('quest-preview').textContent, /bell_camp · 0\/4/);
+  ui.run('arabic = true; mode = "waves"; refreshEngineStudio()');
+  assert.match(ui.element('camp-preview').textContent, /معاينة المسار/);
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  engine.camps.bell_camp.respawnSeconds = 240;
+  engine.camps.bell_camp.reinforcements = 3;
+  engine.revision++;
+  assert.deepEqual(git.read('engine'), engine);
+  const reopened = editor(git, {world: true});
+  await reopened.run('loadStudioDocuments()');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(engineData.camps)')), engine.camps);
+});
+
+test('camp references are checked against the published scene in both directions', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const world = read('world');
+  const engine = read('engine');
+  const north = world.maps.wilderness_north;
+  delete north.spawns.bell_watch;
+  const git = fakeGit({world, engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('maps.wilderness_north.spawns.bell_watch = [12,22]; validateEngineDraft(engineData)');
+  await assert.rejects(ui.run('commitStudioDocument("engine", studioBases.get("engine"))'), /bell_watch/);
+  for (const change of [
+    'delete map.landmarks.landmark_1', 'map.rules.combat = false',
+    'map.spawns.bell_alarm = [32,18]', 'map.spawns.bell_watch = [0,46]',
+    'map.solids = [{type:"circle", points:[[12,16]], radius:1, role:"no_combat", gameplay:true}]'
+  ]) {
+    assert.ok(ui.run('{const scenes = structuredClone(maps); const map = scenes.wilderness_north; ' +
+      change + '; locationError(engineData, scenes)}'));
+  }
+  assert.deepEqual(git.read('engine'), engine);
+});
+
 test('quest shortcuts link to authored Scene gates and check the published route', async () => {
   const world = JSON.parse(fs.readFileSync('test/fixtures/engine/portal_routes.json', 'utf8'));
   const engine = JSON.parse(fs.readFileSync('test/fixtures/engine/gameplay.json', 'utf8'));

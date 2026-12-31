@@ -40,11 +40,13 @@ Every agent working on this repository **MUST** follow these rules without excep
 
 ---
 
-> **Last Updated** · `2026-12-30`
+> **Last Updated** · `2026-12-31`
 >
 > **Active Platform Focus** · Android mobile only. See `AGENTS.md`.
 >
 > **Development roadmap** · Build 16 adds offline media recovery, shared hitboxes, terrain masks, local cell paging, timed dungeon entrances, seeded arena layouts, classes, gear sets, repeat-safe story events, HUD themes and menu order. Hosted rollout and device acceptance are `Pending`. [Roadmap](../task.md#builder-completion-roadmap)
+>
+> **Solo campaign** · P0–P3 `Unit-Tested` locally · 4/7 local milestones (57%). P4 has a first Shadow Forest route, two crossing choices and a C dungeon. Sahara and progression testing are next. [Game and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) · [Campaigns, exploration and balance](SOLO_CAMPAIGNS_AND_PROGRESSION.md)
 >
 > **Release workflow** · Work on `main`. The user runs [publish_github.bat](../publish_github.bat) to commit and publish game source, update Pages and release the Android debug APK. [Single branch checks](../audit/GITHUB_DELIVERY.md#single-branch-publisher)
 >
@@ -134,6 +136,18 @@ Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Teste
 ---
 
 ## 5. Change Log (Newest First)
+
+**2026-12-31 · Solo P3 and first P4 region** · `Unit-Tested` · Gate Journal, weighted replacements, fare confirmation, Web Camp, exclusive crossings and the C ledger report. Flutter analysis clean, 511 Flutter tests, 65 Builder cases and 62 game/delivery cases passed. Build 17, hosted rollout and device checks are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest)
+
+**2026-12-31 · Solo P2** · `Unit-Tested` · Two rooms, optional rescue, firepit, Warchief, physical exit and scout report. Flutter analysis clean, 500 Flutter tests, 64 simulated Builder cases and 56 game/delivery cases passed. Build 17, hosted rollout and device checks are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#ridge-hollow)
+
+**2026-12-30 · Solo P1** · `Unit-Tested` · Bell Camp, three clues, patrol, alarm choice, captain, saved cooldowns and Builder editing. Flutter analysis clean, 490 Flutter tests, 62 simulated Builder cases and 52 game/delivery cases passed. Build 17, hosted rollout and device checks are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#bell-camp)
+
+**2026-12-30 · Solo P0** · `Unit-Tested` · Isolated development package, rank-specific quests, area transitions, Tower isolation and existing save compatibility. Analysis clean, 478 Flutter tests, 60 Builder tests and 48 validation cases passed. Build 17 and device checks are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#solo-campaign-foundation)
+
+**2026-12-30 · Long-form solo design** · `Planned` · Outlined 12 central and 24 regional campaigns, free-exploration rank access and a shared plan for character growth, drops and currency balance. [Campaigns and progression](SOLO_CAMPAIGNS_AND_PROGRESSION.md)
+
+**2026-12-30 · Solo campaign** · `Planned` · Mapped the four current regions, Gate requirements and combat systems to a seven-stage Android and Builder plan. [First quest and delivery sequence](SOLO_CAMPAIGN_ROADMAP.md#delivery-sequence)
 
 **2026-12-30 · Builder and Android debug 16** · `Build-Verified` · The APK passed archive, package and v2 signer checks. `Unit-Tested` · Flutter analysis found zero issues. All 475 Flutter tests, 59 Builder tests, 46 validator parity cases and 3 publisher simulations passed. Disposable promotion and offline staging passed with world 92 and manifest 67. The hosted baseline passed GitHub Actions. Hardware verification is `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
 

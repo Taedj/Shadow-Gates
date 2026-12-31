@@ -69,7 +69,7 @@ const hasRouteData = data => Object.entries(data).some(([id, map]) =>
   Object.hasOwn(map, 'doors') || Object.keys(map.spawns).some(spawn => !Object.hasOwn(templates[id].spawns, spawn)));
 let authorRoutes = false;
 const routesFrom = data => data.schemaVersion >= 5;
-const needsSchema6 = data => Object.values(data).some(map => Object.hasOwn(map, 'landmarks') ||
+const needsSchema6 = data => Object.values(data).some(map => map.dungeon || Object.hasOwn(map, 'landmarks') ||
   (Array.isArray(map.solids) && map.solids.some(zone => zone?.role === 'terrain')));
 const needsSchema5 = (data, authored) => hasCustomMaps(data) || (authored && hasRouteData(data));
 let revision = 1;
@@ -136,7 +136,11 @@ function validate(data) {
   for (const [id, map] of Object.entries(data)) {
     const template = Object.hasOwn(templates, id) ? templates[id] : {spawns: {start: [0, 0]}, objects: {}};
     if (!/^[a-z][a-z0-9_]{2,28}$/.test(id) || id === 'constructor' || !map || Object.keys(map).some(key =>
-        !['size', 'spawns', 'objects', 'rules', 'solids', 'doors', 'landmarks'].includes(key))) return bad;
+        !['size', 'spawns', 'objects', 'rules', 'solids', 'doors', 'landmarks', 'dungeon'].includes(key))) return bad;
+    if (Object.hasOwn(map, 'dungeon') && (map.dungeon !== true || Object.hasOwn(templates, id) ||
+        map.rules?.combat === false || Object.keys(map.doors ?? {}).length)) {
+      return tr('Dungeon maps need combat and use a Gate exit.', 'فعّل القتال في الزنزانة واستخدم مخرج البوابة.');
+    }
     // Preserve old linker records for manual recovery, even incomplete routes.
     if (Object.hasOwn(map, 'doors') &&
         (!map.doors || typeof map.doors !== 'object' || Array.isArray(map.doors))) return bad;
@@ -259,6 +263,7 @@ function refresh() {
   $('id').textContent = selected;
   $('object-controls').hidden = group() !== 'objects';
   $('delete-map-btn').hidden = Object.hasOwn(templates, mapId);
+  $('add-gate-btn').disabled = !!active().dungeon;
   $('delete-spawn-btn').hidden = group() !== 'spawns' ||
     Object.hasOwn(templates[mapId]?.spawns ?? {}, selected) ||
     (!Object.hasOwn(templates, mapId) && selected === 'start');
@@ -291,6 +296,9 @@ function updateInputs() {
   const ready = gitEnabled ? tr('Map valid', 'الخريطة صالحة') : tr('Ready to export', 'جاهز للتصدير');
   if (typeof isStudioMode === 'function' && isStudioMode()) {
     status(studioNotice.text, studioNotice.error);
+  } else if (!error && Object.values(maps).some(map => map.dungeon)) {
+    status(tr('Dungeon map · Link spawns in Waves and export for a build 17+ development bundle.',
+      'خريطة زنزانة · اربط النقاط في الموجات وصدّرها لحزمة تطوير بالبناء 17 فأحدث.'));
   } else if (!error && needsSchema6(maps)) {
     status(tr('Landmarks / terrain · Debug import on build 16 or later',
       'المعالم والتضاريس · استيراد تجريبي على البناء 16 أو أحدث'));

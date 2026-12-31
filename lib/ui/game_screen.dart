@@ -270,7 +270,7 @@ class _GameScreenState extends State<GameScreen>
               ? _ActiveModal.none
               : _ActiveModal.character,
         );
-      } else if (key == LogicalKeyboardKey.keyG) {
+      } else if (key == LogicalKeyboardKey.keyG && !_controller.sim.inMappedGate) {
         _setModal(
           _modal == _ActiveModal.gates ? _ActiveModal.none : _ActiveModal.gates,
         );
@@ -296,8 +296,8 @@ class _GameScreenState extends State<GameScreen>
     final inputEpoch = _inputEpoch;
     final inHub = phase == GamePhase.hub;
     final modalNone = _modal == _ActiveModal.none;
-    final region = inHub && modalNone && !_menuOpen
-        ? sim.overworldMap
+    final region = sim.usesSceneMap && modalNone && !_menuOpen
+        ? sim.sceneMap
         : null;
     final boss = sim.activeBoss;
     final safePadding = MediaQuery.paddingOf(context);
@@ -426,7 +426,7 @@ class _GameScreenState extends State<GameScreen>
             ),
 
             // Boss HP bar (compact strip under the region pill).
-            if (phase == GamePhase.inDungeon &&
+            if (sim.canUseCombatActions &&
                 boss != null &&
                 hudControlsVisible)
               Positioned.fromRect(
@@ -456,7 +456,7 @@ class _GameScreenState extends State<GameScreen>
                           children: [
                             Flexible(
                               child: Text(
-                                AppLocale.t('boss_${boss.rank.name}'),
+                                AppLocale.t(inHub ? 'camp_captain' : 'boss_${boss.rank.name}'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -541,7 +541,7 @@ class _GameScreenState extends State<GameScreen>
               ),
 
             // Combo counter (tucked under the currency strip).
-            if (phase == GamePhase.inDungeon &&
+            if (sim.canUseCombatActions &&
                 sim.comboCount >= 2 &&
                 hudControlsVisible)
               Positioned.fromRect(
@@ -661,7 +661,7 @@ class _GameScreenState extends State<GameScreen>
                 child: HudQuickMenu(
                   layout: layout,
                   onClose: _closeMenu,
-                  onOpenGates: () => _setModal(_ActiveModal.gates),
+                  onOpenGates: sim.inMappedGate ? null : () => _setModal(_ActiveModal.gates),
                   onOpenCharacter: () => _openCharacter(0),
                   onOpenForge: () => _setModal(_ActiveModal.forge),
                   onOpenQuests: () => _setModal(_ActiveModal.quests),
@@ -1071,20 +1071,21 @@ class _ResultOverlay extends StatelessWidget {
                             ),
                           ),
                         ),
-                      SizedBox(
-                        height: 40,
-                        child: ElevatedButton(
-                          onPressed: onSelectGate,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: SgTokens.spectralCyan,
-                            foregroundColor: Colors.black,
-                          ),
-                          child: Text(
-                            AppLocale.t('next_gate'),
-                            style: const TextStyle(fontWeight: FontWeight.w900),
+                      if (!sim.inMappedGate)
+                        SizedBox(
+                          height: 40,
+                          child: ElevatedButton(
+                            onPressed: onSelectGate,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: SgTokens.spectralCyan,
+                              foregroundColor: Colors.black,
+                            ),
+                            child: Text(
+                              AppLocale.t('next_gate'),
+                              style: const TextStyle(fontWeight: FontWeight.w900),
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ],

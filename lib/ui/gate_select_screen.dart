@@ -4,6 +4,8 @@ import '../core/i18n/app_locale.dart';
 import '../core/models/commands.dart';
 import '../core/models/economy.dart';
 import '../core/models/enums.dart';
+import '../core/models/engine_config.dart';
+import '../core/systems/simulation.dart';
 import '../engine/game_controller.dart';
 import 'design_system.dart';
 import 'system_theme.dart';
@@ -25,9 +27,12 @@ class GateSelectPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final sim = controller.sim;
     final entrance = entranceOnly ? sim.nearbyEntrance : null;
+    final guide = entranceOnly && entrance == null ? sim.nearbyGuide : null;
+    final journal = !entranceOnly && sim.hasGateJournal;
+    final compact = entranceOnly && guide == null;
     return Center(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: entranceOnly ? 360 : 800, maxHeight: entranceOnly ? 252 : 364),
+        constraints: BoxConstraints(maxWidth: compact ? 360 : 800, maxHeight: compact ? 252 : 364),
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -41,7 +46,7 @@ class GateSelectPanel extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      AppLocale.t('gate_selection'),
+                      AppLocale.t(guide != null ? 'gate_guide' : journal ? 'gate_journal' : 'gate_selection'),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
@@ -77,7 +82,30 @@ class GateSelectPanel extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              if (entranceOnly)
+              if (journal || guide != null)
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            for (final gate in sim.gateDefinitions)
+                              if (guide == null || (gate.guide?.enabled == true && gate.guide?.npcId == guide))
+                                _GateDestination(
+                                  definition: gate, controller: controller,
+                                  offerRide: guide != null, onClose: onClose,
+                                ),
+                          ],
+                        ),
+                      ),
+                      if (journal) ...[
+                        const SizedBox(width: 12),
+                        SizedBox(width: 162, child: _TowerTile(controller: controller, onClose: onClose)),
+                      ],
+                    ],
+                  ),
+                )
+              else if (entranceOnly)
                 Expanded(
                   child: entrance == null
                       ? Center(child: Text(AppLocale.t('gate_locked')))
@@ -146,6 +174,78 @@ class GateSelectPanel extends StatelessWidget {
   }
 }
 
+class _GateDestination extends StatelessWidget {
+  const _GateDestination({
+    required this.definition, required this.controller,
+    required this.offerRide, required this.onClose,
+  });
+
+  final TimedEntrance definition;
+  final GameController controller;
+  final bool offerRide;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final sim = controller.sim;
+    final rank = definition.rank;
+    final gate = sim.activeEntrance(rank);
+    final map = gate == null ? null : sim.mapForTravel(gate.map);
+    final point = map?.spawnPoints[gate?.spawn];
+    final unlocked = sim.isGateUnlocked(rank);
+    final fare = offerRide ? definition.guide : null;
+    final token = offerRide ? sim.guideQuote(rank) : null;
+    final details = <String>[];
+    if (!unlocked) {
+      details.add(sim.gateLockSummary(rank));
+    } else if (map == null || point == null) {
+      details.add(AppLocale.t('gate_wait'));
+    } else {
+      details.add(AppLocale.t(map.nameKey));
+      if (offerRide || sim.gateDiscovered(rank)) {
+        details.add('(${point.x.toStringAsFixed(1)}, ${point.y.toStringAsFixed(1)})');
+      } else {
+        details.add(AppLocale.t('route_find'));
+      }
+      if (fare != null) {
+        details.add(AppLocale.t('guide_keys', {'n': '${rank.keyCost}'}));
+        if (!sim.canAffordGuide(fare)) details.add(AppLocale.t('guide_short'));
+      }
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: SystemTheme.systemBox(accent: Color(rank.colorHex)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${rank.label} · ${AppLocale.t('rank_${rank.name}')}',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(details.join(' · '), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            ),
+          ),
+          if (fare != null)
+            FilledButton(
+              key: ValueKey('guide_${rank.name}'),
+              onPressed: token == null ? null : () {
+                controller.send(GameCommand(type: CommandType.takeGuide, gateRank: rank, doorId: token));
+                onClose();
+              },
+              child: Text(AppLocale.t('guide_fare', {
+                'price': '${fare.price}', 'currency': AppLocale.t(fare.currency.name),
+              })),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _GateTile extends StatelessWidget {
   final String? doorId;
 
@@ -169,6 +269,7 @@ class _GateTile extends StatelessWidget {
     final legPct = ((odds[ItemRarity.legendary] ?? 0) * 100).toStringAsFixed(1);
     final mythPct = ((odds[ItemRarity.mythic] ?? 0) * 100).toStringAsFixed(2);
     final canAfford = sim.economy.gateKeys >= rank.keyCost;
+    final findEntrance = doorId == null && sim.requiresGateEntrance(rank);
     final unlocked = sim.isGateUnlocked(rank);
     final lockSummary = unlocked ? '' : sim.gateLockSummary(rank);
     final levelGap = rank.recommendedLevel - sim.level;
@@ -285,7 +386,7 @@ class _GateTile extends StatelessWidget {
           SizedBox(
             height: 26,
             child: ElevatedButton(
-              onPressed: (unlocked && canAfford)
+              onPressed: (unlocked && canAfford && !findEntrance)
                   ? () {
                       controller.send(GameCommand(
                         type: CommandType.enterGate,
@@ -302,9 +403,11 @@ class _GateTile extends StatelessWidget {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
               ),
               child: Text(
-                !unlocked
-                    ? AppLocale.t('gate_locked')
-                    : (rank.keyCost == 0 ? AppLocale.t('enter_free') : AppLocale.t('enter_key')),
+                AppLocale.t(switch ((unlocked, findEntrance)) {
+                  (false, _) => 'gate_locked',
+                  (true, true) => 'route_find',
+                  _ => rank.keyCost == 0 ? 'enter_free' : 'enter_key',
+                }),
                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 9.5),
               ),
             ),

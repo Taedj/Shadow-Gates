@@ -189,8 +189,11 @@ class _Sweep {
   double fraction = 1;
   double normalX = 0, normalY = 0;
 
-  void check(SolidZone zone) {
-    if (!zone.blocksMovement) return;
+  void check(SolidZone zone, {bool combat = false}) {
+    if (!zone.blocksMovement &&
+        !(combat && zone.gameplay && zone.role == ZoneRole.noCombat)) {
+      return;
+    }
     // Fast path for standard circle/wall/filled-interior polygon sweep.
     if (zone.side == SolidSide.interior &&
         zone.fill &&
@@ -246,10 +249,11 @@ class _Sweep {
       final t = s / steps;
       final sx = x + dx * t;
       final sy = y + dy * t;
-      if (zone.covers(sx, sy)) {
+      if (zone.overlapsHunter(sx, sy)) {
         final safeT = (s - 1) / steps;
         if (safeT < fraction) {
           fraction = safeT;
+          if (combat) return;
           // Estimate outward normal via tiny finite difference.
           const eps = 0.05;
           final gx = (zone.covers(sx + eps, sy) ? 1.0 : 0.0) -
@@ -269,6 +273,17 @@ class _Sweep {
       }
     }
   }
+}
+
+bool hasCombatPath(Iterable<SolidZone> zones, double x, double y, double toX, double toY) {
+  final sweep = _Sweep(x, y, toX - x, toY - y);
+  for (final zone in zones) {
+    if (!zone.blocksMovement && !(zone.gameplay && zone.role == ZoneRole.noCombat)) continue;
+    if (zone.overlapsHunter(x, y) || zone.overlapsHunter(toX, toY)) return false;
+    sweep.check(zone, combat: true);
+    if (sweep.fraction < 1) return false;
+  }
+  return true;
 }
 
 WorldPosition moveAroundSolids(

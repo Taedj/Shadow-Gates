@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "gearDesigns": {
+    "patrol_blade": {"en": "Patrol Blade", "ar": "نصل الدورية", "slot": "weapon", "rarity": "epic"}
+  },
+  "forge": {"epic": {"gold": 12, "shards": 1, "qualityPct": 100}}
+}

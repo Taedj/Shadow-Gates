@@ -5,6 +5,7 @@ import 'encounter_contract.dart';
 import 'enums.dart';
 import 'quest.dart';
 import 'template_registry.dart';
+import 'world.dart';
 import 'world_map.dart';
 
 enum SkillPattern { cone, volley, burst, heal }
@@ -96,18 +97,126 @@ class EngineSystemMessage {
 }
 
 enum HudTheme { standard, frost, ember }
+
 enum MenuOrder { standard, progression, trade }
 
+class GateLocation {
+  const GateLocation(this.map, this.spawn, this.weight, this.arrival);
+
+  final String map;
+  final String spawn;
+  final int weight;
+  final String arrival;
+  String get key => '$map/$spawn';
+
+  factory GateLocation.parse(Object? raw) {
+    Never invalid() => throw const FormatException('Invalid Gate marker.');
+    if (raw is! Map) invalid();
+    final map = raw['mapId'], spawn = raw['spawnId'];
+    final weight = raw['weight'] ?? 1;
+    final arrival = raw['arrivalId'] ?? spawn;
+    final name = RegExp(r'^[a-z0-9_]{1,80}$');
+    if (map is! String ||
+        !name.hasMatch(map) ||
+        spawn is! String ||
+        !name.hasMatch(spawn) ||
+        arrival is! String ||
+        !name.hasMatch(arrival) ||
+        weight is! int ||
+        weight < 1 ||
+        weight > 100) {
+      invalid();
+    }
+    return GateLocation(map, spawn, weight, arrival);
+  }
+
+  bool fits(WorldMap? region) {
+    if (region == null || region.isDungeon || !region.combat) return false;
+    final point = region.spawnPoints[spawn];
+    final landing = region.spawnPoints[arrival];
+    if (point == null ||
+        landing == null ||
+        !region.canPlaceEntrance(point) ||
+        !region.canPlaceEntrance(landing)) {
+      return false;
+    }
+    final dx = landing.x - point.x, dy = landing.y - point.y;
+    return dx * dx + dy * dy <= 4 &&
+        region.allowsCombat(point.x, point.y) &&
+        region.allowsCombat(landing.x, landing.y) &&
+        region.clearCombatPath(point.x, point.y, landing.x, landing.y);
+  }
+}
+
+enum FareCurrency { silver, gold }
+
+class GateFare {
+  const GateFare(this.npcId, this.currency, this.price, this.enabled);
+
+  final String npcId;
+  final FareCurrency currency;
+  final int price;
+  final bool enabled;
+
+  factory GateFare.parse(GateRank rank, Object? raw) {
+    Never invalid() => throw FormatException('Invalid guide for ${rank.name}');
+    if (raw is! Map || rank.index > GateRank.a.index) invalid();
+    final npc = raw['npcId'],
+        price = raw['price'],
+        enabled = raw['enabled'] ?? true;
+    final currency = FareCurrency.values
+        .asNameMap()[raw['currency'] ?? 'silver'];
+    if (npc is! String ||
+        currency == null ||
+        enabled is! bool ||
+        price is! int ||
+        price < 0 ||
+        price > 1000000) {
+      invalid();
+    }
+    return GateFare(npc, currency, price, enabled);
+  }
+}
+
 class TimedEntrance {
-  const TimedEntrance(this.rank, this.map, this.spawn, this.open, this.closed);
+  const TimedEntrance(
+    this.rank,
+    this.map,
+    this.spawn,
+    this.open,
+    this.closed, {
+    this.pool = const [],
+    this.delay = 0,
+    this.guide,
+    this.generation = 0,
+  });
   final GateRank rank;
   final String map;
   final String spawn;
   final int open;
   final int closed;
 
-  String get id => 'timed.${rank.name}';
+  final List<GateLocation> pool;
+  final GateFare? guide;
+  final int delay;
+  final int generation;
+
+  String get id => generation == 0
+      ? 'timed.${rank.name}'
+      : 'roam.${rank.name}.$generation.$map.$spawn';
   bool visible(double elapsed) => elapsed % (open + closed) < open;
+
+  TimedEntrance at(GateLocation point, int turn) => TimedEntrance(
+    rank,
+    point.map,
+    point.spawn,
+    open,
+    closed,
+    pool: pool,
+    guide: guide,
+    delay: delay,
+    generation: turn,
+  );
 
   factory TimedEntrance.parse(GateRank? rank, Object? raw) {
     if (rank == null || raw is! Map) throw const FormatException('Invalid entrance.');
@@ -120,7 +229,39 @@ class TimedEntrance {
         closed is! int || closed < 0 || closed > 3600) {
       throw FormatException('Invalid entrance for ${rank.name}');
     }
-    return TimedEntrance(rank, map, spawn, open, closed);
+    final alternatives = raw['alternatives'];
+    if (alternatives == null &&
+        raw['guide'] == null &&
+        raw['delaySeconds'] == null) {
+      return TimedEntrance(rank, map, spawn, open, closed);
+    }
+    final delay = raw['delaySeconds'] ?? 0;
+    if (alternatives is! List ||
+        alternatives.isEmpty ||
+        alternatives.length > 15 ||
+        closed != 0 ||
+        delay is! int ||
+        delay < 0 ||
+        delay > 86400) {
+      throw FormatException('Invalid roaming Gate ${rank.name}');
+    }
+    final pool = [
+      GateLocation.parse(raw),
+      ...alternatives.map(GateLocation.parse),
+    ];
+    if (pool.map((p) => p.key).toSet().length != pool.length) {
+      throw FormatException('Duplicate Gate marker for ${rank.name}');
+    }
+    return TimedEntrance(
+      rank,
+      map,
+      spawn,
+      open,
+      closed,
+      pool: List.unmodifiable(pool),
+      delay: delay,
+      guide: raw['guide'] == null ? null : GateFare.parse(rank, raw['guide']),
+    );
   }
 }
 
@@ -147,8 +288,167 @@ class StoryEvent {
         keys is! int || keys < 0 || keys > 100) {
       throw FormatException('Invalid event: ${message.id}');
     }
-    return StoryEvent(message, trigger, trigger == StoryTrigger.map ? map as String : null,
-        target, gold, keys);
+    return StoryEvent(
+      message,
+      trigger,
+      trigger == StoryTrigger.map ? map as String : null,
+      target,
+      gold,
+      keys,
+    );
+  }
+}
+
+/// A Gate's room order follows its waves. Each spawn doubles as a stable room ID.
+class DungeonRoute {
+  const DungeonRoute({
+    required this.mapId,
+    required this.rooms,
+    required this.checkpointId,
+    required this.bossSpawnId,
+    required this.exitId,
+    this.rescueId,
+    this.scoutId,
+    this.survivorId,
+    this.rescueMessageId,
+  });
+
+  final String mapId;
+  final List<String> rooms;
+  final String checkpointId;
+  final String bossSpawnId;
+  final String exitId;
+  final String? rescueId;
+  final String? scoutId;
+  final String? survivorId;
+  final String? rescueMessageId;
+
+  List<String> get path => [
+    'start',
+    ...rooms,
+    checkpointId,
+    bossSpawnId,
+    exitId,
+  ];
+
+  bool fits(WorldMap map) {
+    if (!map.isDungeon || !map.combat || map.id != mapId) return false;
+    WorldPosition? prior;
+    final positions = <(double, double)>{};
+    for (final id in [...path, ?rescueId]) {
+      final p = map.spawnPoints[id];
+      if (p == null ||
+          !map.canPlaceEntrance(p) ||
+          !map.allowsCombat(p.x, p.y) ||
+          !positions.add((p.x, p.y))) {
+        return false;
+      }
+      if (id == rescueId) prior = map.spawnPoints[checkpointId];
+      if (prior != null && !map.clearCombatPath(prior.x, prior.y, p.x, p.y)) {
+        return false;
+      }
+      prior = p;
+    }
+    return true;
+  }
+
+  static DungeonRoute parse(Map<String, dynamic> gate) {
+    final row = gate['dungeon'];
+    Never invalid() => throw const FormatException('Invalid dungeon route');
+    if (row is! Map<String, dynamic> || gate['entrance'] == null) invalid();
+    String location(Object? value) {
+      if (value is! String || !RegExp(r'^[a-z0-9_]{1,80}$').hasMatch(value)) {
+        invalid();
+      }
+      return value;
+    }
+
+    String? reference(String key) {
+      final value = row[key];
+      if (value == null) return null;
+      if (value is! String ||
+          !RegExp(r'^[a-zA-Z0-9_.-]{1,64}$').hasMatch(value)) {
+        invalid();
+      }
+      return value;
+    }
+
+    final route = DungeonRoute(
+      mapId: location(row['mapId']),
+      rooms: List.unmodifiable(
+        (gate['waves'] as List).map((w) => location(w['spawnId'])),
+      ),
+      checkpointId: location(row['checkpointId']),
+      bossSpawnId: location(row['bossSpawnId']),
+      exitId: location(row['exitId']),
+      rescueId: row['rescueId'] == null ? null : location(row['rescueId']),
+      scoutId: reference('scoutId'),
+      survivorId: reference('survivorId'),
+      rescueMessageId: reference('rescueMessageId'),
+    );
+    final keys = [...route.path, ?route.rescueId];
+    if (keys.toSet().length != keys.length ||
+        (route.rescueId == null &&
+            (route.survivorId != null || route.rescueMessageId != null))) {
+      invalid();
+    }
+    return route;
+  }
+}
+
+class CampDef {
+  const CampDef({
+    required this.id,
+    required this.mapId,
+    required this.spawnId,
+    required this.rank,
+    required this.radius,
+    required this.respawnSeconds,
+    required this.encounter,
+    required this.packSpawns,
+    required this.patrols,
+    required this.clues,
+    this.alarmId,
+    this.reinforcements = 2,
+    this.scoutId,
+  });
+
+  final String id;
+  final String mapId;
+  final String spawnId;
+  final GateRank rank;
+  final double radius;
+  final int respawnSeconds;
+  final EncounterDef encounter;
+  final List<String> packSpawns;
+  final List<String?> patrols;
+  final List<String> clues;
+  final String? alarmId;
+  final int reinforcements;
+  final String? scoutId;
+
+  bool fits(WorldMap map) {
+    if (map.isDungeon || map.id != mapId || !map.combat) return false;
+    final center = map.spawnPoints[spawnId];
+    if (center == null) return false;
+    for (final key in {
+      spawnId,
+      ...packSpawns,
+      ...patrols.whereType<String>(),
+      ?alarmId,
+    }) {
+      final p = map.spawnPoints[key];
+      if (p == null || !map.canPlaceEntrance(p) || !map.allowsCombat(p.x, p.y)) {
+        return false;
+      }
+      final dx = p.x - center.x, dy = p.y - center.y;
+      if (dx * dx + dy * dy > radius * radius) return false;
+    }
+    return clues.isEmpty ||
+        (map.discoveryRadius > 0 &&
+            clues.every(
+              (id) => map.landmarks.any((marker) => marker.id == id),
+            ));
   }
 }
 
@@ -178,6 +478,8 @@ class EngineConfig {
     this.quests = const [],
     this.npcs = const [],
     this.entrances = const [],
+    this.camps = const {},
+    this.dungeons = const {},
     this.events = const [],
     this.hudTheme = HudTheme.standard,
     this.menuOrder = MenuOrder.standard,
@@ -206,6 +508,9 @@ class EngineConfig {
   final List<QuestDef> quests;
   final List<EngineNpc> npcs;
   final List<TimedEntrance> entrances;
+  bool get hasGateJournal => entrances.any((gate) => gate.pool.isNotEmpty);
+  final Map<String, CampDef> camps;
+  final Map<GateRank, DungeonRoute> dungeons;
   final List<StoryEvent> events;
   final HudTheme hudTheme;
   final MenuOrder menuOrder;
@@ -219,36 +524,92 @@ class EngineConfig {
   final bool largeActionLabels;
   final List<EngineSystemMessage> systemMessages;
 
-  bool get requiresBuild16 => encounters.isNotEmpty || towerEncounters.isNotEmpty ||
-      bindings.isNotEmpty || quests.isNotEmpty || npcs.isNotEmpty || hudPreset != 'standard' ||
-      entrances.isNotEmpty || events.isNotEmpty ||
-      hudTheme != HudTheme.standard || menuOrder != MenuOrder.standard ||
-      achievements.isNotEmpty || codex.isNotEmpty || hudAnchors.isNotEmpty || largeActionLabels;
+  bool get requiresBuild17 =>
+      camps.isNotEmpty ||
+      dungeons.isNotEmpty ||
+      quests.any((q) => q.metric == QuestMetric.clearGateRank);
+
+  bool get requiresBuild16 =>
+      encounters.isNotEmpty ||
+      towerEncounters.isNotEmpty ||
+      bindings.isNotEmpty ||
+      quests.isNotEmpty ||
+      npcs.isNotEmpty ||
+      hudPreset != 'standard' ||
+      entrances.isNotEmpty ||
+      events.isNotEmpty ||
+      hudTheme != HudTheme.standard ||
+      menuOrder != MenuOrder.standard ||
+      achievements.isNotEmpty ||
+      codex.isNotEmpty ||
+      hudAnchors.isNotEmpty ||
+      largeActionLabels;
 
   void checkWorld(Map<String, WorldMap> maps) {
     resolveGateQuests(maps);
+    for (final route in dungeons.values) {
+      final map = maps[route.mapId];
+      if (map == null || !route.fits(map)) {
+        throw FormatException(
+          'Invalid or obstructed dungeon route: ${route.mapId}',
+        );
+      }
+    }
+    final centers = <(String, double, double)>{};
+    for (final camp in camps.values) {
+      final map = maps[camp.mapId];
+      if (map == null || !camp.fits(map)) {
+        throw FormatException('Invalid camp location or clue: ${camp.id}');
+      }
+      final p = map.spawnPoints[camp.spawnId]!;
+      if (!centers.add((map.id, p.x, p.y))) {
+        throw FormatException('Overlapping camp centers: ${camp.id}');
+      }
+    }
     for (final event in events) {
-      if (event.map != null && !maps.containsKey(event.map)) {
+      if (event.map != null && maps[event.map]?.isDungeon != false) {
         throw FormatException('Missing story map: ${event.map}');
       }
     }
+    final markers = <(String, WorldPosition, bool)>[];
     for (final gate in entrances) {
       final map = maps[gate.map];
       final point = map?.spawnPoints[gate.spawn];
-      if (map == null || point == null || !map.canPlaceEntrance(point)) {
+      if (map == null ||
+          map.isDungeon ||
+          point == null ||
+          !map.canPlaceEntrance(point)) {
         throw FormatException('Missing or blocked entrance: ${gate.id}');
       }
-      for (final other in entrances) {
-        if (other == gate || other.map != gate.map) continue;
-        final p = map.spawnPoints[other.spawn];
-        if (p != null && p.x == point.x && p.y == point.y) {
-          throw FormatException('Overlapping entrances: ${gate.id}');
+      final roaming = gate.pool.isNotEmpty;
+      final locations = roaming
+          ? gate.pool
+          : [GateLocation(gate.map, gate.spawn, 1, gate.spawn)];
+      for (final location in locations) {
+        final region = maps[location.map];
+        if (roaming && !location.fits(region)) {
+          throw FormatException('Unsafe Gate marker: ${location.key}');
         }
+        final pos = region!.spawnPoints[location.spawn]!;
+        for (final (mapId, other, moving) in markers) {
+          if (location.map != mapId) continue;
+          final dx = pos.x - other.x, dy = pos.y - other.y;
+          if (dx * dx + dy * dy <= (roaming || moving ? 16 : 0)) {
+            throw FormatException('Overlapping entrances: ${gate.id}');
+          }
+        }
+        markers.add((location.map, pos, roaming));
       }
     }
     for (final npc in npcs) {
-      if (maps[npc.map]?.spawnPoints.containsKey(npc.spawn) != true) {
+      final map = maps[npc.map];
+      final spawn = map?.spawnPoints[npc.spawn];
+      if (map == null || map.isDungeon || spawn == null) {
         throw FormatException('Missing NPC spawn: ${npc.map} / ${npc.spawn}');
+      }
+      if (entrances.any((gate) => gate.guide?.npcId == npc.prefab.id) &&
+          !map.canPlaceEntrance(spawn)) {
+        throw FormatException('Blocked city guide: ${npc.prefab.id}');
       }
     }
   }
@@ -540,6 +901,7 @@ class EngineConfig {
     final waves = <GateRank, List<EngineWaveDef>>{};
     final entrances = <TimedEntrance>[];
     final encounters = <GateRank, EncounterDef>{};
+    final dungeons = <GateRank, DungeonRoute>{};
     final tower = <GateRank, EncounterDef>{};
     final rawWaves = decoded['waves'];
     if (rawWaves is Map<String, dynamic>) {
@@ -554,6 +916,9 @@ class EngineConfig {
           if (rank == null) throw FormatException('Unknown rank: ${entry.key}');
           final encounter = _encounter(entry.key, gateObj, prefabs);
           if (gateObj['enabled'] == true) encounters[rank] = encounter;
+          if (gateObj['enabled'] == true && gateObj['dungeon'] != null) {
+            dungeons[rank] = DungeonRoute.parse(gateObj);
+          }
           if (gateObj['tower'] == true) tower[rank] = encounter;
         }
         if (rank == null) continue;
@@ -668,8 +1033,59 @@ class EngineConfig {
           message.length != 1) {
         throw FormatException('Invalid NPC: ${prefab.id}');
       }
-      npcs.add(EngineNpc(prefab, map, spawn, message.single,
-          _optDouble(source['talkRadius'], 0.5, 10, 'talkRadius') ?? 2));
+      npcs.add(
+        EngineNpc(
+          prefab,
+          map,
+          spawn,
+          message.single,
+          _optDouble(source['talkRadius'], 0.5, 10, 'talkRadius') ?? 2,
+        ),
+      );
+    }
+    final camps = _parseCamps(decoded['camps'], prefabs, npcs);
+    final survivors = <String>{};
+    final maps = <String>{};
+    for (final route in dungeons.values) {
+      if (!maps.add(route.mapId) ||
+          (route.survivorId != null && !survivors.add(route.survivorId!)) ||
+          [route.scoutId, route.survivorId].whereType<String>().any(
+            (id) => !npcs.any((n) => n.prefab.id == id),
+          ) ||
+          (route.rescueMessageId != null &&
+              messages.where((m) => m.id == route.rescueMessageId).length !=
+                  1)) {
+        throw FormatException('Invalid dungeon references: ${route.mapId}');
+      }
+    }
+    if (dungeons.values.any((d) => survivors.contains(d.scoutId)) ||
+        camps.values.any((c) => survivors.contains(c.scoutId))) {
+      throw const FormatException(
+        'A quest giver must be visible before rescue.',
+      );
+    }
+    for (final gate in entrances.where((entry) => entry.pool.isNotEmpty)) {
+      if (!dungeons.containsKey(gate.rank)) {
+        throw const FormatException('A roaming Gate requires a dungeon.');
+      }
+      final guide = gate.guide;
+      if (guide != null &&
+          (survivors.contains(guide.npcId) ||
+              !npcs.any(
+                (n) => n.map == cityMapId && n.prefab.id == guide.npcId,
+              ))) {
+        throw FormatException('Missing city guide: ${guide.npcId}');
+      }
+    }
+    final quests = _parseQuests(decoded['quests'] ?? const [], messages, camps);
+    for (final q in quests.where(
+      (q) => q.metric == QuestMetric.reportDungeon,
+    )) {
+      if (dungeons[q.gateRank]?.scoutId == null ||
+          q.messageId == null ||
+          q.target != 1) {
+        throw FormatException('Invalid dungeon report: ${q.id}');
+      }
     }
     return EngineConfig(
       schemaVersion: schemaVersion,
@@ -686,16 +1102,102 @@ class EngineConfig {
       hudTheme: hudTheme,
       menuOrder: menuOrder,
       entrances: List.unmodifiable(entrances),
+      camps: camps,
+      dungeons: Map.unmodifiable(dungeons),
       events: List.unmodifiable(events),
       hudPreset: hudPreset,
       hudAnchors: Map.unmodifiable(anchors),
       largeActionLabels: largeLabels,
-      quests: _parseQuests(decoded['quests'] ?? const [], messages),
+      quests: quests,
       systemMessages: List.unmodifiable(messages),
     );
   }
 
-  static List<QuestDef> _parseQuests(List rows, List<EngineSystemMessage> messages) {
+  static Map<String, CampDef> _parseCamps(
+    Object? raw,
+    Map<String, EnginePrefabDef> prefabs,
+    List<EngineNpc> npcs,
+  ) {
+    if (raw == null) return const {};
+    if (raw is! Map<String, dynamic> || raw.length > 64) {
+      throw const FormatException('Invalid camp table');
+    }
+    final result = <String, CampDef>{};
+    for (final entry in raw.entries) {
+      final id = entry.key;
+      final row = entry.value;
+      Never invalid() => throw FormatException('Invalid camp: $id');
+      if (!RegExp(r'^[a-z][a-z0-9_]{0,47}$').hasMatch(id) ||
+          row is! Map<String, dynamic> ||
+          row['enabled'] is! bool) {
+        invalid();
+      }
+      if (row['enabled'] != true) continue;
+      String location(Object? value) {
+        if (value is! String || !RegExp(r'^[a-z0-9_]{1,80}$').hasMatch(value)) {
+          invalid();
+        }
+        return value;
+      }
+
+      final rank = GateRank.values.asNameMap()[row['rank'] ?? 'e'];
+      final seconds = row['respawnSeconds'] ?? 120;
+      final extra = row['reinforcements'] ?? 2;
+      final scout = row['scoutId'];
+      if (extra is! int ||
+          extra < 1 ||
+          extra > 6 ||
+          (scout != null && !npcs.any((npc) => npc.prefab.id == scout))) {
+        invalid();
+      }
+      final clues = row['clues'] ?? const [];
+      if (rank == null ||
+          seconds is! int ||
+          seconds < 1 ||
+          seconds > 86400 ||
+          clues is! List ||
+          clues.length > 8 ||
+          clues.toSet().length != clues.length ||
+          clues.any(
+            (id) =>
+                id is! String ||
+                !RegExp(r'^landmark_[1-9][0-9]{0,5}$').hasMatch(id),
+          )) {
+        invalid();
+      }
+      final encounter = _encounter(id, row, prefabs);
+      final waves = row['waves'] as List;
+      final center = location(row['spawnId']);
+      result[id] = CampDef(
+        id: id,
+        mapId: location(row['mapId']),
+        spawnId: center,
+        rank: rank,
+        radius: _optDouble(row['radius'], 3, 48, 'radius') ?? 10,
+        respawnSeconds: seconds,
+        encounter: encounter,
+        packSpawns: List.unmodifiable(
+          waves.map((w) => location(w['spawnId'] ?? center)),
+        ),
+        patrols: List.unmodifiable(
+          waves.map(
+            (w) => w['patrolId'] == null ? null : location(w['patrolId']),
+          ),
+        ),
+        alarmId: row['alarmId'] == null ? null : location(row['alarmId']),
+        reinforcements: extra,
+        scoutId: scout as String?,
+        clues: List.unmodifiable(clues.cast<String>()),
+      );
+    }
+    return Map.unmodifiable(result);
+  }
+
+  static List<QuestDef> _parseQuests(
+    List rows,
+    List<EngineSystemMessage> messages,
+    Map<String, CampDef> camps,
+  ) {
     final quests = <QuestDef>[];
     final ids = <String>{};
     final identifier = RegExp(r'^[A-Za-z0-9_.-]{1,64}$');
@@ -708,19 +1210,32 @@ class EngineConfig {
         if (value is! String || !identifier.hasMatch(value)) invalid(key);
         return value;
       }
+
       String text(String key, int limit) {
         final value = row[key];
         if (value is! String || value.trim().isEmpty || value.length > limit) invalid(key);
         return value.trim();
       }
+
       int amount(String key, int limit, {int min = 0}) {
         final value = row[key] ?? 0;
         if (value is! int || value < min || value > limit) invalid(key);
         return value;
       }
+
       final id = name('id');
       final metric = QuestMetric.values.asNameMap()[row['metric']];
       if (metric == null) invalid('metric');
+      GateRank? rank;
+      if (metric == QuestMetric.clearGateRank ||
+          metric == QuestMetric.reportDungeon) {
+        rank = GateRank.values.asNameMap()[row['gateRank']];
+        if (rank == null) invalid('gateRank');
+      }
+      final camp = metric == QuestMetric.clearCamp
+          ? camps[row['campId']]
+          : null;
+      if (metric == QuestMetric.clearCamp && camp == null) invalid('campId');
       if (quests.length >= 64 || !ids.add(id)) invalid('id');
       final message = row['messageId'] == null ? null : name('messageId');
       if (message != null && messages.where((m) => m.id == message).length != 1) {
@@ -733,26 +1248,32 @@ class EngineConfig {
           (group == null || q.choiceGroup != group))) {
         invalid('requiresQuest');
       }
-      quests.add(QuestDef(
-        id: 'studio.$id',
-        code: '+${quests.length + 1}',
-        titleEn: text('titleEn', 64),
-        titleAr: text('titleAr', 64),
-        objectiveEn: text('objectiveEn', 160),
-        objectiveAr: text('objectiveAr', 160),
-        metric: metric,
-        target: amount('targetCount', 1000, min: 1),
-        rewardGold: amount('rewardGold', 1000000),
-        rewardShards: amount('rewardShards', 10000),
-        rewardKeys: amount('rewardKeys', 100),
-        rewardCrystals: 0,
-        rewardSilver: 0,
-        rewardXp: 0,
-        messageId: message,
-        revealGate: _text(row, 'revealGate'),
-        requiresQuest: requiredId == null ? null : 'studio.$requiredId',
-        choiceGroup: group,
-      ));
+      quests.add(
+        QuestDef(
+          id: 'studio.$id',
+          code: '+${quests.length + 1}',
+          titleEn: text('titleEn', 64),
+          titleAr: text('titleAr', 64),
+          objectiveEn: text('objectiveEn', 160),
+          objectiveAr: text('objectiveAr', 160),
+          metric: metric,
+          gateRank: rank,
+          campId: camp?.id,
+          target: camp == null
+              ? amount('targetCount', 1000, min: 1)
+              : camp.clues.length + 1,
+          rewardGold: amount('rewardGold', 1000000),
+          rewardShards: amount('rewardShards', 10000),
+          rewardKeys: amount('rewardKeys', 100),
+          rewardCrystals: 0,
+          rewardSilver: 0,
+          rewardXp: 0,
+          messageId: message,
+          revealGate: _text(row, 'revealGate'),
+          requiresQuest: requiredId == null ? null : 'studio.$requiredId',
+          choiceGroup: group,
+        ),
+      );
     }
     return List.unmodifiable(quests);
   }
