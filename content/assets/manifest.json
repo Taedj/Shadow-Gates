@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 67,
+  "revision": 68,
   "assets": {
     "char.hunter.novice": {
       "file": "content/assets/files/char.hunter.novice.9051ce9aad35c5086753e4293da8e3b9cb59a22a5931f138167c2b894d8461dd.png",
@@ -715,6 +715,15 @@
       },
       "sha256": "ba698ca10527ff2e139708fdb2810ece51fd1a49f6c749a5a13a97452c8233e7",
       "updatedAt": "2026-12-29T18:55:01.125Z"
+    },
+    "world.dungeon_e.bg": {
+      "file": "content/assets/files/world.dungeon_e.bg.7ff6a92041871c816ab535775ded4e0824aae77d3be1dd9c32389031de507faf.webp",
+      "bytes": 1179218,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "scale": 1,
+      "sha256": "7ff6a92041871c816ab535775ded4e0824aae77d3be1dd9c32389031de507faf",
+      "updatedAt": "2026-12-31T14:54:44.988Z"
     }
   }
 }
