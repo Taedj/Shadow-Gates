@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 1,
+  "revision": 2,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -88,68 +88,10 @@
         0.7,
         0.35
       ],
-      "waves": [
-        {
-          "enemies": [
-            {
-              "id": "goblin",
-              "count": 4
-            }
-          ],
-          "eliteCount": 0,
-          "miniBossId": "",
-          "maxAlive": 8,
-          "spawnId": "room_1"
-        },
-        {
-          "enemies": [
-            {
-              "id": "goblin",
-              "count": 3
-            },
-            {
-              "id": "archer",
-              "count": 2
-            }
-          ],
-          "eliteCount": 1,
-          "miniBossId": "",
-          "maxAlive": 8,
-          "spawnId": "room_2"
-        },
-        {
-          "enemies": [
-            {
-              "id": "brute",
-              "count": 2
-            },
-            {
-              "id": "archer",
-              "count": 2
-            }
-          ],
-          "eliteCount": 1,
-          "miniBossId": "",
-          "maxAlive": 8
-        },
-        {
-          "enemies": [
-            {
-              "id": "goblin",
-              "count": 2
-            }
-          ],
-          "eliteCount": 0,
-          "miniBossId": "boss",
-          "maxAlive": 6
-        }
-      ],
-      "dungeon": {
-        "mapId": "dungeon_e",
-        "checkpointId": "checkpoint",
-        "bossSpawnId": "boss",
-        "exitId": "exit"
-      }
+      "waves": [],
+      "enabled": false,
+      "tower": false,
+      "layoutSeed": 0
     },
     "d": {
       "bossId": "enemy.boss",
@@ -228,50 +170,10 @@
       "bodyAr": "استيقظ حاكم الزنزانة! راقب الأرض لتفادي حلقات الضربات الحمراء."
     }
   ],
-  "quests": [
-    {
-      "id": "q_gather_storm",
-      "metric": "clearGates",
-      "titleEn": "Gather Before the Storm",
-      "titleAr": "الاستعداد قبل العاصفة",
-      "objectiveEn": "Clear 2 Gates",
-      "objectiveAr": "أنهِ بوابتين",
-      "targetCount": 2,
-      "rewardGold": 500,
-      "rewardShards": 15,
-      "rewardKeys": 2,
-      "enabled": false,
-      "messageId": "msg_prologue"
-    }
-  ],
+  "quests": [],
   "hudPreset": "standard",
   "hudTheme": "standard",
   "menuOrder": "progression",
   "largeActionLabels": false,
-  "camps": {
-    "camp_62ab5d9e": {
-      "enabled": false,
-      "mapId": "wilderness_north",
-      "spawnId": "",
-      "radius": 10,
-      "respawnSeconds": 120,
-      "rank": "e",
-      "clues": [],
-      "bossId": "boss",
-      "bossPhases": [
-        0.5
-      ],
-      "waves": [
-        {
-          "enemies": [
-            {
-              "id": "goblin",
-              "count": 2
-            }
-          ],
-          "maxAlive": 2
-        }
-      ]
-    }
-  }
+  "camps": {}
 }
