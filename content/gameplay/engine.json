@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 10,
+  "revision": 11,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -194,12 +194,7 @@
           "maxAlive": 8
         }
       ],
-      "dungeon": {
-        "mapId": "dungeon_e",
-        "checkpointId": "checkpoint",
-        "bossSpawnId": "boss",
-        "exitId": "exit"
-      }
+      "enabled": true
     }
   },
   "systemMessages": [
