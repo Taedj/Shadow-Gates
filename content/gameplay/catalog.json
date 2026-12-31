@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "gates": {
+    "e": {
+      "label": "E",
+      "unlockLevel": 0,
+      "prevClears": 0,
+      "waves": 4,
+      "mythicPct": 0
+    },
+    "d": {
+      "label": "D",
+      "unlockLevel": 10,
+      "prevClears": 10,
+      "waves": 4,
+      "mythicPct": 0
+    },
+    "c": {
+      "label": "C",
+      "unlockLevel": 22,
+      "prevClears": 15,
+      "waves": 5,
+      "mythicPct": 0.05
+    },
+    "b": {
+      "label": "B",
+      "unlockLevel": 36,
+      "prevClears": 20,
+      "waves": 5,
+      "mythicPct": 0.2
+    },
+    "a": {
+      "label": "A",
+      "unlockLevel": 52,
+      "prevClears": 25,
+      "waves": 6,
+      "mythicPct": 0.7
+    },
+    "s": {
+      "label": "S",
+      "unlockLevel": 68,
+      "prevClears": 30,
+      "waves": 6,
+      "mythicPct": 3
+    },
+    "red": {
+      "label": "RED",
+      "unlockLevel": 85,
+      "prevClears": 25,
+      "waves": 7,
+      "mythicPct": 9
+    }
+  },
+  "enemies": {
+    "goblin": {
+      "type": "swarm",
+      "baseHp": 58,
+      "baseDmg": 11,
+      "speed": 2.45
+    },
+    "archer": {
+      "type": "ranged",
+      "baseHp": 48,
+      "baseDmg": 14,
+      "speed": 2.1
+    },
+    "brute": {
+      "type": "tank",
+      "baseHp": 125,
+      "baseDmg": 20,
+      "speed": 1.75
+    },
+    "spider": {
+      "type": "swarm",
+      "baseHp": 68,
+      "baseDmg": 13,
+      "speed": 2.95
+    },
+    "serpent": {
+      "type": "assassin",
+      "baseHp": 84,
+      "baseDmg": 18,
+      "speed": 2.85
+    },
+    "frostElf": {
+      "type": "ranged",
+      "baseHp": 145,
+      "baseDmg": 24,
+      "speed": 2.55
+    },
+    "wisp": {
+      "type": "caster",
+      "baseHp": 78,
+      "baseDmg": 21,
+      "speed": 2.4
+    },
+    "wolf": {
+      "type": "assassin",
+      "baseHp": 110,
+      "baseDmg": 22,
+      "speed": 3.25
+    },
+    "golem": {
+      "type": "tank",
+      "baseHp": 230,
+      "baseDmg": 28,
+      "speed": 1.5
+    },
+    "wraith": {
+      "type": "caster",
+      "baseHp": 140,
+      "baseDmg": 30,
+      "speed": 2.5
+    },
+    "boss": {
+      "type": "bruiserBoss",
+      "baseHp": 480,
+      "baseDmg": 34,
+      "speed": 2.05
+    }
+  },
+  "dropOdds": {
+    "e": {
+      "common": 68,
+      "uncommon": 26,
+      "rare": 5.5,
+      "epic": 0.48,
+      "legendary": 0.02,
+      "mythic": 0
+    },
+    "d": {
+      "common": 54,
+      "uncommon": 32,
+      "rare": 12,
+      "epic": 1.9,
+      "legendary": 0.1,
+      "mythic": 0
+    },
+    "c": {
+      "common": 38,
+      "uncommon": 36,
+      "rare": 20,
+      "epic": 5.4,
+      "legendary": 0.55,
+      "mythic": 0.05
+    },
+    "b": {
+      "common": 24,
+      "uncommon": 32,
+      "rare": 29,
+      "epic": 12.5,
+      "legendary": 2.3,
+      "mythic": 0.2
+    },
+    "a": {
+      "common": 14,
+      "uncommon": 24,
+      "rare": 32,
+      "epic": 22.5,
+      "legendary": 6.8,
+      "mythic": 0.7
+    },
+    "s": {
+      "common": 6,
+      "uncommon": 14,
+      "rare": 28,
+      "epic": 32,
+      "legendary": 17,
+      "mythic": 3
+    },
+    "red": {
+      "common": 0,
+      "uncommon": 8,
+      "rare": 20,
+      "epic": 36,
+      "legendary": 27,
+      "mythic": 9
+    }
+  },
+  "forge": {
+    "rare": {
+      "shards": 25,
+      "gold": 600
+    },
+    "epic": {
+      "shards": 85,
+      "gold": 2800
+    },
+    "legendary": {
+      "shards": 280,
+      "gold": 11000
+    },
+    "mythic": {
+      "shards": 800,
+      "gold": 35000
+    }
+  },
+  "skills": {
+    "bladeMastery": {
+      "maxRank": 10,
+      "perRankPct": 2.5
+    },
+    "shadowSwiftness": {
+      "maxRank": 10,
+      "perRankPct": 1.5
+    },
+    "ironVitality": {
+      "maxRank": 10,
+      "perRankPct": 3
+    },
+    "arcaneSurge": {
+      "maxRank": 10,
+      "perRankPct": 3
+    },
+    "monarchWill": {
+      "maxRank": 10,
+      "perRankPct": 3
+    },
+    "fortuneEye": {
+      "maxRank": 10,
+      "perRankPct": 1.2
+    }
+  },
+  "classDesigns": {},
+  "gearSets": {},
+  "gearDesigns": {}
+}
