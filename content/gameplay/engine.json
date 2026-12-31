@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 9,
+  "revision": 10,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -37,6 +37,25 @@
       "speed": 2.05,
       "vfxSlot": "vfx.boss_enrage",
       "sfxClip": "domain"
+    },
+    "enemy.custom_4": {
+      "kind": "boss",
+      "labelEn": "New Monster",
+      "labelAr": "وحش جديد",
+      "assetSlot": "enemy.custom_4",
+      "hitboxRadius": 0.45,
+      "baseHp": 90,
+      "baseDmg": 14,
+      "speed": 2.6,
+      "vfxSlot": "vfx.hit_spark",
+      "sfxClip": "crit",
+      "inherits": "enemy.boss",
+      "behavior": "boss",
+      "retired": false
+    },
+    "enemy.custom_4_variant": {
+      "kind": "boss",
+      "inherits": "enemy.custom_4"
     }
   },
   "skills": {
@@ -120,13 +139,7 @@
       ],
       "enabled": false,
       "tower": false,
-      "layoutSeed": 0,
-      "dungeon": {
-        "mapId": "dungeon_e",
-        "checkpointId": "checkpoint",
-        "bossSpawnId": "boss",
-        "exitId": "exit"
-      }
+      "layoutSeed": 0
     },
     "d": {
       "bossId": "enemy.boss",
