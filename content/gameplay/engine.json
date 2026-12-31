@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "prefabs": {
+    "char.hunter.novice": {
+      "kind": "hunter",
+      "labelEn": "Hunter: Novice",
+      "labelAr": "صياد: مبتدئ",
+      "assetSlot": "char.hunter.novice",
+      "hitboxRadius": 0.45,
+      "baseHp": 120,
+      "baseDmg": 18,
+      "speed": 5.2,
+      "vfxSlot": "vfx.slash_arc",
+      "sfxClip": "slash"
+    },
+    "enemy.goblin": {
+      "kind": "monster",
+      "labelEn": "Goblin Stalker",
+      "labelAr": "غوبلن متسلل",
+      "assetSlot": "enemy.goblin",
+      "hitboxRadius": 0.42,
+      "baseHp": 58,
+      "baseDmg": 11,
+      "speed": 2.45,
+      "vfxSlot": "vfx.hit_spark",
+      "sfxClip": "crit"
+    },
+    "enemy.boss": {
+      "kind": "boss",
+      "labelEn": "Gate Sovereign",
+      "labelAr": "سيد البوابة",
+      "assetSlot": "enemy.boss",
+      "hitboxRadius": 0.85,
+      "baseHp": 480,
+      "baseDmg": 34,
+      "speed": 2.05,
+      "vfxSlot": "vfx.boss_enrage",
+      "sfxClip": "domain"
+    }
+  },
+  "skills": {
+    "skill_slash": {
+      "labelEn": "Ruler Slash",
+      "labelAr": "ضربة الحاكم",
+      "cooldown": 0.45,
+      "range": 2.55,
+      "damagePct": 115,
+      "animState": "skill_slash",
+      "vfxSlot": "vfx.slash_arc",
+      "sfxClip": "slash"
+    },
+    "skill_dash": {
+      "labelEn": "Shadow Step",
+      "labelAr": "خطوة الظل",
+      "cooldown": 1.6,
+      "range": 4,
+      "damagePct": 0,
+      "animState": "dash",
+      "vfxSlot": "vfx.dash_trail",
+      "sfxClip": "dash"
+    },
+    "skill_storm": {
+      "labelEn": "Dagger Storm",
+      "labelAr": "عاصفة الخناجر",
+      "cooldown": 4.5,
+      "range": 8,
+      "damagePct": 72,
+      "animState": "skill_storm",
+      "vfxSlot": "vfx.dagger_storm",
+      "sfxClip": "crit"
+    },
+    "skill_domain": {
+      "labelEn": "Monarch Domain",
+      "labelAr": "نطاق الملك",
+      "cooldown": 9,
+      "range": 5.5,
+      "damagePct": 185,
+      "animState": "skill_domain",
+      "vfxSlot": "vfx.monarch_domain",
+      "sfxClip": "domain"
+    }
+  },
+  "waves": {
+    "e": {
+      "bossId": "enemy.boss",
+      "bossPhases": [
+        0.7,
+        0.35
+      ],
+      "waves": [
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 4
+            }
+          ],
+          "eliteCount": 0,
+          "miniBossId": "",
+          "maxAlive": 8,
+          "spawnId": "room_1"
+        },
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 3
+            },
+            {
+              "id": "archer",
+              "count": 2
+            }
+          ],
+          "eliteCount": 1,
+          "miniBossId": "",
+          "maxAlive": 8,
+          "spawnId": "room_2"
+        },
+        {
+          "enemies": [
+            {
+              "id": "brute",
+              "count": 2
+            },
+            {
+              "id": "archer",
+              "count": 2
+            }
+          ],
+          "eliteCount": 1,
+          "miniBossId": "",
+          "maxAlive": 8
+        },
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 2
+            }
+          ],
+          "eliteCount": 0,
+          "miniBossId": "boss",
+          "maxAlive": 6
+        }
+      ],
+      "dungeon": {
+        "mapId": "dungeon_e",
+        "checkpointId": "checkpoint",
+        "bossSpawnId": "boss",
+        "exitId": "exit"
+      }
+    },
+    "d": {
+      "bossId": "enemy.boss",
+      "bossPhases": [
+        0.65,
+        0.3
+      ],
+      "waves": [
+        {
+          "enemies": [
+            {
+              "id": "spider",
+              "count": 5
+            }
+          ],
+          "eliteCount": 1,
+          "miniBossId": "",
+          "maxAlive": 10
+        },
+        {
+          "enemies": [
+            {
+              "id": "spider",
+              "count": 4
+            },
+            {
+              "id": "archer",
+              "count": 2
+            }
+          ],
+          "eliteCount": 1,
+          "miniBossId": "",
+          "maxAlive": 10
+        }
+      ]
+    },
+    "red": {
+      "bossId": "enemy.boss",
+      "bossPhases": [
+        0.5
+      ],
+      "waves": [
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 3
+            }
+          ],
+          "eliteCount": 0,
+          "miniBossId": "",
+          "maxAlive": 8
+        }
+      ],
+      "dungeon": {
+        "mapId": "dungeon_e",
+        "checkpointId": "checkpoint",
+        "bossSpawnId": "boss",
+        "exitId": "exit"
+      }
+    }
+  },
+  "systemMessages": [
+    {
+      "id": "msg_prologue",
+      "titleEn": "PROLOGUE :: AWAKENING",
+      "titleAr": "التمهيد :: اليقظة",
+      "bodyEn": "Clear the E-Rank Goblin Gate to awaken your power.",
+      "bodyAr": "طهّر بوابة الغوبلن رتبة E لإيقاظ قوتك."
+    },
+    {
+      "id": "msg_boss_enrage",
+      "titleEn": "ACT I :: GATE SOVEREIGN",
+      "titleAr": "الفصل الأول :: سيد البوابة",
+      "bodyEn": "The dungeon ruler awakens! Watch the ground for red slam rings.",
+      "bodyAr": "استيقظ حاكم الزنزانة! راقب الأرض لتفادي حلقات الضربات الحمراء."
+    }
+  ],
+  "quests": [
+    {
+      "id": "q_gather_storm",
+      "metric": "clearGates",
+      "titleEn": "Gather Before the Storm",
+      "titleAr": "الاستعداد قبل العاصفة",
+      "objectiveEn": "Clear 2 Gates",
+      "objectiveAr": "أنهِ بوابتين",
+      "targetCount": 2,
+      "rewardGold": 500,
+      "rewardShards": 15,
+      "rewardKeys": 2,
+      "enabled": false,
+      "messageId": "msg_prologue"
+    }
+  ],
+  "hudPreset": "standard",
+  "hudTheme": "standard",
+  "menuOrder": "progression",
+  "largeActionLabels": false,
+  "camps": {
+    "camp_62ab5d9e": {
+      "enabled": false,
+      "mapId": "wilderness_north",
+      "spawnId": "",
+      "radius": 10,
+      "respawnSeconds": 120,
+      "rank": "e",
+      "clues": [],
+      "bossId": "boss",
+      "bossPhases": [
+        0.5
+      ],
+      "waves": [
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 2
+            }
+          ],
+          "maxAlive": 2
+        }
+      ]
+    }
+  }
+}
