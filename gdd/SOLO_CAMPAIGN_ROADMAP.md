@@ -1,6 +1,6 @@
 # Shadow Gates solo campaign and Builder roadmap
 
-**P0–P3 · Unit-Tested locally** · 31 December 2026. The [private world](../test/fixtures/solo_campaign/content/maps/world.json) now reaches Shadow Forest through Watch Pass. P4 covers the first forest choices and C route so far. The minimum target is build 17. Hosted and Android checks are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest)
+**P0–P5 · Unit-Tested locally** · 31 December 2026. The [private world](../test/fixtures/solo_campaign/content/maps/world.json) contains five overworld regions, seven walkable Gate dungeons and one Tower arena. Three fresh profiles cleared Red with zero Tower floors, including one through exploration with zero quest claims. The private package requires build 18+. Hosted rollout and P6 hardware acceptance are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect)
 
 This roadmap covers the opening Fracture saga. The [long-form plan](SOLO_CAMPAIGNS_AND_PROGRESSION.md) expands it to 12 central and 24 regional campaigns, progression through free exploration and a shared difficulty and loot budget.
 
@@ -14,7 +14,7 @@ Start in Main City. Walk straight out of town or take a contract from someone in
 
 ## What the current project can support
 
-The baseline is the build 16 source on `main` at `792e40b` and world revision 92 in the checkout. Hosted rollout and Android acceptance have their own evidence in the tracker. [World data](../content/maps/world.json) · [Current Builder controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
+The P5 baseline is `main` at `142b62f` with world 92, manifest 69, catalog 1 and engine 11. The table describes the original starting point. Hosted rollout and Android acceptance have their own evidence in the tracker. [World data](../content/maps/world.json) · [Current Builder controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
 
 | Existing starting point | Proposed work |
 | --- | --- |
@@ -97,6 +97,8 @@ Use one encounter definition for monsters, phases, spawn limits and loot referen
 
 ## Infinite Abyss Tower
 
+**P5 pilot · Unit-Tested** · The private rules cover 1–5, 6–15 and 16 onward. An exact floor 30 uses the Chamber of the Lens. The Builder resolves the selected encounter, map, base multipliers and rewards for a test floor. The table below describes longer-term content goals. Independent per-floor monster presets, custom affix rotations, lighting and audio overrides, guaranteed gear, first-clear chests and editable retry policies remain `Pending`. [Current controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
+
 Keep short, wave-based arena fights and the existing current and best floor records. Give the author a floor list, an arena preview and a test-floor input. Store Tower settings separately from Gate rank defaults so the same monster can be tuned for a single floor without changing its campaign encounters.
 
 | Illustrative floors | Arena and enemies | Difficulty and loot |
@@ -143,8 +145,8 @@ P0–P2 form the first playable chapter in a private test world. P3 depends on a
 | **P1 · The Missing Patrol** | `Unit-Tested` · Scout dialogue, three proximity clues, three packs, captain, quest tracker and camp editor. The badge is recorded on defeat of the captain, including an early clear. | Fresh-save frontal and silent approaches, unrelated kills, one claim, defeat, retreat, timers, replay and reload passed locally. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#bell-camp) |
 | **P2 · First walkable dungeon** | `Unit-Tested` · Ridge Hollow, two rooms, optional rescue, checkpoint, Warchief, physical exit, report and room editor. | Both reports, free exploration, simulated backgrounding, paid retries, stale revisions and one payout passed. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#ridge-hollow) |
 | **P3 · Gate discovery and guide** | `Unit-Tested` · Journal, one persisted Gate per configured rank, weighted rotation, delayed replacement, guide fares and physical entry. | Same-map and cross-map clears, blocked landings, stale quotes, locked ranks, insufficient funds and recovery passed. [Results](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest) |
-| **P4 · Regional campaign** | `Unit-Tested` · Web Camp, D clear credit, two crossings and the C route. `Pending` · Sahara, B and A routes, optional bosses, authored loot and regional progression. | Forest tests use qualified profiles. Verify fresh progression, exploration rank trials, optional encounters, repeat yields and both Sahara routes next. |
-| **P5 · Tower authoring and endgame** | Complete the Tower editor and S and Red dungeons. Resolve the Architect story. Switch campaign access to physical Gates for every rank. | Build an arena and tune three bands entirely in Builder. Test a high floor, defeat, retreat and rewards. Verify Red access through the story and through field trials on separate saves with zero Tower floors. Verify every unlocked rank is reachable and menu entry fails. |
+| **P4 · Regional campaign** | `Unit-Tested` · Forest crossings, Sahara wells, beacons, B and A routes, optional Glassmaker, field trials and Caravan Guard gear. | Fresh free exploration and both caravan choices reached A. Repeated clears, rollback and guide travel passed. Duration and long-term balance are `Pending`. [Results](../audit/BUILDER_PIPELINE_REVIEW.md#the-buried-road) |
+| **P5 · Tower authoring and endgame** | `Unit-Tested` · Three bands, single-floor exceptions, Scene arenas, separate difficulty and reward limits, S and Red dungeons, two memorial choices and seven physical Gates. | Builder arena creation and reopen, floor 1,000, defeat, retreat, payouts, blocked menu requests and both ways to Red passed locally. [Evidence and remaining controls](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect) |
 | **P6 · Android campaign acceptance** | Polish touch UX, navigation, pacing and drops. Profile populated maps and large sheets on authorized hardware. | Upgrade over a saved game, play the campaign, check Arabic RTL and English LTR at 844×390 and 1280×720, interrupt a download, load offline, resume a dungeon, roll back content and retain progress. |
 
 ## Save, offline and publishing contract

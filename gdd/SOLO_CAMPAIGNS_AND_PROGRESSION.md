@@ -1,6 +1,6 @@
 # Shadow Gates · Long-form solo campaigns, exploration and progression
 
-**Campaigns · Planned.** This expands the four chapters in the [solo campaign and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) into the opening saga of a longer Android game. Content counts, hours and balance targets await playtesting. The private fixture reaches the first Black Canopy branch. One length of recovered rope repairs the west ferry or east bridge. Either repair awards two shards. Both banks and the ledger report remain available to explorers. [Local evidence](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest)
+**Campaigns · Planned** · The [private pilot](SOLO_CAMPAIGN_ROADMAP.md) reaches both endings of the Architect story and supports an independent route to Red. The full 12 central and 24 regional campaigns, duration and balance targets remain long-term work. [Local evidence](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect)
 
 [12 central campaigns](#twelve-campaigns-across-three-sagas) · [24 regional campaigns](#twenty-four-independent-regional-campaigns) · [Free exploration](#free-exploration-and-its-own-progression) · [XP and keys](#xp-and-key-budget-for-the-opening-saga) · [Evolution and loot](#character-growth-and-equipment-balance) · [Builder](#builder-changes-and-acceptance)
 
@@ -92,6 +92,8 @@ Give each regional campaign a beginning, a reversal, a playable consequence and 
 **Shared evidence.** On visiting a landmark, solving a site or defeating a required boss, save a stable objective ID and the result. A later quest can credit the result once or point to a recoverable clue if the world changed. Story decisions still require the player to make the choice. On an isolated profile, verify progress through every rank with zero accepted narrative quests and zero Tower floors.
 
 ### XP and key budget for the opening saga
+
+**P5 · Unit-Tested pilot** · The private campaign pairs Ridge Hollow with Bell Camp, Webbed Cellar with Web Camp, Sunken Sluice with Dry Well Camp and Frozen Aqueduct with Beacon Watch. For S, pair Twin Furnaces with False Patrol or Nura’s chart report. For Red, pair Shadow Citadel with Three Signals or Ilyas’s lens report. The camp route requires all assigned clues. Each trial pays once up to the next level threshold. The tests accelerate E–Red progression. The intended hours require additional activities, XP distribution and playtesting. [Tests](../test/regional_campaign_test.dart)
 
 The current simulation starts at level 0, charges 180 XP to reach level 1 and then rounds `220 + 110 × level + 42 × level^2.15` for each level. The table sums those actual costs. Hours and field tests are proposals. Time covers the full band of activities. The introductory rescue is only part of the first band. [XP and rewards](../lib/core/systems/simulation.dart)
 

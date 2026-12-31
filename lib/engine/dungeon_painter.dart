@@ -58,6 +58,10 @@ class DungeonPainter extends CustomPainter {
       _overworld.paintGround(canvas, size, proj, regionId,
           map: sim.sceneMap, doors: sim.visibleTravelDoors);
       if (sim.inMappedGate) _drawRoute(canvas, size, proj);
+      if (sim.inTowerMode) {
+        _drawHazards(canvas, proj);
+        _drawResourceNodes(canvas, proj);
+      }
       for (final entry in sim.visibleEntrances) {
         final prop = WorldObject(
           id: entry.gate.id, regionId: regionId, kind: WorldObjectKind.gateArch,

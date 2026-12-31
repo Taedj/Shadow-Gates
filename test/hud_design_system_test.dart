@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadow_gates/core/i18n/app_locale.dart';
+import 'package:shadow_gates/core/i18n/locale_document.dart';
 import 'package:shadow_gates/core/models/commands.dart';
 import 'package:shadow_gates/core/models/enums.dart';
 import 'package:shadow_gates/core/models/engine_config.dart';
@@ -133,6 +134,76 @@ void main() {
 
   for (final size in const [Size(844, 390), Size(1280, 720)]) {
     for (final language in AppLanguage.values) {
+      testWidgets('Scene Tower victory and next floor at $size in ${language.name}', (tester) async {
+        const root = 'test/fixtures/solo_campaign/content';
+        addTearDown(EngineConfig.clear);
+        EngineConfig.apply(EngineConfig.parse(File('$root/gameplay/engine.json').readAsStringSync()));
+        final controller = await pumpGame(tester, size: size, language: language);
+        controller.applyMapPatch(WorldMapPatch.parsePublished(File('$root/maps/world.json').readAsStringSync()));
+        final sim = controller.sim;
+        sim.currentTowerFloor = 30;
+        controller.send(const GameCommand(type: CommandType.enterTowerFloor));
+        await pumpFrames(tester);
+        expect(sim.sceneMap.id, 'lens_chamber');
+        for (var i = 0; i < 20 && sim.bestTowerFloor == 0; i++) {
+          sim.enemies.clear();
+          await pumpFrames(tester, 2);
+        }
+        expect(find.text('${AppLocale.t('tower_title')} • 30'), findsOneWidget);
+        await tester.tap(find.text(AppLocale.t('next_floor', {'f': '31'})));
+        await pumpFrames(tester);
+        expect(sim.displayedTowerFloor, 31);
+        expect(sim.usesSceneMap, isFalse);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('field trial journal and Sahara fares at $size in ${language.name}', (tester) async {
+        const root = 'test/fixtures/solo_campaign/content';
+        addTearDown(EngineConfig.clear);
+        addTearDown(AppLocale.clearOverrides);
+        AppLocale.applyOverrides(LocaleDocument.parse(File('$root/locale/strings.json').readAsStringSync()).strings);
+        EngineConfig.apply(EngineConfig.parse(File('$root/gameplay/engine.json').readAsStringSync()));
+        final controller = await pumpGame(tester, size: size, language: language);
+        controller.applyMapPatch(WorldMapPatch.parsePublished(File('$root/maps/world.json').readAsStringSync()));
+        final sim = controller.sim;
+        await tester.tap(find.byKey(const Key('hud_menu')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('hud_menu_item_gates')));
+        await tester.pump();
+        expect(find.text(AppLocale.t('gate_journal')), findsOneWidget);
+        final hint = sim.gateLockSummary(GateRank.a);
+        expect(hint, contains(AppLocale.isAr ? 'الصحراء' : 'Sahara'));
+        expect(hint, contains('0/3'));
+        final scroll = find.descendant(of: find.byType(GateSelectPanel), matching: find.byType(Scrollable));
+        await tester.scrollUntilVisible(find.text(hint), 120, scrollable: scroll.first);
+        expect(find.text(hint), findsOneWidget);
+        final red = sim.gateLockSummary(GateRank.red);
+        expect(red, contains(AppLocale.isAr ? 'الحرس المنعكس' : 'The Mirrored Watch'));
+        await tester.scrollUntilVisible(find.text(red), 120, scrollable: scroll.first);
+        expect(tester.takeException(), isNull);
+        await closeModal(tester);
+        sim.level = GateRank.a.unlockLevel;
+        sim.subEvolution = SubEvolution.legionCommander;
+        sim.economy.gateClears['b'] = GateRank.a.requiredPrevClears;
+        sim.playerX = 5;
+        sim.playerY = -4;
+        await pumpFrames(tester);
+        await tester.tap(find.text(AppLocale.t('ok')));
+        await pumpFrames(tester);
+        await tester.tap(find.byKey(const Key('hud_primary_action')));
+        await tester.pump();
+        final ride = find.byKey(const Key('guide_a'));
+        await tester.scrollUntilVisible(ride, 120, scrollable: scroll.first);
+        expect(find.text(AppLocale.t('guide_fare', {
+          'price': '60', 'currency': AppLocale.t('gold'),
+        })), findsOneWidget);
+        await tester.tap(ride);
+        await pumpFrames(tester);
+        expect(sim.overworldRegionId, 'sahara');
+        expect(sim.nearbyEntrance?.rank, GateRank.a);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('patrol guide fare and physical confirmation at $size in ${language.name}', (tester) async {
         addTearDown(EngineConfig.clear);
         const root = 'test/fixtures/solo_campaign/content';

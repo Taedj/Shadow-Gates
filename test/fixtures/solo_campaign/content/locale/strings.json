@@ -1,9 +1,15 @@
 {
   "schemaVersion": 1,
-  "revision": 2,
+  "revision": 4,
   "strings": {
     "watch_pass": {"en": "Watch Pass", "ar": "ممر الحرس"},
     "shadow_forest": {"en": "Shadow Forest", "ar": "غابة الظلال"},
+    "sahara": {"en": "Sahara", "ar": "الصحراء"},
+    "frozen_aqueduct": {"en": "Frozen Aqueduct", "ar": "القناة المتجمدة"},
+    "twin_furnaces": {"en": "Twin Furnaces", "ar": "الفرنان"},
+    "shadow_citadel": {"en": "Shadow Citadel", "ar": "قلعة الظلال"},
+    "lens_chamber": {"en": "Chamber of the Lens", "ar": "قاعة العدسة"},
+    "abyss_fracture": {"en": "The Fracture Below", "ar": "الصدع السفلي"},
     "sunken_sluice": {"en": "Sunken Sluice", "ar": "السد الغارق"},
     "ridge_hollow": {"en": "Ridge Hollow", "ar": "جوف التلة"},
     "webbed_cellar": {"en": "Webbed Cellar", "ar": "قبو العناكب"}

@@ -43,6 +43,71 @@ class _GatePlacement {
 }
 
 extension GateTravel on GameSimulation {
+  bool _passedTrial(GateRank rank) {
+    final previous = GateRank.values[rank.index - 1];
+    return EngineConfig.active?.dungeons[previous]?.hasTrial == true &&
+        seenStoryIds.contains('trial.${rank.name}');
+  }
+
+  // A trial belongs to the rank earned. Moving a camp or replacing the
+  // dungeon in a later bundle must never create a second XP payment.
+  void _settleTrials(EngineConfig? config) {
+    if (config == null) return;
+    for (final entry in config.dungeons.entries) {
+      final route = entry.value;
+      final camp = config.camps[route.trialCampId];
+      if (!route.hasTrial || !seenStoryIds.contains('exit.${route.mapId}')) {
+        continue;
+      }
+      final reported = route.trialQuestId != null &&
+          claimedQuestIds.contains('studio.${route.trialQuestId}');
+      final explored = camp != null &&
+          seenStoryIds.contains('camp.${camp.id}') &&
+          camp.clues.every((id) => seenStoryIds.contains('clue.${camp.id}.$id'));
+      if (!reported && !explored) continue;
+      final next = GateRank.values[entry.key.index + 1];
+      final receipt = 'trial.${next.name}';
+      if (seenStoryIds.contains(receipt) ||
+          seenStoryIds.length >= _maxSaveListItems) {
+        continue;
+      }
+      seenStoryIds.add(receipt);
+      var needed = -xp;
+      for (var i = level; i < next.unlockLevel && needed < route.trialXp; i++) {
+        needed += GameSimulation._levelCost(i);
+      }
+      final award = needed.clamp(0, route.trialXp);
+      if (award > 0) _grantXp(award);
+      saveVersion++;
+      _banner(
+        AppLocale.t('field_passed', {'rank': next.label, 'xp': '$award'}),
+      );
+    }
+  }
+
+  String? _trialHint(GateRank previous) {
+    final config = EngineConfig.active;
+    final route = config?.dungeons[previous];
+    final camp = config?.camps[route?.trialCampId];
+    if (route == null || !route.hasTrial) return null;
+    final report = config?.quests.where((q) => q.id == 'studio.${route.trialQuestId}').firstOrNull;
+    final story = report == null ? null : AppLocale.t('trial_report', {'quest': questTitle(report)});
+    if (camp == null) return story;
+    final exit = seenStoryIds.contains('exit.${route.mapId}');
+    final point = _mapFor(camp.mapId)?.spawnPoints[camp.spawnId];
+    final target = AppLocale.t(_mapFor(camp.mapId)?.nameKey ?? camp.mapId);
+    final field = AppLocale.t('field_trial', {
+      'rank': previous.label,
+      'exit': exit ? '1' : '0',
+      'map': point == null
+          ? target
+          : '$target (${point.x.round()}, ${point.y.round()})',
+      'n': '${_campProgress(camp.id)}',
+      'total': '${camp.clues.length + 1}',
+    });
+    return story == null ? field : '$field • $story';
+  }
+
   Iterable<TimedEntrance> get gateDefinitions =>
       EngineConfig.active?.entrances ?? const [];
   bool get hasGateJournal => EngineConfig.active?.hasGateJournal ?? false;

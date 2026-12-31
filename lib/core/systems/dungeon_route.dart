@@ -188,7 +188,9 @@ extension _DungeonCombat on GameSimulation {
       if (run.save.rescued) seenStoryIds.add('rescue.${run.map.id}');
       _handleVictory();
       _rotateEntrance(run.save.rank);
+      final config = _gateConfig;
       returnToHub();
+      _settleTrials(config);
       return;
     }
     if (run.next == run.route.checkpointId) {

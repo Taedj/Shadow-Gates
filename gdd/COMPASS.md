@@ -46,13 +46,13 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Development roadmap** · Build 16 adds offline media recovery, shared hitboxes, terrain masks, local cell paging, timed dungeon entrances, seeded arena layouts, classes, gear sets, repeat-safe story events, HUD themes and menu order. Hosted rollout and device acceptance are `Pending`. [Roadmap](../task.md#builder-completion-roadmap)
 >
-> **Solo campaign** · P0–P3 `Unit-Tested` locally · 4/7 local milestones (57%). P4 has a first Shadow Forest route, two crossing choices and a C dungeon. Sahara and progression testing are next. [Game and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) · [Campaigns, exploration and balance](SOLO_CAMPAIGNS_AND_PROGRESSION.md)
+> **Solo campaign** · P0–P5 `Unit-Tested` locally · 6/7 pilot milestones (86%). Free exploration and both caravan choices reach Red without the Tower. P6 covers hardware acceptance and tuning. [Game and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) · [Campaigns, exploration and balance](SOLO_CAMPAIGNS_AND_PROGRESSION.md)
 >
 > **Release workflow** · Work on `main`. The user runs [publish_github.bat](../publish_github.bat) to commit and publish game source, update Pages and release the Android debug APK. [Single branch checks](../audit/GITHUB_DELIVERY.md#single-branch-publisher)
 >
 > **Current stage** · M2.5 complete. M2.6 [map travel and Game Builder](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4) `Implemented`. M2.2 WAV recovery is `Unit-Tested` locally. M2.3 dev revision 1 and Builder are deployed and `Source-Verified`, with exact payload byte checks and passing Actions. GitHub main has no protection rule. M2.4 Android acceptance is `Pending`. Timed dungeon entrances are `Unit-Tested` locally.
 >
-> **Builder verification** · GitHub main `75d56c3` contains world 92 and manifest 67. Its validation and Pages runs succeeded. The build 16 changes are local. Use the hosted Builder for authoring. [Pipeline evidence](../audit/BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30)
+> **Builder verification** · Local and GitHub `main` at `142b62f`. World 92, manifest 69, catalog 1 and engine 11 validate locally. P4 and P5 target build 18. Debug 17 compiled. Hosted and on-device checks for this work are `Pending`. [Pipeline evidence](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect)
 >
 > **M2.2–M2.3 delivery** · `Unit-Tested` locally and hosted bytes `Source-Verified`. Dev revision 1 serves world 68, manifest 51 and eight images; all ten payload files match their GitHub digests. Content validation and Pages Actions passed. GitHub main has no protection rule. Android playback, offline restart and A → B → A are `Pending`. [Handoff](../task.md#handoff-between-models)
 >
@@ -60,7 +60,7 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Local orientation work** · `Unit-Tested` · Scene supports X tilt, Y turn and Z roll. Master sheets support four actor views. Directional art and Android verification are `Pending`. [Orientation review](../audit/BUILDER_ASSET_REVIEW.md#three-axis-props-and-four-way-actors--2026-12-28)
 >
-> **Delivery baseline** · [v1.0.14](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.14) Android debug build 15 is the latest published APK. The standard feed is at world 92 and manifest 67. Dev revision 1 remains published. Phone checks are `Pending`. [Delivery history](../audit/GITHUB_DELIVERY.md)
+> **Delivery baseline** · [v1.0.14](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.14) is the previously verified Android release. Local history includes the v1.0.16 publishing commit. Current release and phone checks are `Pending`. [Delivery history](../audit/GITHUB_DELIVERY.md)
 >
 > **Evidence labels:** `Implemented` (code exists) • `Source-Verified` (inspected/analyzed, not executed on target) • `Unit-Tested` (automated tests with mocks/unit/widget harnesses) • `Build-Verified` (build artifact produced) • `Device-Verified` (real target device run) • `Browser-Verified` (browser run) • `Production-Ready` (release-hardened) • `Blocked` (requires an unapproved decision/redesign) • `Pending` (not yet executed). `Planned` marks unstarted backlog items.
 >
@@ -136,6 +136,10 @@ Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Teste
 ---
 
 ## 5. Change Log (Newest First)
+
+**2026-12-31 · Solo P5** · `Unit-Tested` · Tower bands, Scene arenas, floor exceptions and loot settings, S and Red routes, story and exploration credentials and the memorial endings. Flutter analysis clean, 532 Flutter tests, 68 Builder cases and 84 parity cases passed. `Build-Verified` for debug 17. ADB listed zero devices. Build 18 and P6 acceptance are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect)
+
+**2026-12-31 · Solo P4** · `Unit-Tested` · Sahara, caravan repairs, field trials, normalized mapped projectile knockback and both A reports. Flutter analysis clean, 522 Flutter tests, 66 Builder cases and 66 game/delivery cases passed. Build 18, hosted rollout, pacing and device checks are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#the-buried-road)
 
 **2026-12-31 · Solo P3 and first P4 region** · `Unit-Tested` · Gate Journal, weighted replacements, fare confirmation, Web Camp, exclusive crossings and the C ledger report. Flutter analysis clean, 511 Flutter tests, 65 Builder cases and 62 game/delivery cases passed. Build 17, hosted rollout and device checks are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest)
 

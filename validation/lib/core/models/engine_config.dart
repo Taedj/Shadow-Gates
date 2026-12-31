@@ -100,6 +100,157 @@ enum HudTheme { standard, frost, ember }
 
 enum MenuOrder { standard, progression, trade }
 
+class TowerArena {
+  const TowerArena(this.mapId, this.enemySpawns, this.bossSpawnId);
+
+  final String mapId;
+  final List<String> enemySpawns;
+  final String bossSpawnId;
+
+  factory TowerArena.parse(Object? data) {
+    Never invalid() => throw const FormatException('Invalid Tower arena');
+    String id(Object? value) {
+      if (value is! String || !RegExp(r'^[a-z0-9_]{1,80}$').hasMatch(value)) invalid();
+      return value;
+    }
+    if (data is! Map<String, dynamic>) invalid();
+    final enemies = data['enemySpawns'];
+    if (enemies is! List || enemies.isEmpty || enemies.length > 12) invalid();
+    final boss = id(data['bossSpawnId']);
+    final points = enemies.map(id).toList();
+    if ({'start', ...points, boss}.length != points.length + 2) invalid();
+    return TowerArena(id(data['mapId']), List.unmodifiable(points), boss);
+  }
+
+  bool fits(WorldMap map) {
+    final start = map.spawnPoints['start'];
+    if (!map.isDungeon || map.id != mapId || start == null ||
+        !map.canPlaceEntrance(start) || !map.allowsCombat(start.x, start.y)) {
+      return false;
+    }
+    final used = {(start.x, start.y)};
+    for (final id in [...enemySpawns, bossSpawnId]) {
+      final point = map.spawnPoints[id];
+      if (point == null || !used.add((point.x, point.y)) ||
+          !map.canPlaceEntrance(point) ||
+          !map.clearCombatPath(start.x, start.y, point.x, point.y)) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+class TowerBand {
+  const TowerBand({
+    required this.first,
+    required this.last,
+    required this.rank,
+    this.layout,
+    this.arena,
+    this.seed,
+    required this.difficultyCap,
+    required this.rewardCap,
+    required this.healPercent,
+    required this.hazards,
+    this.lootRank,
+    this.gold,
+    this.silver,
+    this.crystals,
+    this.shards,
+  });
+
+  final int first, last;
+  final GateRank rank;
+  final ArenaLayout? layout;
+  final TowerArena? arena;
+  final int? seed;
+  final int difficultyCap, rewardCap, healPercent;
+  final bool hazards;
+  final GateRank? lootRank;
+  final int? gold, silver, crystals, shards;
+  bool get exact => first == last;
+  bool covers(int floor) => first <= floor && floor <= last;
+
+  static const maxFloor = 1000000;
+
+  static Map<String, TowerBand> parse(Object? raw) {
+    if (raw == null) return const {};
+    if (raw is! Map<String, dynamic> || raw.length > 64) {
+      throw const FormatException('Invalid Tower bands');
+    }
+    final bands = <String, TowerBand>{};
+    // Resolve ranges before exceptions, regardless of JSON property order.
+    final singles = <String>[];
+    void parseRow(String id, {bool resolveExact = false}) {
+      final source = raw[id];
+      Never invalid() => throw FormatException('Invalid Tower band: $id');
+      if (!RegExp(r'^[a-z][a-z0-9_]{0,47}$').hasMatch(id) ||
+          source is! Map<String, dynamic>) {
+        invalid();
+      }
+      final row = Map<String, dynamic>.of(source);
+      int integer(String key, int min, int max, [int? fallback]) {
+        final value = row.containsKey(key) ? row[key] : fallback;
+        if (value is! int || value < min || value > max) invalid();
+        return value;
+      }
+      final first = integer('first', 1, maxFloor);
+      final last = integer('last', first, maxFloor, maxFloor);
+      if (first == last) {
+        if (!resolveExact) {
+          singles.add(id);
+          return;
+        }
+        for (final entry in bands.entries) {
+          if (!entry.value.exact && entry.value.covers(first)) {
+            row.addAll(raw[entry.key] as Map<String, dynamic>);
+            row.addAll(source);
+            break;
+          }
+        }
+      }
+      final rank = GateRank.values.asNameMap()[row['rank']];
+      final lootRank = GateRank.values.asNameMap()[row['lootRank']];
+      final layout = ArenaLayout.values.asNameMap()[row['layout']];
+      final hazards = row['hazards'] ?? true;
+      if (source['rank'] == null || rank == null ||
+          (row['lootRank'] != null && lootRank == null) ||
+          (row['layout'] != null && layout == null) ||
+          hazards is! bool) {
+        invalid();
+      }
+      int? reward(String key) => row[key] == null ? null : integer(key, 0, 1000000);
+      final band = TowerBand(
+        first: first, last: last, rank: rank, layout: layout,
+        arena: row['arena'] == null ? null : TowerArena.parse(row['arena']),
+        seed: row['seed'] == null ? null : integer('seed', 0, 2147483647),
+        difficultyCap: integer('difficultyCap', 1, maxFloor, 100),
+        rewardCap: integer('rewardCap', 1, maxFloor, 100),
+        healPercent: integer('healPercent', 0, 100, 14),
+        hazards: hazards,
+        lootRank: lootRank,
+        gold: reward('gold'),
+        silver: reward('silver'),
+        crystals: reward('crystals'),
+        shards: reward('shards'),
+      );
+      if (bands.values.any((other) => other.exact == band.exact &&
+          band.first <= other.last && other.first <= band.last)) {
+        invalid();
+      }
+      bands[id] = band;
+    }
+    for (final id in raw.keys) {
+      parseRow(id);
+    }
+    for (final id in singles) {
+      parseRow(id, resolveExact: true);
+    }
+    return Map.unmodifiable(bands);
+  }
+}
+
 class GateLocation {
   const GateLocation(this.map, this.spawn, this.weight, this.arrival);
 
@@ -311,6 +462,9 @@ class DungeonRoute {
     this.scoutId,
     this.survivorId,
     this.rescueMessageId,
+    this.trialCampId,
+    this.trialQuestId,
+    this.trialXp = 0,
   });
 
   final String mapId;
@@ -322,6 +476,10 @@ class DungeonRoute {
   final String? scoutId;
   final String? survivorId;
   final String? rescueMessageId;
+  final String? trialCampId;
+  final String? trialQuestId;
+  bool get hasTrial => trialCampId != null || trialQuestId != null;
+  final int trialXp;
 
   List<String> get path => [
     'start',
@@ -373,6 +531,13 @@ class DungeonRoute {
       return value;
     }
 
+    final trial = reference('trialCampId');
+    final report = reference('trialQuestId');
+    final xp = row['trialXp'] ?? 0;
+    if (xp is! int || xp < 0 || xp > 10000000 ||
+        (trial == null && report == null && row['trialXp'] != null)) {
+      invalid();
+    }
     final route = DungeonRoute(
       mapId: location(row['mapId']),
       rooms: List.unmodifiable(
@@ -385,6 +550,9 @@ class DungeonRoute {
       scoutId: reference('scoutId'),
       survivorId: reference('survivorId'),
       rescueMessageId: reference('rescueMessageId'),
+      trialCampId: trial,
+      trialQuestId: report,
+      trialXp: xp,
     );
     final keys = [...route.path, ?route.rescueId];
     if (keys.toSet().length != keys.length ||
@@ -474,6 +642,7 @@ class EngineConfig {
     this.waves = const {},
     this.encounters = const {},
     this.towerEncounters = const {},
+    this.towerBands = const {},
     this.bindings = const {},
     this.quests = const [],
     this.npcs = const [],
@@ -504,6 +673,10 @@ class EngineConfig {
   final Map<GateRank, List<EngineWaveDef>> waves;
   final Map<GateRank, EncounterDef> encounters;
   final Map<GateRank, EncounterDef> towerEncounters;
+  final Map<String, TowerBand> towerBands;
+  TowerBand? towerBandAt(int floor) =>
+      towerBands.values.where((band) => band.exact && band.covers(floor)).firstOrNull ??
+      towerBands.values.where((band) => band.covers(floor)).firstOrNull;
   final Map<SkillId, EngineSkillDef> bindings;
   final List<QuestDef> quests;
   final List<EngineNpc> npcs;
@@ -523,6 +696,9 @@ class EngineConfig {
   final Map<String, (double, double)> hudAnchors;
   final bool largeActionLabels;
   final List<EngineSystemMessage> systemMessages;
+
+  bool get requiresBuild18 => towerBands.isNotEmpty ||
+      dungeons.values.any((d) => d.hasTrial);
 
   bool get requiresBuild17 =>
       camps.isNotEmpty ||
@@ -547,6 +723,14 @@ class EngineConfig {
 
   void checkWorld(Map<String, WorldMap> maps) {
     resolveGateQuests(maps);
+    for (final band in towerBands.values) {
+      final arena = band.arena;
+      if (arena == null) continue;
+      final map = maps[arena.mapId];
+      if (map == null || !arena.fits(map)) {
+        throw FormatException('Invalid or obstructed Tower arena: ${arena.mapId}');
+      }
+    }
     for (final route in dungeons.values) {
       final map = maps[route.mapId];
       if (map == null || !route.fits(map)) {
@@ -1046,7 +1230,12 @@ class EngineConfig {
     final camps = _parseCamps(decoded['camps'], prefabs, npcs);
     final survivors = <String>{};
     final maps = <String>{};
-    for (final route in dungeons.values) {
+    for (final entry in dungeons.entries) {
+      final route = entry.value;
+      if ((route.hasTrial && entry.key == GateRank.red) ||
+          (route.trialCampId != null && !camps.containsKey(route.trialCampId))) {
+        throw FormatException('Invalid field trial: ${entry.key.name}');
+      }
       if (!maps.add(route.mapId) ||
           (route.survivorId != null && !survivors.add(route.survivorId!)) ||
           [route.scoutId, route.survivorId].whereType<String>().any(
@@ -1078,6 +1267,14 @@ class EngineConfig {
       }
     }
     final quests = _parseQuests(decoded['quests'] ?? const [], messages, camps);
+    for (final entry in dungeons.entries) {
+      final report = entry.value.trialQuestId;
+      if (report != null && !quests.any((q) =>
+          q.id == 'studio.$report' && q.metric == QuestMetric.reportDungeon &&
+          q.gateRank == entry.key)) {
+        throw FormatException('Invalid trial report: $report');
+      }
+    }
     for (final q in quests.where(
       (q) => q.metric == QuestMetric.reportDungeon,
     )) {
@@ -1095,6 +1292,7 @@ class EngineConfig {
       waves: Map.unmodifiable(waves),
       encounters: Map.unmodifiable(encounters),
       towerEncounters: Map.unmodifiable(tower),
+      towerBands: TowerBand.parse(decoded['towerBands']),
       bindings: Map.unmodifiable(bindings),
       npcs: List.unmodifiable(npcs),
       achievements: List.unmodifiable(achievements),

@@ -1,8 +1,39 @@
 {
   "schemaVersion": 1,
-  "revision": 5,
+  "revision": 7,
+  "towerBands": {
+    "threshold": {"first": 1, "last": 5, "rank": "e", "layout": "open", "hazards": false},
+    "twin_rows": {"first": 6, "last": 15, "rank": "c", "layout": "lanes", "seed": 71, "healPercent": 20},
+    "deep_forge": {"first": 16, "rank": "a", "layout": "standard", "seed": 312, "difficultyCap": 60, "rewardCap": 80, "healPercent": 8, "lootRank": "s"},
+    "keeper": {
+      "first": 30, "last": 30, "rank": "s", "layout": "open", "hazards": false,
+      "arena": {"mapId": "lens_chamber", "enemySpawns": ["west", "east"], "bossSpawnId": "keeper"},
+      "lootRank": "red", "gold": 600, "shards": 45
+    }
+  },
   "skills": {},
   "prefabs": {
+    "signal.ilyas": {
+      "kind": "npc", "interactive": true, "mapId": "watch_pass", "spawnId": "signal_keeper",
+      "talkRadius": 1.8, "messageId": "signal.wait", "assetSlot": "char.hunter.novice"
+    },
+    "signal.keeper": {
+      "kind": "npc", "interactive": true, "mapId": "city_main", "spawnId": "memorial",
+      "talkRadius": 1.8, "messageId": "signal.names", "assetSlot": "char.hunter.novice"
+    },
+    "signal.watchmaster": {"kind": "boss", "behavior": "boss", "baseHp": 790, "baseDmg": 36},
+    "signal.echo": {"kind": "boss", "behavior": "boss", "baseHp": 920, "baseDmg": 44},
+    "signal.sovereign": {"kind": "boss", "behavior": "boss", "baseHp": 1080, "baseDmg": 45},
+    "signal.ruin": {"kind": "boss", "behavior": "boss", "baseHp": 1300, "baseDmg": 54},
+    "road.nura": {
+      "kind": "npc", "interactive": true, "mapId": "sahara", "spawnId": "factor",
+      "talkRadius": 1.8, "messageId": "road.empty", "assetSlot": "char.hunter.novice"
+    },
+    "road.raider": {"kind": "boss", "behavior": "boss", "baseHp": 390, "baseDmg": 22},
+    "road.beacon_lord": {"kind": "boss", "behavior": "boss", "baseHp": 480, "baseDmg": 25},
+    "road.glassmaker": {"kind": "boss", "behavior": "boss", "baseHp": 740, "baseDmg": 31},
+    "road.ice_warden": {"kind": "boss", "behavior": "boss", "baseHp": 570, "baseDmg": 28},
+    "road.vulcan": {"kind": "boss", "behavior": "boss", "baseHp": 680, "baseDmg": 32},
     "forest.warden": {
       "kind": "npc", "interactive": true, "mapId": "shadow_forest", "spawnId": "warden",
       "talkRadius": 1.8, "messageId": "forest.silk", "assetSlot": "char.hunter.novice"
@@ -41,6 +72,48 @@
     }
   },
   "camps": {
+    "false_patrol": {
+      "enabled": true, "rank": "a", "mapId": "shadow_forest", "spawnId": "watchmaster", "radius": 10,
+      "clues": ["landmark_5", "landmark_6"], "respawnSeconds": 300,
+      "bossId": "signal.watchmaster", "bossPhases": [0.7, 0.35],
+      "waves": [
+        {"spawnId": "decoy", "enemies": [{"id": "archer", "count": 2}, {"id": "wolf", "count": 2}], "maxAlive": 3},
+        {"spawnId": "mirrors", "enemies": [{"id": "wraith", "count": 4}], "maxAlive": 2, "eliteCount": 1}
+      ]
+    },
+    "three_signals": {
+      "enabled": true, "rank": "s", "mapId": "watch_pass", "spawnId": "echo_captain", "radius": 10,
+      "clues": ["landmark_1", "landmark_2", "landmark_3"], "respawnSeconds": 360,
+      "bossId": "signal.echo", "bossPhases": [0.65, 0.3],
+      "waves": [
+        {"spawnId": "echo_scout", "enemies": [{"id": "wisp", "count": 3}], "maxAlive": 2},
+        {"spawnId": "echo_pack", "enemies": [{"id": "golem", "count": 2}, {"id": "archer", "count": 2}], "maxAlive": 3, "miniBossId": "wraith"}
+      ]
+    },
+    "dry_well": {
+      "enabled": true, "rank": "c", "scoutId": "road.nura",
+      "mapId": "sahara", "spawnId": "well_captain", "radius": 11,
+      "clues": ["landmark_2", "landmark_3"], "respawnSeconds": 210,
+      "bossId": "road.raider", "bossPhases": [0.6, 0.25],
+      "waves": [
+        {"spawnId": "well_guard", "enemies": [{"id": "archer", "count": 2}, {"id": "serpent", "count": 2}], "maxAlive": 2},
+        {"spawnId": "well_sentries", "enemies": [{"id": "brute", "count": 2}], "maxAlive": 2, "eliteCount": 1}
+      ]
+    },
+    "beacon_watch": {
+      "enabled": true, "rank": "b", "mapId": "sahara", "spawnId": "beacon_lord", "radius": 12,
+      "alarmId": "beacon_alarm", "reinforcements": 2, "clues": ["landmark_5", "landmark_6"],
+      "respawnSeconds": 240, "bossId": "road.beacon_lord", "bossPhases": [0.65, 0.3],
+      "waves": [
+        {"spawnId": "beacon_guard", "enemies": [{"id": "frostElf", "count": 3}], "maxAlive": 2},
+        {"spawnId": "beacon_hounds", "enemies": [{"id": "wolf", "count": 3}, {"id": "wisp", "count": 1}], "maxAlive": 3}
+      ]
+    },
+    "abandoned_kiln": {
+      "enabled": true, "rank": "a", "mapId": "sahara", "spawnId": "kiln_lord",
+      "radius": 10, "respawnSeconds": 480, "bossId": "road.glassmaker", "bossPhases": [0.7, 0.35],
+      "waves": [{"spawnId": "kiln_guard", "enemies": [{"id": "golem", "count": 2}], "maxAlive": 2, "eliteCount": 1}]
+    },
     "web_camp": {
       "enabled": true, "rank": "d", "scoutId": "forest.warden",
       "mapId": "shadow_forest", "spawnId": "web_camp", "radius": 10,
@@ -88,6 +161,7 @@
       },
       "dungeon": {
         "mapId": "ridge_hollow", "checkpointId": "firepit", "rescueId": "flooded_store",
+        "trialCampId": "bell_camp", "trialXp": 23084,
         "bossSpawnId": "warchief", "exitId": "exit", "scoutId": "patrol.scout",
         "survivorId": "patrol.survivor", "rescueMessageId": "patrol.rescued"
       },
@@ -104,11 +178,15 @@
         "alternatives": [{"mapId": "watch_pass", "spawnId": "mill"}],
         "guide": {"npcId": "guild.guide", "price": 60, "currency": "silver"}
       },
-      "dungeon": {"mapId": "webbed_cellar", "checkpointId": "hearth", "bossSpawnId": "nest", "exitId": "exit"},
+      "dungeon": {
+        "mapId": "webbed_cellar", "checkpointId": "hearth", "bossSpawnId": "nest", "exitId": "exit",
+        "trialCampId": "web_camp", "trialXp": 216952
+      },
       "waves": [{"spawnId": "webs", "enemies": [{"id": "spider", "count": 3}], "maxAlive": 2}],
       "bossId": "boss"
     },
     "c": {
+      "tower": true,
       "enabled": true,
       "entrance": {
         "mapId": "shadow_forest", "spawnId": "west_sluice", "closedSeconds": 0,
@@ -117,6 +195,7 @@
       },
       "dungeon": {
         "mapId": "sunken_sluice", "checkpointId": "valve", "bossSpawnId": "tyrant",
+        "trialCampId": "dry_well", "trialXp": 855880,
         "exitId": "exit", "scoutId": "forest.warden"
       },
       "waves": [
@@ -124,9 +203,142 @@
         {"spawnId": "chain_lift", "enemies": [{"id": "brute", "count": 2}, {"id": "archer", "count": 2}], "maxAlive": 3}
       ],
       "bossId": "forest.tyrant", "bossPhases": [0.65, 0.3]
+    },
+    "b": {
+      "enabled": true,
+      "entrance": {
+        "mapId": "sahara", "spawnId": "frozen_well", "closedSeconds": 0,
+        "alternatives": [{"mapId": "sahara", "spawnId": "salt_rift"}],
+        "guide": {"npcId": "guild.guide", "price": 40, "currency": "gold"}
+      },
+      "dungeon": {
+        "mapId": "frozen_aqueduct", "checkpointId": "brazier", "bossSpawnId": "warden", "exitId": "exit",
+        "trialCampId": "beacon_watch", "trialXp": 2350508
+      },
+      "waves": [
+        {"spawnId": "ice_steps", "enemies": [{"id": "wolf", "count": 3}], "maxAlive": 2},
+        {"spawnId": "intake", "enemies": [{"id": "wisp", "count": 2}, {"id": "frostElf", "count": 2}], "maxAlive": 3},
+        {"spawnId": "spill", "enemies": [{"id": "frostElf", "count": 2}], "miniBossId": "wolf", "maxAlive": 2}
+      ],
+      "bossId": "road.ice_warden", "bossPhases": [0.7, 0.35]
+    },
+    "a": {
+      "tower": true,
+      "enabled": true,
+      "entrance": {
+        "mapId": "sahara", "spawnId": "ash_door", "closedSeconds": 0,
+        "alternatives": [{"mapId": "sahara", "spawnId": "glass_door"}],
+        "guide": {"npcId": "guild.guide", "price": 60, "currency": "gold"}
+      },
+      "dungeon": {
+        "mapId": "twin_furnaces", "checkpointId": "anvil", "bossSpawnId": "vulcan", "exitId": "exit",
+        "rescueId": "cartographer", "rescueMessageId": "road.witness", "scoutId": "road.nura",
+        "trialCampId": "false_patrol", "trialQuestId": "road_chart", "trialXp": 4531996
+      },
+      "waves": [
+        {"spawnId": "slag_road", "enemies": [{"id": "golem", "count": 2}], "maxAlive": 2},
+        {"spawnId": "bellows", "enemies": [{"id": "archer", "count": 2}, {"id": "wraith", "count": 2}], "maxAlive": 3},
+        {"spawnId": "crucible", "enemies": [{"id": "golem", "count": 3}], "eliteCount": 1, "maxAlive": 2}
+      ],
+      "bossId": "road.vulcan", "bossPhases": [0.75, 0.45, 0.2]
+    },
+    "s": {
+      "enabled": true, "tower": true,
+      "entrance": {
+        "mapId": "shadow_forest", "spawnId": "mirror", "closedSeconds": 0,
+        "alternatives": [{"mapId": "sahara", "spawnId": "sun_mirror"}]
+      },
+      "dungeon": {
+        "mapId": "shadow_citadel", "checkpointId": "lens", "bossSpawnId": "sovereign", "exitId": "exit",
+        "scoutId": "signal.ilyas", "trialCampId": "three_signals", "trialQuestId": "signals_lens", "trialXp": 8083154
+      },
+      "waves": [
+        {"spawnId": "false_watch", "enemies": [{"id": "archer", "count": 2}, {"id": "wraith", "count": 2}], "maxAlive": 3},
+        {"spawnId": "crossing", "enemies": [{"id": "golem", "count": 2}, {"id": "wisp", "count": 2}], "maxAlive": 2, "eliteCount": 1},
+        {"spawnId": "true_watch", "enemies": [{"id": "wraith", "count": 3}], "miniBossId": "golem", "maxAlive": 2}
+      ],
+      "bossId": "signal.sovereign", "bossPhases": [0.75, 0.4, 0.18]
+    },
+    "red": {
+      "enabled": true,
+      "entrance": {
+        "mapId": "watch_pass", "spawnId": "breach", "closedSeconds": 0,
+        "alternatives": [{"mapId": "wilderness_north", "spawnId": "echo_breach"}]
+      },
+      "dungeon": {
+        "mapId": "abyss_fracture", "checkpointId": "seal", "bossSpawnId": "ruin", "exitId": "exit",
+        "scoutId": "signal.keeper"
+      },
+      "waves": [
+        {"spawnId": "bell", "enemies": [{"id": "archer", "count": 2}, {"id": "brute", "count": 3}], "maxAlive": 3},
+        {"spawnId": "flood", "enemies": [{"id": "serpent", "count": 2}, {"id": "frostElf", "count": 3}], "eliteCount": 1, "maxAlive": 3},
+        {"spawnId": "ember", "enemies": [{"id": "golem", "count": 3}], "miniBossId": "wisp", "maxAlive": 2},
+        {"spawnId": "fracture", "enemies": [{"id": "wraith", "count": 4}], "eliteCount": 2, "maxAlive": 3}
+      ],
+      "bossId": "signal.ruin", "bossPhases": [0.8, 0.55, 0.3, 0.12]
     }
   },
   "systemMessages": [
+    {
+      "id": "signal.wait", "titleEn": "Three Signals", "titleAr": "ثلاث إشارات",
+      "bodyEn": "A bell, a rush of water, a hammer. I hear them each night. Bring me the lens from the S Gate in the northwest of Shadow Forest. We can read Nura’s chart together.",
+      "bodyAr": "جرس وماء يندفع وطرقة مطرقة. أسمعها كل ليلة. أحضر العدسة من بوابة S شمال غرب غابة الظلال لنقرأ خريطة نورة معًا."
+    },
+    {
+      "id": "signal.lens", "titleEn": "The Architect’s coordinates", "titleAr": "إحداثيات المعمار",
+      "bodyEn": "Ilyas turns the lens. The bell marked the hour, the sluice the depth, the furnace the direction. The Architect built a way home for the patrol. The Monarch followed them. Find the Red breach east of here.",
+      "bodyAr": "أدار إلياس العدسة. حدّد الجرس الساعة والسد العمق والفرن الاتجاه. شقّ المعمار للدورية طريق العودة فتبعهم الملك. ابحث عن الصدع الأحمر شرقًا."
+    },
+    {
+      "id": "signal.names", "titleEn": "An empty line", "titleAr": "سطر فارغ",
+      "bodyEn": "The families left one line blank for whoever brings back the last patrol bell. I will wait here, south of the plaza.",
+      "bodyAr": "تركت العائلات سطرًا فارغًا لمن يعيد آخر جرس للدورية. سأنتظر هنا جنوب الساحة."
+    },
+    {
+      "id": "signal.return", "titleEn": "The Last Seal", "titleAr": "الختم الأخير",
+      "bodyEn": "Inside the bell you find the Architect’s name. She was the last scout to cross. The families gather around the memorial. Choose in the Quest Book whether to seal her road or keep watch over it.",
+      "bodyAr": "وجدت اسم المعمار داخل الجرس. كانت آخر كشّافة عبرت. اجتمعت العائلات حول النصب. اختر في سجل المهام أن تختم طريقها أو تحرسه."
+    },
+    {
+      "id": "signal.seal", "titleEn": "A garden of bells", "titleAr": "حديقة الأجراس",
+      "bodyEn": "You melt the seal into a hundred little bells. The families hang them along the patrol trail. The west arch leads to the garden. Only echoes of the breach remain.",
+      "bodyAr": "صهرت الختم وصنعت منه مئة جرس صغير علّقتها العائلات على درب الدورية. يقود القوس الغربي إلى الحديقة. لم يبقَ من الصدع سوى أصداء."
+    },
+    {
+      "id": "signal.guard", "titleEn": "First watch", "titleAr": "الحراسة الأولى",
+      "bodyEn": "You hang the bell over the east arch. Ilyas takes the first watch. At dawn a lost traveler rings it from the other side. The road to Watch Pass stays open.",
+      "bodyAr": "علّقت الجرس فوق القوس الشرقي وتولّى إلياس الحراسة الأولى. عند الفجر قرع مسافر تائه الجرس من الجهة الأخرى. بقي طريق ممر الحرس مفتوحًا."
+    },
+    {
+      "id": "road.empty", "titleEn": "Empty Wells", "titleAr": "آبار فارغة",
+      "bodyEn": "Seven wagons left at dawn. The horses came back alone. Follow the empty water skins north, then turn west at wagon seven. Someone is guarding a dry well.",
+      "bodyAr": "خرجت سبع عربات فجرًا وعادت الخيول وحدها. اتبع قرب الماء الفارغة شمالًا ثم انعطف غربًا عند العربة السابعة. هناك من يحرس بئرًا جافة."
+    },
+    {
+      "id": "road.ice", "titleEn": "Ice in the bucket", "titleAr": "جليد في الدلو",
+      "bodyEn": "A block of ice seals the pipe. The B Gate feeds the frozen aqueduct. Follow the two banners east to Beacon Watch. Its guards carry the missing wagon bells.",
+      "bodyAr": "سدّت كتلة جليد الأنبوب. بوابة B تغذّي القناة المتجمدة. تتبّع الرايتين شرقًا حتى حرس المنارة. يحمل الحراس أجراس العربات المفقودة."
+    },
+    {
+      "id": "road.shelter", "titleEn": "Water for the wounded", "titleAr": "ماء للجرحى",
+      "bodyEn": "Nura leads the families west to the sheltered well. The western arch now goes there. Their map marks a prisoner west of the anvil inside the A Gate.",
+      "bodyAr": "قادت نورة العائلات غربًا إلى البئر المحمية. صار القوس الغربي يؤدي إليها. تشير خريطتهم إلى أسير غرب السندان داخل بوابة A."
+    },
+    {
+      "id": "road.rush", "titleEn": "Race the ash", "titleAr": "سباق مع الرماد",
+      "bodyEn": "The riders clear the high road through the ash. The eastern arch leads close to the furnaces. A voice calls for help west of the anvil inside the A Gate.",
+      "bodyAr": "فتح الفرسان الطريق المرتفع عبر الرماد. يقود القوس الشرقي إلى جوار الفرنين. صوت يستغيث غرب السندان داخل بوابة A."
+    },
+    {
+      "id": "road.witness", "titleEn": "The cartographer speaks", "titleAr": "شهادة رسام الخرائط",
+      "bodyEn": "The rescued cartographer spreads his chart across the wagon. The Syndicate bought the paths of moving Gates. Every line ends at a tower that casts no shadow.",
+      "bodyAr": "بسط رسام الخرائط الناجي خريطته على العربة. اشترت العصابة مسارات البوابات المتنقلة. تنتهي كل الخطوط عند برج لا ظل له."
+    },
+    {
+      "id": "road.chart", "titleEn": "The convoy returns", "titleAr": "عودة القافلة",
+      "bodyEn": "The drivers return with a burnt chart. Nura matches the auction prices to the times on Salma's ledger. One address survived the fire. The tower without a shadow.",
+      "bodyAr": "عاد السائقون بخريطة محترقة. طابقت نورة أثمان المزاد مع الساعات في سجل سلمى. نجا عنوان واحد من النار. البرج الذي لا ظل له."
+    },
     {
       "id": "forest.silk", "titleEn": "Web and Witness", "titleAr": "الشباك والشاهد",
       "bodyEn": "The convoy carried rope for both crossings. I found silk on the axle. Follow the wheel north, then look east for the cut rope and the camp. Bring back what you can.",
@@ -249,6 +461,80 @@
       "objectiveEn": "Exit the C Gate and show the ledger to Salma in southern Shadow Forest, north of Watch Pass.",
       "objectiveAr": "اخرج من بوابة C وأرِ السجل لسلمى في جنوب غابة الظلال، شمال ممر الحرس.",
       "messageId": "forest.ledger", "rewardGold": 30
+    },
+    {
+      "id": "road_well", "enabled": true, "metric": "clearCamp", "campId": "dry_well",
+      "titleEn": "Empty Wells", "titleAr": "آبار فارغة",
+      "objectiveEn": "Find the water skins and wagon seven north of Nura. Defeat the Dry Well captain.",
+      "objectiveAr": "اعثر على قرب الماء والعربة السابعة شمال نورة واهزم قائد معسكر البئر الجافة.",
+      "messageId": "road.ice", "rewardKeys": 1
+    },
+    {
+      "id": "road_beacons", "enabled": true, "metric": "clearCamp", "campId": "beacon_watch",
+      "requiresQuest": "road_well", "titleEn": "Fire Along the Road", "titleAr": "نار على الطريق",
+      "objectiveEn": "Check both beacons east of the wells. Defeat the lord of Beacon Watch.",
+      "objectiveAr": "تفقّد المنارتين شرق الآبار واهزم سيد حرس المنارة.",
+      "rewardShards": 2
+    },
+    {
+      "id": "road_shelter", "enabled": true, "metric": "clearGateRank", "gateRank": "b", "targetCount": 1,
+      "requiresQuest": "road_beacons", "choiceGroup": "caravan", "revealGate": "sahara/shelter_road",
+      "titleEn": "Shelter the convoy", "titleAr": "إيواء القافلة",
+      "objectiveEn": "Clear B. Use the wagons to open the western shelter route. The high road stays closed.",
+      "objectiveAr": "طهّر بوابة B. استخدم العربات لفتح طريق الملجأ الغربي. يبقى الطريق المرتفع مغلقًا.",
+      "messageId": "road.shelter", "rewardKeys": 1
+    },
+    {
+      "id": "road_rush", "enabled": true, "metric": "clearGateRank", "gateRank": "b", "targetCount": 1,
+      "requiresQuest": "road_beacons", "choiceGroup": "caravan", "revealGate": "sahara/express_road",
+      "titleEn": "Open the high road", "titleAr": "فتح الطريق المرتفع",
+      "objectiveEn": "Clear B. Send the wagons east to open a shortcut to the furnaces. The shelter route stays closed.",
+      "objectiveAr": "طهّر بوابة B. أرسل العربات شرقًا لفتح طريق مختصر إلى الفرنين. يبقى طريق الملجأ مغلقًا.",
+      "messageId": "road.rush", "rewardKeys": 1
+    },
+    {
+      "id": "road_glass", "enabled": true, "metric": "clearCamp", "campId": "abandoned_kiln",
+      "titleEn": "The Glassmaker", "titleAr": "صانع الزجاج",
+      "objectiveEn": "Optional hunt. Defeat the Glassmaker at the abandoned kiln in northwest Sahara.",
+      "objectiveAr": "صيد اختياري. اهزم صانع الزجاج عند الفرن المهجور شمال غرب الصحراء.",
+      "rewardGold": 24, "rewardShards": 2
+    },
+    {
+      "id": "road_chart", "enabled": true, "metric": "reportDungeon", "gateRank": "a", "targetCount": 1,
+      "titleEn": "The Convoy Returns", "titleAr": "عودة القافلة",
+      "objectiveEn": "Defeat Baron Vulcan, exit the A Gate and take the chart to Nura by the forest road.",
+      "objectiveAr": "اهزم البارون فولكان واخرج من بوابة A وسلّم الخريطة لنورة قرب طريق الغابة.",
+      "messageId": "road.chart", "rewardGold": 60, "rewardShards": 3
+    },
+    {
+      "id": "signals_lens", "enabled": true, "metric": "reportDungeon", "gateRank": "s", "targetCount": 1,
+      "requiresQuest": "road_chart", "titleEn": "The Mirrored Watch", "titleAr": "الحرس المنعكس",
+      "objectiveEn": "Enter the S Gate in northwest Shadow Forest. Bring the lens to Ilyas in northern Watch Pass.",
+      "objectiveAr": "ادخل بوابة S شمال غرب غابة الظلال. سلّم العدسة لإلياس شمال ممر الحرس.",
+      "messageId": "signal.lens", "rewardKeys": 1, "rewardShards": 4
+    },
+    {
+      "id": "last_bell", "enabled": true, "metric": "reportDungeon", "gateRank": "red", "targetCount": 1,
+      "requiresQuest": "signals_lens", "titleEn": "The Fracture Below", "titleAr": "الصدع السفلي",
+      "objectiveEn": "Defeat the Monarch of Ruin in the Red Gate. Return the bell to the memorial south of Main City plaza.",
+      "objectiveAr": "اهزم ملك الخراب في البوابة الحمراء. أعِد الجرس إلى النصب جنوب ساحة المدينة الرئيسية.",
+      "messageId": "signal.return", "rewardGold": 120
+    },
+    {
+      "id": "seal_road", "enabled": true, "metric": "clearGateRank", "gateRank": "red", "targetCount": 1,
+      "requiresQuest": "last_bell", "choiceGroup": "last_seal", "revealGate": "city_main/bell_garden",
+      "titleEn": "Seal the road", "titleAr": "اختم الطريق",
+      "objectiveEn": "Close the breach. Open the west memorial arch to the patrol trail instead of the pass.",
+      "objectiveAr": "أغلق الصدع وافتح القوس الغربي عند النصب لدرب الدورية عوضًا عن الممر.",
+      "messageId": "signal.seal", "rewardShards": 8
+    },
+    {
+      "id": "guard_road", "enabled": true, "metric": "clearGateRank", "gateRank": "red", "targetCount": 1,
+      "requiresQuest": "last_bell", "choiceGroup": "last_seal", "revealGate": "city_main/night_watch",
+      "titleEn": "Guard the passage", "titleAr": "احرس الممر",
+      "objectiveEn": "Keep a night watch. Open the east memorial arch to Watch Pass instead of the patrol trail.",
+      "objectiveAr": "أقم حراسة ليلية وافتح القوس الشرقي عند النصب لممر الحرس عوضًا عن درب الدورية.",
+      "messageId": "signal.guard", "rewardShards": 8
     }
   ]
 }

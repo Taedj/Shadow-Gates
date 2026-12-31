@@ -174,7 +174,8 @@ void main() {
     ContentBundle package(int build) =>
         packageDevBundle(draft, output, revision: 1, minBuild: build);
     expect(() => package(16), throwsFormatException);
-    final staged = package(17);
+    expect(() => package(17), throwsFormatException);
+    final staged = package(18);
     messenger.setMockMethodCallHandler(soundChannel, (_) async => null);
     Future<WorldMapSync> launch(int build) => DevBundleSync.open(
       directory: Directory('${directory.path}/patrol-cache'),
@@ -186,17 +187,19 @@ void main() {
       },
     );
 
-    final legacy = await launch(16);
+    final legacy = await launch(17);
     await legacy.refresh();
     expect(legacy.queuedBundleRevision, isNull);
-    final fresh = await launch(17);
+    final fresh = await launch(18);
     await fresh.refresh();
     expect(fresh.queuedBundleRevision, staged.revision);
     expect(EngineConfig.active, isNull);
     offline = true;
-    final active = await launch(17);
+    final active = await launch(18);
     await active.refresh();
     expect(active.activeBundleRevision, staged.revision);
+    expect(EngineConfig.active!.towerBandAt(30)!.gold, 600);
+    expect(EngineConfig.active!.dungeons[GateRank.red]!.mapId, 'abyss_fracture');
     final quest = EngineConfig.active!.quests.singleWhere((q) => q.id == 'studio.patrol_report');
     expect(quest.gateRank, GateRank.e);
     final claim = GameCommand(type: CommandType.claimQuestReward, questId: quest.id);

@@ -312,6 +312,37 @@ class CapabilityRegistry {
       helpAr: 'اختر خريطة زنزانة وحدّد نقطة لكل موجة ونقطة حفظ وزعيمًا ومخرجًا وإنقاذًا اختياريًا.',
     ),
     CapabilityField(
+      id: 'tower.arena', path: 'towerBands.<id>.arena', type: 'towerArena',
+      defaultValue: {}, support: CapabilitySupport.live, minBuild: '1.0.17+18',
+      helpEn: 'Use a private Scene map with a start, up to 12 enemy spawns and a separate boss spawn. Keep every path from start clear.',
+      helpAr: 'اختر خريطة مشهد خاصة فيها بداية وحتى 12 نقطة للأعداء ونقطة منفصلة للزعيم. أبقِ المسارات من البداية سالكة.',
+    ),
+    CapabilityField(
+      id: 'tower.bands', path: 'towerBands.<id>', type: 'towerBand',
+      defaultValue: {}, support: CapabilitySupport.live, minBuild: '1.0.17+18',
+      helpEn: 'Choose a rank, arena and scaling for a floor range. A single-floor rule takes priority.',
+      helpAr: 'اختر الرتبة والساحة والتحجيم لنطاق من الطوابق. تسود قاعدة الطابق المفرد.',
+    ),
+    CapabilityField(
+      id: 'encounter.trialReport', path: 'waves.<rank>.dungeon.trialQuestId', type: 'string',
+      defaultValue: '', support: CapabilitySupport.live, minBuild: '1.0.17+18',
+      helpEn: 'Choose a report for this dungeon as a second route to the next rank. Both routes share one XP award.',
+      helpAr: 'اختر تقريرًا لهذه الزنزانة كطريق آخر للرتبة التالية. يشترك المساران في مكافأة خبرة واحدة.',
+    ),
+    CapabilityField(
+      id: 'encounter.fieldTrial', path: 'waves.<rank>.dungeon.trialCampId', type: 'string',
+      defaultValue: '', support: CapabilitySupport.live, minBuild: '1.0.17+18',
+      helpEn: 'Exit the dungeon and clear this camp with its clues to meet the next rank’s clear requirement.',
+      helpAr: 'اخرج من الزنزانة وأكمل المعسكر وأدلته لاستيفاء شرط الاجتياز للرتبة التالية.',
+    ),
+    CapabilityField(
+      id: 'encounter.trialXp', path: 'waves.<rank>.dungeon.trialXp', type: 'integer',
+      min: 0, max: 10000000,
+      defaultValue: 0, support: CapabilitySupport.live, minBuild: '1.0.17+18',
+      helpEn: 'Grant XP once up to the next rank’s level. Zero grants only the trial credit.',
+      helpAr: 'امنح الخبرة مرة واحدة حتى مستوى الرتبة التالية. الصفر يسجل النجاح فقط.',
+    ),
+    CapabilityField(
       id: 'quest.reportDungeon', path: 'quests[].metric', type: 'enum',
       defaultValue: 'reportDungeon', support: CapabilitySupport.live, minBuild: '1.0.16+17',
       helpEn: 'Return to the scout after exiting the selected dungeon to receive the reward once.',

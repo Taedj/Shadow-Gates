@@ -1438,6 +1438,143 @@ test('roaming Gate and guide fare round trip with markers, preview and reference
   ui.run('validateEngineDraft(engineData)');
 });
 
+test('Tower rules author an arena, three bands and one exception through export and reopen', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const engine = read('engine');
+  delete engine.towerBands;
+  const git = fakeGit({world: read('world'), engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; globalThis.prompt = () => "spire"; globalThis.confirm = () => true');
+  ui.element('add-dungeon-btn').onclick();
+  ui.run('mode = "waves"; refreshEngineStudio()');
+  ui.element('engine-sidebar-list').children.find(b => b.textContent.includes('Abyss Tower')).onclick();
+  const edit = (tower, value, type = 'number', checked = false) => ui.element('waves-editor').oninput({
+    target: {dataset: {tower}, type, value, checked}
+  });
+  const preview = () => ui.element('tower-preview').textContent;
+  assert.match(preview(), /Default floors/);
+  ui.element('engine-add-btn').onclick();
+  edit('seed', '88');
+  edit('arena', 'spire', 'select-one');
+  edit('enemySpawns', 'room_2', 'checkbox', true);
+  edit('bossSpawnId', 'room_2', 'select-one');
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /distinct/);
+  edit('bossSpawnId', 'boss', 'select-one');
+  assert.match(preview(), /spire · start · room_1 · room_2 · boss/);
+  assert.equal(ui.run('locationInUse("spire", "room_2")'), true);
+  ui.run('engineData.towerBands.band_1.future = {keep:true}');
+  ui.element('tower-copy').onclick();
+  edit('first', '5');
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /Overlaps/);
+  edit('first', '6');
+  edit('arena', '-', 'select-one');
+  edit('rank', 'd', 'select-one');
+  edit('layout', 'lanes', 'select-one');
+  edit('healPercent', '0');
+  assert.match(preview(), /Two rows · 6 pillars · #88/);
+  ui.element('tower-copy').onclick();
+  edit('last', '1000000');
+  edit('difficultyCap', '60');
+  edit('rewardCap', '80');
+  edit('preview', '1000');
+  assert.match(preview(), /Base HP ×17.60.*Heal 0%.*Gold 990/);
+  ui.element('tower-exact').onclick();
+  edit('gold', '0');
+  assert.match(preview(), /band_11 → floor_1000.*Heal 0%.*Gold 0/);
+  ui.element('tower-delete').onclick();
+  assert.match(preview(), /Gold 990/);
+  edit('preview', '30');
+  ui.element('tower-exact').onclick();
+  edit('rank', 's', 'select-one');
+  edit('gold', '600');
+  edit('hazards', 'false', 'select-one');
+  assert.match(preview(), /signal.sovereign.*No hazards.*Gold 600/);
+  ui.run('arabic = true; refreshEngineStudio(); let exported; downloadJson = (_, value) => exported = value');
+  assert.match(preview(), /بلا مخاطر.*ذهب 600/);
+  ui.element('engine-export').onclick();
+  const exported = JSON.parse(ui.run('JSON.stringify(exported)'));
+  assert.equal(exported.revision, engine.revision + 1);
+  assert.equal(ui.run('engineData.revision'), engine.revision);
+  assert.deepEqual(exported.towerBands.band_6.future, {keep: true});
+  assert.equal(Object.keys(exported.towerBands).length, 4);
+  await assert.rejects(ui.run('commitStudioDocument("engine", studioBases.get("engine"))'), /spire/);
+  const world = JSON.parse(ui.run('packageText(8)'));
+  const reopened = editor(fakeGit({world, engine: exported}), {world: true});
+  reopened.wire();
+  await reopened.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await reopened.run('loadStudioDocuments()');
+  reopened.run('validateEngineDraft(engineData)');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(engineData.towerBands)')), exported.towerBands);
+  assert.equal(reopened.run('resolveTowerFloor(30).band.seed'), 88);
+  assert.equal(reopened.run('resolveTowerFloor(30).band.gold'), 600);
+  assert.equal(reopened.run('resolveTowerFloor(31).band.gold'), undefined);
+});
+
+test('story report alternatives require a report from the same Gate', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const git = fakeGit({world: read('world'), engine: read('engine')});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; mode = "waves"; selectedWaveGate = "s"; refreshEngineStudio()');
+  const edit = (route, value) => ui.element('waves-editor').oninput({
+    target: {dataset: {route}, type: 'select-one', value}
+  });
+  edit('trialCampId', '');
+  assert.match(ui.element('dungeon-preview').textContent, /Trial RED · signals_lens · up to 8083154 XP/);
+  edit('trialQuestId', 'road_chart');
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /report for this rank/);
+  edit('trialQuestId', 'signals_lens');
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  assert.equal(git.read('engine').waves.s.dungeon.trialQuestId, 'signals_lens');
+  edit('trialQuestId', '');
+  assert.equal(ui.run('engineData.waves.s.dungeon.trialXp'), undefined);
+});
+
+test('field trial edits preserve unknown fields, block broken camps and round trip', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const engine = read('engine');
+  engine.waves.e.dungeon.future = 'preserve';
+  const git = fakeGit({world: read('world'), engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; mode = "waves"; refreshEngineStudio()');
+  const edit = (route, value, type = 'select-one') => ui.element('waves-editor').oninput({
+    target: {dataset: {route}, value, type}
+  });
+  edit('trialCampId', '');
+  assert.equal(ui.run('engineData.waves.e.dungeon.trialXp'), undefined);
+  edit('trialCampId', 'abandoned_kiln');
+  edit('trialXp', '-1', 'number');
+  assert.throws(() => ui.run('validateEngineDraft(engineData)'), /trialXp/);
+  edit('trialXp', '1800', 'number');
+  assert.match(ui.element('dungeon-preview').textContent, /Trial D · abandoned_kiln · up to 1800 XP/);
+  assert.throws(() => ui.run(`{
+    const copy = structuredClone(engineData);
+    copy.waves.e.dungeon.trialCampId = 'missing';
+    validateEngineDraft(copy);
+  }`), /trial camp/);
+  assert.throws(() => ui.run(`{
+    const copy = structuredClone(engineData);
+    copy.waves.b.entrance.alternatives[0].spawnId = 'shelter';
+    validateEngineDraft(copy);
+  }`), /roaming Gate b/);
+  ui.run('arabic = true; refreshEngineStudio()');
+  assert.match(ui.element('dungeon-preview').textContent, /اختبار D/);
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  const reopened = editor(git);
+  await reopened.run('loadStudioDocuments()');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(engineData.waves.e.dungeon)')), {
+    ...engine.waves.e.dungeon, trialCampId: 'abandoned_kiln', trialXp: 1800
+  });
+});
+
 test('dungeon rejects a blocked approach, unsafe door, hidden scout and broken rescue references', async () => {
   const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
   const git = fakeGit({world: read('world'), engine: read('engine')});

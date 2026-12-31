@@ -1,5 +1,9 @@
 # 05 — Quests, Achievements, UI Screens & Controls
 
+**Solo P5 · Unit-Tested** · The Gate Journal lists a linked story report alongside the field trial. The city keeper receives the final report after the Red exit. Choose the fate of the passage in the Quest Book. One choice opens a memorial arch and excludes the other choice on reload. The Journal and the Tower floor 30 victory → 31 transition passed Arabic and English widget checks at 844×390 and 1280×720. [HUD tests](../test/hud_design_system_test.dart)
+
+**Solo P4 · Unit-Tested** · Open the Gate Journal to see either the repeat-clear requirement or the previous exit and field evidence needed at the marked camp. The caravan repair choice opens one shortcut per profile. The optional kiln and Nura’s report have independent rewards. The two mobile layouts cover the locked trial and A guide purchase in Arabic and English. [HUD checks](../test/hud_design_system_test.dart)
+
 **Solo P3 and first P4 region · Unit-Tested** · The Gate Journal shows discovery and replacement status. Approach the Main City guide to see fares and separate key costs. In Shadow Forest, the Quest Book offers two mutually exclusive repairs. Claiming one reveals its travel door. The Sluice Ledger report accepts an earlier C exit independently of the repair. [Checks](../test/roaming_gates_test.dart)
 
 **Solo P2 · Unit-Tested** · **Story → Quests → Count → Report dungeon to scout** requires one mapped rank, a scout and a message. The Quest Book tracks the report. Approach the designated scout after the physical exit to receive the reward. The HUD shows the next room, checkpoint, boss or exit. Tap the minimap to expand the discovered trail and rescue marker. [AR/EN widget checks](../test/hud_design_system_test.dart)

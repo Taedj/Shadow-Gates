@@ -216,6 +216,54 @@ void verify(String root) {
   final patrol = jsonDecode(File('$patrolRoot/$engine').readAsStringSync());
   content(engine).writeAsStringSync(jsonEncode(patrol));
   check('camp patrol, clues, scout and captain');
+  for (final (field, value) in [
+    ('first', 15), ('last', 1000001), ('difficultyCap', 0), ('rewardCap', 2.5),
+    ('gold', -1), ('healPercent', 101), ('lootRank', 'other'), ('hazards', 'no'),
+    ('layout', 'blocked'), ('seed', -1), ('rank', 'unknown'),
+  ]) {
+    final modified = jsonDecode(jsonEncode(patrol));
+    modified['towerBands']['deep_forge'][field] = value;
+    content(engine).writeAsStringSync(jsonEncode(modified));
+    check('invalid Tower $field', error: engine);
+  }
+  for (final (field, value) in [
+    ('mapId', 'city_main'), ('bossSpawnId', 'west'), ('enemySpawns', ['missing']),
+  ]) {
+    final modified = jsonDecode(jsonEncode(patrol));
+    modified['towerBands']['keeper']['arena'][field] = value;
+    content(engine).writeAsStringSync(jsonEncode(modified));
+    check('invalid Tower arena $field', error: engine);
+  }
+  final blockedArena = jsonDecode(content(world).readAsStringSync());
+  blockedArena['maps']['lens_chamber']['solids'].add({
+    'type': 'circle', 'points': [[0,-2]], 'radius': 1
+  });
+  content(world).writeAsStringSync(jsonEncode(blockedArena));
+  content(engine).writeAsStringSync(jsonEncode(patrol));
+  check('blocked Tower boss', error: engine);
+  File('$patrolRoot/$world').copySync(content(world).path);
+  final duplicate = jsonDecode(jsonEncode(patrol));
+  duplicate['towerBands']['copy'] = duplicate['towerBands']['keeper'];
+  content(engine).writeAsStringSync(jsonEncode(duplicate));
+  check('duplicate Tower override', error: engine);
+  final invalidReport = jsonDecode(jsonEncode(patrol));
+  invalidReport['waves']['s']['dungeon']['trialQuestId'] = 'road_chart';
+  content(engine).writeAsStringSync(jsonEncode(invalidReport));
+  check('trial report for a different dungeon', error: engine);
+  final finalTrial = jsonDecode(jsonEncode(patrol));
+  finalTrial['waves']['red']['dungeon']['trialCampId'] = 'false_patrol';
+  content(engine).writeAsStringSync(jsonEncode(finalTrial));
+  check('trial after final rank', error: engine);
+  final unsafeShelter = jsonDecode(jsonEncode(patrol));
+  unsafeShelter['waves']['b']['entrance']['alternatives'][0]['spawnId'] = 'shelter';
+  content(engine).writeAsStringSync(jsonEncode(unsafeShelter));
+  check('B Gate inside protected shelter', error: engine);
+  for (final (field, value) in [('trialCampId', 'retired'), ('trialXp', -1), ('trialXp', 0.5)]) {
+    final modified = jsonDecode(jsonEncode(patrol));
+    modified['waves']['e']['dungeon'][field] = value;
+    content(engine).writeAsStringSync(jsonEncode(modified));
+    check('invalid trial $field $value', error: engine);
+  }
   for (final (name, field, value) in [
     ('invalid Gate weight', 'weight', 0),
     ('unsafe guide landing', 'arrivalId', 'from_pass'),

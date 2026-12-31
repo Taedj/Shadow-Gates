@@ -931,7 +931,7 @@ class _ResultOverlay extends StatelessWidget {
                     ),
                     child: Text(
                       sim.inTowerMode
-                          ? '${AppLocale.t('tower_title')} • ${sim.currentTowerFloor}'
+                          ? '${AppLocale.t('tower_title')} • ${sim.displayedTowerFloor}'
                           : AppLocale.t('rank_${sim.currentRank.name}'),
                       style: TextStyle(
                         color: accent,

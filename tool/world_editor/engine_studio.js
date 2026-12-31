@@ -148,6 +148,8 @@ let engineSubTab = 'prefabs'; // 'prefabs' | 'skills' | 'hud'
 let selectedPrefabId = 'char.hunter.novice';
 let selectedSkillId = 'skill_slash';
 let selectedWaveGate = 'e';
+let selectedTowerBand = null;
+let towerPreviewFloor = 1;
 let selectedCampId = null;
 let selectedStoryTab = 'messages'; // 'messages' | 'quests'
 let selectedMessageIdx = 0;
@@ -353,6 +355,21 @@ function dungeonPath(gate) {
   return ['start', ...(gate.waves ?? []).map(w => w?.spawnId), route.checkpointId, route.bossSpawnId, route.exitId];
 }
 
+const trialTargets = {e: 'D', d: 'C', c: 'B', b: 'A', a: 'S', s: 'RED'};
+
+function trialReports(data, rank) {
+  return data.quests.filter(q => q.enabled === true && q.metric === 'reportDungeon' &&
+    q.gateRank === rank).map(q => q.id);
+}
+
+function clearSpawnPath(from, to, clear) {
+  const steps = Math.ceil(distance(from, to) / 0.12);
+  for (let i = 1; i < steps; i++) {
+    if (!clear(to.map((v, axis) => from[axis] + (v - from[axis]) * i / steps))) return false;
+  }
+  return true;
+}
+
 function dungeonError(data, scenes) {
   const used = new Set(), survivors = new Set();
   const scouts = new Set(Object.values(data?.camps ?? {}).filter(c => c.enabled).map(c => c.scoutId));
@@ -363,6 +380,16 @@ function dungeonError(data, scenes) {
     if (!gate.entrance || !Array.isArray(gate.waves) || !gate.waves.length ||
         typeof d.mapId !== 'string' || used.has(d.mapId)) return bad + 'mapId';
     used.add(d.mapId);
+    if (d.trialCampId != null && (!Object.hasOwn(trialTargets, rank) ||
+        typeof d.trialCampId !== 'string' || data.camps?.[d.trialCampId]?.enabled !== true)) {
+      return bad + tr('Choose an active trial camp', 'اختر معسكر اختبار مفعّلًا');
+    }
+    if (d.trialQuestId != null && (!Object.hasOwn(trialTargets, rank) ||
+        !trialReports(data, rank).includes(d.trialQuestId))) {
+      return bad + tr('Choose a report for this rank', 'اختر تقريرًا لهذه الرتبة');
+    }
+    if (d.trialXp != null && ((d.trialCampId == null && d.trialQuestId == null) || !Number.isInteger(d.trialXp) ||
+        d.trialXp < 0 || d.trialXp > 10000000)) return bad + 'trialXp';
     for (const id of [d.scoutId, d.survivorId]) {
       const npc = data.prefabs?.[id];
       if (id != null && (typeof id !== 'string' || npc?.kind !== 'npc' || npc.interactive !== true)) return bad + 'NPC';
@@ -391,13 +418,8 @@ function dungeonError(data, scenes) {
       if (!Array.isArray(p) || !clear(p) || positions.has(p.join())) return bad + id;
       positions.add(p.join());
       if (id === d.rescueId) previous = map.spawns[d.checkpointId];
-      if (previous) {
-        const steps = Math.ceil(distance(previous, p) / 0.12);
-        for (let i = 1; i < steps; i++) {
-          if (!clear(p.map((v, axis) => previous[axis] + (v - previous[axis]) * i / steps))) {
-            return bad + tr('Blocked path to ', 'طريق مسدود نحو ') + id;
-          }
-        }
+      if (previous && !clearSpawnPath(previous, p, clear)) {
+        return bad + tr('Blocked path to ', 'طريق مسدود نحو ') + id;
       }
       previous = p;
     }
@@ -468,6 +490,8 @@ function roamingError(data, rank, gate, scenes, occupied) {
 }
 
 function locationError(data, scenes) {
+  const arenaError = towerArenaError(data?.towerBands, scenes);
+  if (arenaError) return arenaError;
   const routeError = dungeonError(data, scenes);
   if (routeError) return routeError;
   const campError = campLocationError(data?.camps, scenes);
@@ -496,6 +520,7 @@ function locationError(data, scenes) {
 }
 
 function validateEngineDraft(data, scenes = typeof maps === 'undefined' ? null : maps, previewRank) {
+  validateTowerBands(data.towerBands);
   validateQuestDrafts(data);
   const gateError = checkQuestGates(data.quests, scenes) || locationError(data, scenes);
   let eventCount = 0;
@@ -638,7 +663,8 @@ function renderEngineSidebar() {
     }
   } else if (mode === 'waves') {
     if (!Object.hasOwn(engineData.camps ?? {}, selectedCampId)) selectedCampId = null;
-    addBtn.textContent = selectedCampId ? tr('+ Add pack', '+ مجموعة جديدة') : tr('+ Add Wave', '+ موجة جديدة');
+    addBtn.textContent = selectedCampId ? tr('+ Add pack', '+ مجموعة جديدة') :
+      selectedWaveGate === 'tower' ? tr('+ Add floor band', '+ نطاق طوابق') : tr('+ Add Wave', '+ موجة جديدة');
     for (const gate of ['e', 'd', 'c', 'b', 'a', 's', 'red']) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -653,6 +679,16 @@ function renderEngineSidebar() {
       };
       list.append(btn);
     }
+    const tower = document.createElement('button');
+    tower.type = 'button';
+    tower.textContent = tr('Abyss Tower · 18+', 'برج الهاوية · 18+');
+    tower.setAttribute('aria-pressed', !selectedCampId && selectedWaveGate === 'tower');
+    tower.onclick = () => {
+      selectedCampId = null;
+      selectedWaveGate = 'tower';
+      refreshEngineStudio();
+    };
+    list.append(tower);
     const create = document.createElement('button');
     create.type = 'button';
     create.textContent = tr('+ New camp · 17+', '+ معسكر جديد · 17+');
@@ -979,6 +1015,9 @@ function bindCamp(camp) {
   const id = selectedCampId;
   $('camp-copy').onclick = () => createCamp(camp);
   $('camp-delete').onclick = () => {
+    if (Object.values(engineData.waves).some(g => g.dungeon?.trialCampId === id)) {
+      return studioMessage(tr('Unlink this camp from its field trial first.', 'افصل هذا المعسكر عن الاختبار الميداني أولًا.'), true);
+    }
     if (engineData.quests.some(q => q.campId === id)) {
       return studioMessage(tr('Unlink this camp in Story first.', 'افصل المعسكر عن القصة أولاً.'), true);
     }
@@ -1105,6 +1144,8 @@ function renderDungeonControls(wrap, gate) {
   const scenes = typeof maps === 'undefined' ? {} : maps;
   const ids = Object.keys(scenes).filter(id => scenes[id].dungeon);
   const route = gate.dungeon;
+  const target = trialTargets[selectedWaveGate];
+  const camps = Object.keys(engineData.camps ?? {}).filter(id => engineData.camps[id].enabled);
   const spawns = Object.keys(scenes[route?.mapId]?.spawns ?? {}).filter(id => id !== 'start');
   const npcs = Object.keys(engineData.prefabs).filter(id => {
     const p = engineData.prefabs[id];
@@ -1126,10 +1167,17 @@ function renderDungeonControls(wrap, gate) {
       field('rescueId', tr('Optional rescue', 'الإنقاذ الاختياري'), spawns, true),
       field('scoutId', tr('Report to', 'تقديم التقرير إلى'), npcs, true),
       field('survivorId', tr('Survivor NPC', 'الشخصية الناجية'), npcs, true),
-      field('rescueMessageId', tr('Rescue outcome', 'نتيجة الإنقاذ'), engineData.systemMessages.map(m => m.id), true)
+      field('rescueMessageId', tr('Rescue outcome', 'نتيجة الإنقاذ'), engineData.systemMessages.map(m => m.id), true),
+      target && field('trialCampId', tr('Field trial · 18+ → ', 'اختبار ميداني · 18+ ← ') + target, camps, true),
+      target && field('trialQuestId', tr('Story report · 18+ → ', 'تقرير القصة · 18+ ← ') + target,
+        trialReports(engineData, selectedWaveGate), true),
+      (route.trialCampId || route.trialQuestId) && `<label>${tr('One-time XP limit', 'حد الخبرة لمرة واحدة')}
+        <input type="number" min="0" max="10000000" data-route="trialXp" value="${htmlText(route.trialXp ?? 0)}"></label>`
     ].join('') : ''}
     </div><small>${tr('Create a dungeon in Scene. Set its entrance above. Give each wave a distinct room spawn on a clear path. The scout receives reports after exit.',
       'أنشئ زنزانة في المشهد واختر مدخلها أعلاه. عيّن نقطة غرفة مختلفة لكل موجة على مسار سالك. يتلقى الكشّاف التقرير بعد الخروج.')}</small>
+    ${route && target ? `<small>${tr('Exit and complete either the camp with all clues or the selected report. Both paths share one XP award and replace repeat clears and the Red Tower requirement.',
+      'اخرج وأكمل المعسكر بكل أدلته أو سلّم التقرير المحدد. يشترك المساران في مكافأة خبرة واحدة ويغنيان عن تكرار الاجتياز وشرط البرج للبوابة الحمراء.')}</small>` : ''}
     ${route ? '<p id="dungeon-preview" class="eng-msg-preview"></p>' : ''}`;
   wrap.append(card);
   $('dungeon-map').onchange = e => {
@@ -1169,7 +1217,257 @@ function previewDungeon(gate) {
     [selectedWaveGate]: {...gate, enabled: true}}}, scenes);
   $('dungeon-preview').textContent = [tr('Route preview', 'معاينة المسار'), warning, steps.join(' → '),
     route.rescueId && tr('Detour · ', 'مسار جانبي · ') + route.rescueId,
-    route.scoutId && tr('Report · ', 'التقرير · ') + route.scoutId].filter(Boolean).join(' · ');
+    route.scoutId && tr('Report · ', 'التقرير · ') + route.scoutId,
+    (route.trialCampId || route.trialQuestId) && tr('Trial ', 'اختبار ') + trialTargets[selectedWaveGate] + ' · ' +
+      [route.trialCampId, route.trialQuestId].filter(Boolean).join(tr(' or ', ' أو ')) +
+      tr(' · up to ', ' · حتى ') + (route.trialXp ?? 0) + tr(' XP', ' خبرة')].filter(Boolean).join(' · ');
+}
+
+const maxTowerFloor = 1000000;
+const towerNumbers = {
+  first: ['First floor', 'أول طابق', 1, maxTowerFloor],
+  last: ['Last floor', 'آخر طابق', 1, maxTowerFloor],
+  seed: ['Arena seed', 'بذرة الساحة', 0, 2147483647],
+  difficultyCap: ['Stop scaling at floor', 'تثبيت الصعوبة عند الطابق', 1, maxTowerFloor],
+  healPercent: ['Heal between waves %', 'العلاج بين الموجات ٪', 0, 100],
+  rewardCap: ['Cap rewards at floor', 'تثبيت المكافآت عند الطابق', 1, maxTowerFloor],
+  silver: ['Silver', 'فضة', 0, 1000000],
+  gold: ['Gold', 'ذهب', 0, 1000000],
+  crystals: ['Mana crystals', 'بلورات المانا', 0, 1000000],
+  shards: ['Shadow shards', 'شظايا الظل', 0, 1000000]
+};
+
+function towerArenaError(bands, scenes) {
+  for (const [id, band] of Object.entries(bands ?? {})) {
+    const arena = band?.arena;
+    if (arena == null) continue;
+    const bad = tr('Check Tower arena ', 'راجع ساحة البرج ') + id + ' · ';
+    const valid = value => typeof value === 'string' && /^[a-z0-9_]{1,80}$/.test(value);
+    if (!valid(arena.mapId) || !Array.isArray(arena.enemySpawns) ||
+        !arena.enemySpawns.length || arena.enemySpawns.length > 12) return bad + tr('Choose 1–12 enemy spawns', 'اختر 1–12 نقطة للأعداء');
+    const ids = ['start', ...arena.enemySpawns, arena.bossSpawnId];
+    if (!ids.every(valid) || new Set(ids).size !== ids.length) return bad + tr('Use distinct spawns', 'اختر نقاطًا مختلفة');
+    if (!scenes) continue;
+    const map = scenes[arena.mapId];
+    if (!map?.dungeon || map.rules?.combat === false) return bad + arena.mapId;
+    const clear = mapClearance(map, true);
+    const used = new Set();
+    for (const point of ids) {
+      const p = map.spawns[point];
+      if (!Array.isArray(p) || !clear(p) || used.has(p.join()) ||
+          !clearSpawnPath(map.spawns.start, p, clear)) return bad + point;
+      used.add(p.join());
+    }
+  }
+  return '';
+}
+
+function validateTowerBands(bands) {
+  if (bands == null) return;
+  if (typeof bands !== 'object' || Array.isArray(bands) || Object.keys(bands).length > 64) {
+    throw Error(tr('Use up to 64 Tower rules.', 'استخدم حتى 64 قاعدة للبرج.'));
+  }
+  const ranges = [];
+  for (const [id, band] of Object.entries(bands)) {
+    const fail = field => { throw Error(tr('Check Tower rule ', 'راجع قاعدة البرج ') + id + ' · ' + field); };
+    if (!/^[a-z][a-z0-9_]{0,47}$/.test(id) || !band || typeof band !== 'object' ||
+        Array.isArray(band) || !Object.hasOwn(band, 'first')) fail('id / first');
+    const rank = value => typeof value === 'string' && Object.hasOwn(DEFAULT_CATALOG.gates, value);
+    if (!rank(band.rank) || (band.lootRank != null && !rank(band.lootRank))) fail('rank');
+    if (band.layout != null && (typeof band.layout !== 'string' ||
+        !Object.hasOwn(arenaLayouts, band.layout))) fail('layout');
+    if (band.hazards != null && typeof band.hazards !== 'boolean') fail('hazards');
+    for (const [field, [, , min, max]] of Object.entries(towerNumbers)) {
+      const value = band[field];
+      if (!Object.hasOwn(band, field)) continue;
+      if (value == null && ['seed', 'silver', 'gold', 'crystals', 'shards'].includes(field)) continue;
+      if (!Number.isInteger(value) || value < min || value > max) fail(field);
+    }
+    const first = band.first, last = band.last ?? maxTowerFloor;
+    if (last < first) fail('last');
+    const overlap = ranges.find(r => (first === last) === (r.first === r.last) &&
+      first <= r.last && r.first <= last);
+    if (overlap) fail(tr('Overlaps ', 'يتداخل مع ') + overlap.id);
+    ranges.push({id, first, last});
+  }
+}
+
+function resolveTowerFloor(floor) {
+  const matches = Object.entries(engineData.towerBands ?? {}).filter(([, b]) =>
+    b.first <= floor && floor <= (b.last ?? maxTowerFloor));
+  matches.sort(([, a], [, b]) => a.first - b.first || (b.last ?? maxTowerFloor) - (a.last ?? maxTowerFloor));
+  const band = Object.assign({}, ...matches.map(([, b]) => b));
+  const rank = band.rank ?? (floor >= 15 ? 'red' : floor >= 10 ? 's' : floor >= 6 ? 'a' : floor >= 3 ? 'c' : 'e');
+  return {rank, band, sources: matches.map(([id]) => id)};
+}
+
+function previewTowerFloor() {
+  const output = $('tower-preview');
+  const floor = towerPreviewFloor;
+  try {
+    validateTowerBands(engineData.towerBands);
+    const error = towerArenaError(engineData.towerBands, typeof maps === 'undefined' ? null : maps);
+    if (error) throw Error(error);
+    if (!Number.isInteger(floor) || floor < 1 || floor > maxTowerFloor) {
+      throw Error(tr('Choose a floor from 1 to 1000000.', 'اختر طابقًا بين 1 و1000000.'));
+    }
+    const {rank, band, sources} = resolveTowerFloor(floor);
+    const gate = engineData.waves[rank];
+    const encounter = gate?.tower === true ? gate : null;
+    const layout = band.layout ?? encounter?.layout ?? 'standard';
+    const seed = band.seed ?? encounter?.layoutSeed;
+    const scale = 0.8 + Math.min(floor, band.difficultyCap ?? (sources.length ? 100 : floor)) * 0.28;
+    const reward = Math.min(floor, band.rewardCap ?? (sources.length ? 100 : floor));
+    const pillars = layout === 'open' ? 0 : layout === 'lanes' || ['b', 'a', 's', 'red'].includes(rank) ? 6 : 4;
+    const boss = encounter ? encounter.bossId : floor % 5 === 0 ? 'boss' : null;
+    output.textContent = [
+      sources.join(' → ') || tr('Default floors', 'الطوابق الافتراضية'), rank.toUpperCase(),
+      band.arena ? [band.arena.mapId, 'start', ...band.arena.enemySpawns, band.arena.bossSpawnId].join(' · ') :
+        tr(...arenaLayouts[layout]) + ' · ' + pillars + tr(' pillars', ' أعمدة'),
+      !band.arena && (seed == null ? tr('Random seed', 'بذرة عشوائية') : '#' + seed),
+      encounter ? encounter.waves.length + tr(' waves', ' موجات') :
+        (3 + Math.min(6, Math.floor(floor / 2))) + tr(' generated enemies', ' أعداء مولدون'),
+      boss && tr('Boss ', 'الزعيم ') + boss,
+      tr('Base HP ×', 'الصحة الأساسية ×') + scale.toFixed(2),
+      tr('Damage ×', 'الضرر ×') + (0.75 + scale * 0.35).toFixed(2),
+      tr('Heal ', 'علاج ') + (band.healPercent ?? 14) + '%',
+      band.hazards === false || ['e', 'c'].includes(rank) ? tr('No hazards', 'بلا مخاطر') : tr('Biome hazards', 'مخاطر البيئة'),
+      tr('Silver ', 'فضة ') + (band.silver ?? 45 + reward * 18),
+      tr('Gold ', 'ذهب ') + (band.gold ?? 30 + reward * 12),
+      tr('Crystals ', 'بلورات ') + (band.crystals ?? Math.round(10 + Math.min(40, reward * 0.8))),
+      tr('Shards ', 'شظايا ') + (band.shards ?? Math.round(3 + Math.min(26, reward * 0.55) + Math.floor(reward / 5) * 2)),
+      tr('Gear odds ', 'احتمالات العتاد ') + (band.lootRank ?? rank).toUpperCase()
+    ].filter(Boolean).join(' · ');
+  } catch (error) {
+    output.textContent = error.message;
+  }
+}
+
+function createTowerBand(source, exact = false) {
+  const bands = engineData.towerBands ??= {};
+  if (Object.keys(bands).length >= 64) return studioMessage(tr('Limit 64 rules.', 'الحد 64 قاعدة.'), true);
+  const first = exact ? towerPreviewFloor : 1 + Math.max(0, ...Object.values(bands)
+    .filter(b => b.first !== (b.last ?? maxTowerFloor)).map(b => b.last ?? maxTowerFloor));
+  if (!Number.isInteger(first) || first < 1 || first > maxTowerFloor) {
+    return studioMessage(tr('Check the floor or shorten the last band.', 'تحقق من الطابق أو قصّر النطاق الأخير.'), true);
+  }
+  const last = exact ? first : Math.min(maxTowerFloor, first + (source ? (source.last ?? maxTowerFloor) - source.first : 4));
+  if (first === last && Object.values(bands).some(b => b.first === first && (b.last ?? maxTowerFloor) === first)) {
+    return studioMessage(tr('This floor already has an override.', 'لهذا الطابق قاعدة خاصة بالفعل.'), true);
+  }
+  const id = unusedEngineId(bands, (exact ? 'floor_' : 'band_') + first);
+  const rank = source?.rank ?? resolveTowerFloor(first).rank;
+  bands[id] = {...structuredClone(source ?? {}), first, last, rank};
+  selectedTowerBand = id;
+  towerPreviewFloor = first;
+  refreshEngineStudio();
+}
+
+function towerArenaControls(band) {
+  const scenes = typeof maps === 'undefined' ? {} : maps;
+  const ids = Object.keys(scenes).filter(id => scenes[id].dungeon);
+  const arena = band.arena;
+  const spawns = Object.keys(scenes[arena?.mapId]?.spawns ?? {}).filter(id => id !== 'start');
+  return `<label>${tr('Scene arena', 'ساحة المشهد')}<select data-tower="arena">
+    <option value="">${tr('Inherit', 'توريث')}</option>
+    <option value="-" ${arena === null ? 'selected' : ''}>${tr('Generated', 'مولّدة')}</option>
+    ${campOptions(ids, arena?.mapId)}
+    </select></label>
+    ${arena ? `<label>${tr('Boss spawn', 'نقطة الزعيم')}<select data-tower="bossSpawnId">
+      ${campOptions(spawns, arena.bossSpawnId, tr('Choose spawn', 'اختر نقطة'))}</select></label>
+      <fieldset><legend>${tr('Enemy spawns', 'نقاط الأعداء')}</legend>
+      ${[...new Set([...spawns, ...arena.enemySpawns])].map(id => `<label>
+        <input type="checkbox" data-tower="enemySpawns" value="${htmlText(id)}"
+          ${arena.enemySpawns.includes(id) ? 'checked' : ''}> ${htmlText(id)}</label>`).join('')}</fieldset>` : ''}`;
+}
+
+function renderTowerStudio(wrap) {
+  const bands = engineData.towerBands ?? {};
+  const ids = Object.keys(bands).sort((a, b) => bands[a].first - bands[b].first);
+  if (!Object.hasOwn(bands, selectedTowerBand)) selectedTowerBand = ids[0] ?? null;
+  const band = bands[selectedTowerBand];
+  const inherit = tr('Inherit', 'توريث');
+  const number = field => {
+    const [en, ar, min, max] = towerNumbers[field];
+    return `<label>${tr(en, ar)}<input type="number" min="${min}" max="${max}" data-tower="${field}"
+      placeholder="${field === 'last' ? maxTowerFloor : inherit}" value="${htmlText(band[field] ?? '')}"></label>`;
+  };
+  const ranks = Object.fromEntries(Object.keys(DEFAULT_CATALOG.gates).map(id => [id, [id.toUpperCase(), id.toUpperCase()]]));
+  const select = (field, label, options) => `<label>${label}<select data-tower="${field}">
+    ${field === 'rank' ? '' : `<option value="">${inherit}</option>`}
+    ${engineOptions(options, String(band[field]))}</select></label>`;
+  const card = document.createElement('div');
+  card.className = 'eng-card';
+  card.innerHTML = `<div class="eng-card-head"><h3>${tr('Abyss Tower', 'برج الهاوية')}</h3>
+    <label>${tr('Test floor', 'اختبار الطابق')} <input type="number" min="1" max="${maxTowerFloor}" data-tower="preview" value="${towerPreviewFloor}"></label>
+    <button type="button" id="tower-exact">${tr('Override this floor', 'تخصيص هذا الطابق')}</button></div>
+    <output class="eng-msg-preview" id="tower-preview"></output>
+    <p>${tr('A single floor inherits empty fields from its band. Gaps use the original Tower. To edit enemies, choose the rank in Waves and enable it for Tower floors.',
+        'يرث الطابق المفرد الحقول الفارغة من نطاقه. تستخدم الفجوات البرج الأصلي. لتعديل الأعداء اختر الرتبة في الموجات وفعّلها لطوابق البرج.')}</p>
+    ${band ? `<div class="eng-card-head"><select id="tower-rule" aria-label="${tr('Floor rules', 'قواعد الطوابق')}">
+        ${ids.map(id => `<option value="${htmlText(id)}" ${id === selectedTowerBand ? 'selected' : ''}>${htmlText(id)} · ${htmlText(bands[id].first)}–${htmlText(bands[id].last ?? maxTowerFloor)}</option>`).join('')}
+      </select><button type="button" id="tower-copy">${tr('Duplicate', 'نسخ')}</button>
+      <button type="button" id="tower-delete" class="danger">${tr('Delete rule', 'حذف القاعدة')}</button></div>
+      <div class="eng-grid">${number('first')}${number('last')}${select('rank', tr('Encounter rank', 'رتبة المواجهة'), ranks)}
+        ${towerArenaControls(band)}
+        ${select('layout', tr('Generated pillars', 'الأعمدة المولّدة'), arenaLayouts)}${number('seed')}
+        ${select('hazards', tr('Hazards', 'المخاطر'), {true: ['Biome', 'حسب البيئة'], false: ['Off', 'إيقاف']})}
+        ${number('difficultyCap')}${number('healPercent')}</div>
+      <small>${tr('Use Scene → + Dungeon map. Keep clear paths from start to every enemy and boss. Generated arenas use the pillar layout and seed.',
+        'استخدم المشهد ← إضافة خريطة زنزانة. أبقِ المسار من البداية إلى كل عدو والزعيم سالكًا. تستخدم الساحات المولّدة توزيع الأعمدة والبذرة.')}</small>
+      <h4>${tr('Floor rewards', 'مكافآت الطابق')}</h4>
+      <div class="eng-grid">${number('rewardCap')}${select('lootRank', tr('Gear odds', 'احتمالات العتاد'), ranks)}
+        ${number('silver')}${number('gold')}${number('crystals')}${number('shards')}</div>
+      <small>${tr('New bands cap scaling and rewards at floor 100 and heal 14%. Leave amounts blank for scaled rewards or enter zero to disable a payout.',
+        'تتوقف زيادة الصعوبة والمكافآت افتراضيًا عند الطابق 100 والعلاج 14٪. اترك المبلغ فارغًا للتحجيم أو ضع صفرًا لتعطيله.')}</small>` : ''}
+  `;
+  wrap.append(card);
+  wrap.onclick = null;
+  wrap.oninput = ({target}) => {
+    const key = target.dataset.tower;
+    if (!key) return;
+    if (key === 'arena') {
+      if (!target.value) delete band.arena;
+      else if (target.value === '-') band.arena = null;
+      else {
+        const spawns = Object.keys(maps[target.value].spawns).filter(id => id !== 'start');
+        const boss = spawns.includes('boss') ? 'boss' : spawns.at(-1);
+        const enemy = spawns.find(id => id !== boss);
+        band.arena = {...band.arena, mapId: target.value, enemySpawns: enemy ? [enemy] : [], bossSpawnId: boss};
+      }
+      return renderWavesStudio();
+    }
+    if (key === 'enemySpawns') {
+      const chosen = new Set(band.arena.enemySpawns);
+      if (target.checked) chosen.add(target.value);
+      else chosen.delete(target.value);
+      band.arena.enemySpawns = [...chosen];
+    } else if (key === 'bossSpawnId') band.arena.bossSpawnId = target.value;
+    else if (key === 'preview') towerPreviewFloor = Number(target.value);
+    else if (target.value === '') delete band[key];
+    else if (key === 'hazards') band[key] = target.value === 'true';
+    else band[key] = target.type === 'number' ? Number(target.value) : target.value;
+    if (key === 'first' || key === 'last') {
+      const option = $('tower-rule').selectedOptions?.[0];
+      if (option) option.textContent = selectedTowerBand + ' · ' + (band.first ?? '?') + '–' + (band.last ?? maxTowerFloor);
+    }
+    previewTowerFloor();
+  };
+  $('tower-exact').onclick = () => createTowerBand(null, true);
+  if (band) {
+    $('tower-rule').onchange = e => {
+      selectedTowerBand = e.target.value;
+      towerPreviewFloor = bands[selectedTowerBand].first;
+      renderWavesStudio();
+    };
+    $('tower-copy').onclick = () => createTowerBand(band);
+    $('tower-delete').onclick = () => {
+      if (!confirm(tr('Delete this floor rule?', 'حذف قاعدة الطابق؟'))) return;
+      delete bands[selectedTowerBand];
+      renderWavesStudio();
+    };
+  }
+  previewTowerFloor();
 }
 
 function renderWavesStudio() {
@@ -1177,6 +1475,7 @@ function renderWavesStudio() {
   if (!wrap) return;
   wrap.replaceChildren();
   const camp = selectedCampId && engineData.camps?.[selectedCampId];
+  if (!camp && selectedWaveGate === 'tower') return renderTowerStudio(wrap);
   const gate = camp || engineData.waves[selectedWaveGate] || {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
   function saveEncounter() {
     if (camp) previewCamp(selectedCampId, camp);
@@ -1195,7 +1494,7 @@ function renderWavesStudio() {
         tr(`Gate ${selectedWaveGate.toUpperCase()} Encounter`, `مواجهة البوابة ${selectedWaveGate.toUpperCase()}`)}</h3>
       <label><input type="checkbox" id="wave-enabled" ${gate.enabled === true ? 'checked' : ''}>
         ${camp ? tr('Enable camp · 17+', 'تفعيل المعسكر · 17+') : tr('Use encounter in game · Build 16+', 'تفعيل المواجهة في اللعبة · البناء 16 فأحدث')}</label>
-      ${!camp && ['e', 'c', 'a', 's', 'red'].includes(selectedWaveGate) ? `<label><input type="checkbox" id="wave-tower" ${gate.tower ? 'checked' : ''}>
+      ${!camp ? `<label><input type="checkbox" id="wave-tower" ${gate.tower ? 'checked' : ''}>
         ${tr('Use on Tower floors of this rank', 'استخدام في طوابق البرج من هذه الرتبة')}</label>` : ''}
       <datalist id="wave-prefabs">${choices.map(id => `<option value="${htmlText(id)}"></option>`).join('')}</datalist>
       ${camp ? campControls(camp) : `<label>${tr('Arena seed · blank for random', 'بذرة الساحة · اتركها فارغة للعشوائية')}
@@ -1334,8 +1633,12 @@ function renderWaveCards(wrap, gate, camp) {
   wrap.oninput = e => {
     const t = e.target;
     if (gate.dungeon && t.dataset.route) {
-      if (t.value) gate.dungeon[t.dataset.route] = t.value;
+      if (t.value) gate.dungeon[t.dataset.route] = t.type === 'number' ? Number(t.value) : t.value;
       else delete gate.dungeon[t.dataset.route];
+      if (['trialCampId', 'trialQuestId'].includes(t.dataset.route)) {
+        if (!gate.dungeon.trialCampId && !gate.dungeon.trialQuestId) delete gate.dungeon.trialXp;
+        return renderWavesStudio();
+      }
     } else if (camp && t.dataset.camp) {
       const field = t.dataset.camp;
       if (t.value === '') delete camp[field];
@@ -1572,6 +1875,9 @@ function renderQuestsStudio() {
       refreshEngineStudio();
     };
     $('eng-del-story').onclick = () => {
+      if (Object.values(engineData.waves).some(g => g.dungeon?.trialQuestId === q.id)) {
+        return studioMessage(tr('Unlink this report from its dungeon trial first.', 'افصل هذا التقرير عن اختبار الزنزانة أولًا.'), true);
+      }
       if (engineData.quests.some(other => other.requiresQuest === q.id)) {
         return studioMessage(tr('Remove this prerequisite first.', 'أزل شرط إتمام هذه المهمة أولاً.'), true);
       }
@@ -1799,6 +2105,11 @@ function duplicateMapLayout(id) {
 }
 
 function locationInUse(region, spawn) {
+  if (Object.values(engineData.towerBands ?? {}).some(b => b.arena?.mapId === region &&
+      (spawn == null || spawn === 'start' || b.arena.bossSpawnId === spawn || b.arena.enemySpawns.includes(spawn)))) {
+    status(tr('Unlink the Tower arena first.', 'افصل ساحة البرج أولًا.'), true);
+    return true;
+  }
   if (Object.values(engineData.waves ?? {}).some(g => g.dungeon?.mapId === region &&
       (spawn == null || dungeonPath(g).includes(spawn) || g.dungeon.rescueId === spawn))) {
     status(tr('Unlink the dungeon spawn in Waves first.', 'افصل نقطة الزنزانة من الموجات أولًا.'), true);
@@ -2117,6 +2428,7 @@ function wireEngineStudio() {
         selectedSkillId = id;
       }
     } else if (mode === 'waves') {
+      if (!selectedCampId && selectedWaveGate === 'tower') return createTowerBand();
       const gate = (selectedCampId && engineData.camps?.[selectedCampId]) ??
         (engineData.waves[selectedWaveGate] ??= {bossId: 'enemy.boss', bossPhases: [0.5], waves: []});
       gate.waves ??= [];

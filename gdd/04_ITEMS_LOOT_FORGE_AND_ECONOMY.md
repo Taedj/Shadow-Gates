@@ -1,5 +1,9 @@
 # 04 — Items, Loot, Shadows, Forge & Economy
 
+**Solo P5 · Unit-Tested** · S and Red each cost one key and roll three items. Five starting keys plus the guaranteed E return cover one clear of each paid rank. Ilyas awards a key and four shards, the memorial pays 120 Gold and either ending grants eight shards once. Tower floor 30 uses Red gear odds, 600 Gold and 45 shards. Floor 1,000 uses S odds and a reward ceiling of 80. Combat drops are separate from floor payouts. [Formulas](03_GATES_TOWER_AND_BESTIARY.md#3-infinite-abyss-tower-entertowerfloor)
+
+**Solo P4 · Unit-Tested** · The B and A rides cost 40 and 60 Gold. Each dungeon charges one key at admission and gives two gear rolls per clear. The optional Glassmaker quest grants 24 Gold and two shards once, enough to forge Glass Mail and Ash Cloak. Equipping both adds 12% defense. Nura’s report grants 60 Gold and three shards once. These are private tuning values. [Drop odds and set](../test/fixtures/solo_campaign/content/gameplay/catalog.json)
+
 **Solo P3 and first P4 region · Unit-Tested** · The private guide charges 20, 60 and 100 Silver for E, D and C. A confirmed fare buys travel to the entrance. Admission still checks keys there. The forest camp quest awards one key, either crossing awards two shards and Salma pays 30 Gold once for the ledger. Prices and rewards await progression playtests. [Fixture](../test/fixtures/solo_campaign/content/gameplay/engine.json)
 
 **Solo P2 · Unit-Tested** · Each kill in an unfinished room pays once. Retry retains the entry key payment. An incompatible saved run refunds the key and removes the run. The physical exit awards the standard Gate payout. The private homecoming report gives one Shadow Shard once after the badge claim, with either outcome. [Checks](../test/dungeon_route_test.dart)

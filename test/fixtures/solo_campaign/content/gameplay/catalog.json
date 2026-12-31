@@ -1,8 +1,17 @@
 {
   "schemaVersion": 1,
-  "revision": 1,
+  "revision": 2,
+  "dropOdds": {
+    "b": {"common": 0, "uncommon": 16, "rare": 50, "epic": 28, "legendary": 6, "mythic": 0},
+    "a": {"common": 0, "uncommon": 5, "rare": 40, "epic": 40, "legendary": 14, "mythic": 1}
+  },
+  "gearSets": {
+    "caravan": {"en": "Caravan Guard", "ar": "حرس القافلة", "pieces": 2, "defensePct": 12}
+  },
   "gearDesigns": {
-    "patrol_blade": {"en": "Patrol Blade", "ar": "نصل الدورية", "slot": "weapon", "rarity": "epic"}
+    "patrol_blade": {"en": "Patrol Blade", "ar": "نصل الدورية", "slot": "weapon", "rarity": "epic"},
+    "glass_mail": {"en": "Glass Mail", "ar": "درع الزجاج", "slot": "armor", "rarity": "epic", "setId": "caravan"},
+    "ash_cloak": {"en": "Ash Cloak", "ar": "عباءة الرماد", "slot": "cloak", "rarity": "epic", "setId": "caravan"}
   },
   "forge": {"epic": {"gold": 12, "shards": 1, "qualityPct": 100}}
 }

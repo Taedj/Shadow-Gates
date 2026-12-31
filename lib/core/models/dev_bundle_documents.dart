@@ -98,6 +98,9 @@ class DevBundleDocuments {
   }
 
   void checkMinimumBuild(int minBuild) {
+    if (minBuild < 18 && engine?.requiresBuild18 == true) {
+      throw const FormatException('Field trials and Tower bands require build 18 or later.');
+    }
     if (minBuild < 17 && (engine?.requiresBuild17 == true ||
         world.maps.values.any((m) => m.isDungeon))) {
       throw const FormatException('Camps, dungeons and rank quests require build 17 or later.');

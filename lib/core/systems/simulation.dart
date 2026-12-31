@@ -53,9 +53,9 @@ class GameSimulation {
     returnToHub();
   }
 
-  /// Instance combat is always enabled. Each overworld map owns its rule.
+  /// Scene maps own their combat rules, including instanced arenas.
   bool get canUseCombatActions =>
-      (phase == GamePhase.inDungeon && (_route == null || sceneMap.allowsCombat(playerX, playerY))) ||
+      (phase == GamePhase.inDungeon && (!usesSceneMap || sceneMap.allowsCombat(playerX, playerY))) ||
       (phase == GamePhase.hub && _overworldMap.allowsCombat(playerX, playerY));
 
   _CampRun? _camp;
@@ -106,10 +106,11 @@ class GameSimulation {
   WorldMap get overworldMap => _overworldMap;
   _DungeonRun? _route;
   bool get inMappedGate => _route != null;
-  bool get usesSceneMap => phase == GamePhase.hub || inMappedGate;
-  WorldMap get sceneMap => _route?.map ?? _overworldMap;
+  WorldMap? _towerMap;
+  bool get usesSceneMap => phase == GamePhase.hub || inMappedGate || _towerMap != null;
+  WorldMap get sceneMap => _route?.map ?? _towerMap ?? _overworldMap;
   List<WorldObject> get sceneObjects =>
-      inMappedGate ? _mapPatch!.objects[sceneMap.id]! : overworldObjects;
+      sceneMap.isDungeon ? _mapPatch!.objects[sceneMap.id]! : overworldObjects;
   String? get routeObjective => _route?.objective;
   WorldPosition? get routeTarget => _route?.target;
   WorldPosition? get routeRescue => _route?.rescue;
@@ -145,7 +146,7 @@ class GameSimulation {
   Iterable<MapLandmark> get visibleMapLandmarks => sceneMap.landmarks.where(
     (marker) => marker.always ||
         (_discoveredLandmarks[sceneMap.id]?.contains(marker.id) ?? false) ||
-        (!inMappedGate && _isSavedClue(marker.id)),
+        (phase == GamePhase.hub && _isSavedClue(marker.id)),
   );
 
   bool _insideNpcZones(EngineNpc npc, ZoneRole role, {required bool fallback}) {
@@ -261,7 +262,7 @@ class GameSimulation {
   Map<String, String> _gateRules = const {};
 
   bool isGateVisible(String objectId) {
-    if (inMappedGate) return true;
+    if (sceneMap.isDungeon) return true;
     final config = EngineConfig.active;
     if (!identical(config, _gateRulesSource)) {
       _gateRulesSource = config;
@@ -277,7 +278,7 @@ class GameSimulation {
   }
 
   Iterable<TravelDoor> get visibleTravelDoors =>
-      inMappedGate ? const [] : _overworldMap.travelDoors.where((door) => isGateVisible(door.objectId));
+      sceneMap.isDungeon ? const [] : _overworldMap.travelDoors.where((door) => isGateVisible(door.objectId));
 
   TravelDoor? get nearbyTravelDoor {
     if (phase != GamePhase.hub || paused) return null;
@@ -664,6 +665,19 @@ class GameSimulation {
   bool get inTowerMode => playArea == PlayArea.tower;
   int currentTowerFloor = 1;
   int bestTowerFloor = 0;
+  int _enteredFloor = 1;
+  int get displayedTowerFloor => inTowerMode ? _enteredFloor : currentTowerFloor;
+  TowerBand? _towerBand;
+  double get _towerScale =>
+      0.8 + min(_enteredFloor, _towerBand?.difficultyCap ?? _maxSaveFloor) * 0.28;
+
+  WorldPosition? _towerSpawn(int index, {required bool boss}) {
+    final map = _towerMap;
+    if (map == null) return null;
+    final arena = _towerBand!.arena!;
+    final points = arena.enemySpawns;
+    return map.spawnPoints[boss ? arena.bossSpawnId : points[index % points.length]];
+  }
 
   // Story System Dialogs (Phase B)
   final Set<String> seenStoryIds = {};
@@ -705,7 +719,8 @@ class GameSimulation {
     return 'Season Ready: Master Red Gates & prepare your Shadow Army for Co-op Raids.';
   }
 
-  int get xpToNextLevel =>
+  int get xpToNextLevel => _levelCost(level);
+  static int _levelCost(int level) =>
       level == 0 ? 180 : (220 + (110 * level) + (42 * pow(level, 2.15))).round();
   double get xpRatio => (xp / xpToNextLevel).clamp(0.0, 1.0);
   int get powerScore {
@@ -1150,18 +1165,30 @@ class GameSimulation {
   void enterTowerFloor() {
     if (inMappedGate) return;
     _gateConfig = EngineConfig.active;
-    currentRank = currentTowerFloor >= 15
-        ? GateRank.red
-        : (currentTowerFloor >= 10
-              ? GateRank.s
-              : (currentTowerFloor >= 6
-                    ? GateRank.a
-                    : (currentTowerFloor >= 3 ? GateRank.c : GateRank.e)));
+    _enteredFloor = currentTowerFloor;
+    final band = _gateConfig?.towerBandAt(_enteredFloor);
+    _towerBand = band;
+    final arena = band?.arena;
+    final map = _mapPatch?.maps[arena?.mapId];
+    // The independent engine feed can arrive before the matching map.
+    _towerMap = arena != null && map != null && arena.fits(map) ? map : null;
+    currentRank = band?.rank ?? switch (currentTowerFloor) {
+      >= 15 => GateRank.red,
+      >= 10 => GateRank.s,
+      >= 6 => GateRank.a,
+      >= 3 => GateRank.c,
+      _ => GateRank.e,
+    };
     final encounter = _gateConfig?.towerEncounters[currentRank];
     layout = DungeonGenerator.generate(currentRank,
-        waveCount: encounter?.waves.length, seed: encounter?.layoutSeed,
-        layout: encounter?.layout ?? ArenaLayout.standard);
+        waveCount: encounter?.waves.length, seed: band?.seed ?? encounter?.layoutSeed,
+        layout: band?.layout ?? encounter?.layout ?? ArenaLayout.standard);
     _enterDungeon(PlayArea.tower);
+    final start = _towerMap?.spawnPoints['start'];
+    if (start != null) {
+      playerX = start.x;
+      playerY = start.y;
+    }
     currentWave = 1;
     comboCount = 0;
     comboTimer = 0;
@@ -1179,7 +1206,7 @@ class GameSimulation {
     resourceNodes.clear();
     _bossPatternIndex = 0;
     _bossEnragedBannerShown = false;
-    _spawnBiomeHazards(currentRank);
+    if (band?.hazards ?? true) _spawnBiomeHazards(currentRank);
     _spawnResourceNodes(currentRank);
 
     _recomputeDerived();
@@ -1196,7 +1223,7 @@ class GameSimulation {
       _banner(AppLocale.t('b_tower_entered', {'f': '$currentTowerFloor'}));
       return;
     }
-    final scale = 0.8 + currentTowerFloor * 0.28;
+    final scale = _towerScale;
     final count = 3 + min(6, currentTowerFloor ~/ 2);
     for (var i = 0; i < count; i++) {
       final a = (i / count) * pi * 2;
@@ -1208,10 +1235,12 @@ class GameSimulation {
         -layout.halfHeight + 1.4,
         layout.halfHeight - 1.4,
       );
-      _spawnEnemy(_pickEnemyKind(1), x, y, scale);
+      final point = _towerSpawn(i, boss: false);
+      _spawnEnemy(_pickEnemyKind(1), point?.x ?? x, point?.y ?? y, scale);
     }
     if (currentTowerFloor % 5 == 0) {
-      _spawnEnemy(EnemyKind.boss, 0, -layout.halfHeight + 2.5, scale * 1.15);
+      final point = _towerSpawn(0, boss: true);
+      _spawnEnemy(EnemyKind.boss, point?.x ?? 0, point?.y ?? -layout.halfHeight + 2.5, scale * 1.15);
     }
     _banner(AppLocale.t('b_tower_entered', {'f': '$currentTowerFloor'}));
   }
@@ -1222,10 +1251,12 @@ class GameSimulation {
     if (level < rank.unlockLevel) return false;
     final prev = GateRank.values[rank.index - 1];
     final prevClears = economy.gateClears[prev.name] ?? 0;
-    if (prevClears < rank.requiredPrevClears) return false;
+    if (!_passedTrial(rank)) {
+      if (prevClears < rank.requiredPrevClears) return false;
+      if (rank == GateRank.red && bestTowerFloor < 30) return false;
+    }
     if (rank == GateRank.c && hunterClass == HunterClass.novice) return false;
     if (rank == GateRank.a && subEvolution == SubEvolution.none) return false;
-    if (rank == GateRank.red && bestTowerFloor < 30) return false;
     return true;
   }
 
@@ -1238,17 +1269,19 @@ class GameSimulation {
     }
     final prev = GateRank.values[rank.index - 1];
     final prevClears = economy.gateClears[prev.name] ?? 0;
-    if (prevClears < rank.requiredPrevClears) {
-      parts.add('${prev.label} $prevClears/${rank.requiredPrevClears}');
+    final needsClears = prevClears < rank.requiredPrevClears;
+    final needsTower = rank == GateRank.red && bestTowerFloor < 30;
+    if (!_passedTrial(rank) && (needsClears || needsTower)) {
+      if (needsClears) parts.add('${prev.label} $prevClears/${rank.requiredPrevClears}');
+      if (needsTower) parts.add('F$bestTowerFloor/30');
+      final hint = _trialHint(prev);
+      if (hint != null) parts.add(hint);
     }
     if (rank == GateRank.c && hunterClass == HunterClass.novice) {
-      parts.add('Class');
+      parts.add(AppLocale.t('field_class'));
     }
     if (rank == GateRank.a && subEvolution == SubEvolution.none) {
-      parts.add('Sub-Evo');
-    }
-    if (rank == GateRank.red && bestTowerFloor < 30) {
-      parts.add('F$bestTowerFloor/30');
+      parts.add(AppLocale.t('field_specialize'));
     }
     return parts.join(' • ');
   }
@@ -1293,6 +1326,8 @@ class GameSimulation {
   }
 
   void _beginGate(GateRank rank) {
+    _towerBand = null;
+    _towerMap = null;
     currentRank = rank;
     layout = DungeonGenerator.generate(
       rank,
@@ -1374,6 +1409,8 @@ class GameSimulation {
     _endCamp();
     combatEffects.clear();
     _gateConfig = null;
+    _towerBand = null;
+    _towerMap = null;
     if (phase != GamePhase.hub) {
       playerX = _overworldReturnPosition?.x ?? 0;
       playerY = _overworldReturnPosition?.y ?? 0;
@@ -1432,17 +1469,17 @@ class GameSimulation {
         _spawnCampEnemy(camp, kind, tier, prefab, captain: boss);
         continue;
       }
-      final point = _route?.target;
+      final point = _route?.target ?? _towerSpawn(i, boss: boss);
       final angle = point == null ? i * 2.399963 + _rng.nextDouble() * 0.25 : 0.0;
       final distance = point == null ? 5.2 + _rng.nextDouble() * 1.6 : 0.0;
       _spawnEnemy(
         kind,
         point?.x ?? (boss ? 0 : cos(angle) * distance),
         point?.y ?? (boss ? -layout.halfHeight + 2.5 : sin(angle) * distance),
-        (inTowerMode ? 0.8 + currentTowerFloor * 0.28 : currentRank.difficulty) *
+        (inTowerMode ? _towerScale : currentRank.difficulty) *
             (boss ? 1.15 : 1),
         level: currentRank.recommendedLevel + currentWave - (boss ? 0 : 1),
-        roomSlot: point == null ? null : i,
+        roomSlot: inMappedGate ? i : null,
         tier: tier,
         prefab: prefab,
       );
@@ -1620,7 +1657,7 @@ class GameSimulation {
 
     if (paused || activeStoryTitle != null) return;
     // The hunter cannot defend while reading the route map or backgrounded.
-    if (inMappedGate && _movementSuspended) return;
+    if (usesSceneMap && phase == GamePhase.inDungeon && _movementSuspended) return;
 
     // Passive MP regen
     playerMp = min(
@@ -1634,7 +1671,9 @@ class GameSimulation {
         _explorationTime += dt;
         _updateMapPlayer(dt, _overworldMap);
         if (hasGateJournal) _discoverGates();
+        final evidence = seenStoryIds.length;
         _tickCamps(dt);
+        if (seenStoryIds.length != evidence) _settleTrials(EngineConfig.active);
         _checkNpcDialogue();
         if (activeStoryTitle == null) _checkStoryEvents();
       }
@@ -1663,7 +1702,7 @@ class GameSimulation {
         _manualMoveOverrideTimer = max(0, _manualMoveOverrideTimer - dt);
       }
       if (autoBattleEnabled && (_route == null || _route!.fighting)) _runAutoBattle();
-      if (inMappedGate) {
+      if (usesSceneMap) {
         _updateMapPlayer(dt, sceneMap);
       } else {
         _updatePlayer(dt);
@@ -1694,7 +1733,8 @@ class GameSimulation {
             't': '${layout.totalWaves}',
           }),
         );
-        playerHp = min(derived.maxHp, playerHp + derived.maxHp * 0.14);
+        final heal = inTowerMode ? (_towerBand?.healPercent ?? 14) / 100 : 0.14;
+        playerHp = min(derived.maxHp, playerHp + derived.maxHp * heal);
       } else {
         _handleVictory();
       }
@@ -2782,7 +2822,10 @@ class GameSimulation {
         for (final e in enemies.toList()) {
           if (_dist(p.x, p.y, e.x, e.y) <= p.radius + e.radius &&
               _clearShot(p.x, p.y, e.x, e.y)) {
-            _applyDamageToEnemy(e, p.damage, p.vx, p.vy, 1.0, 2.5);
+            // In mapped rooms a fast volley can push a foe out of sight.
+            // Use direction alone there and retain the existing arena impulse.
+            final divisor = usesSceneMap ? sqrt(p.vx * p.vx + p.vy * p.vy) : 1.0;
+            _applyDamageToEnemy(e, p.damage, p.vx, p.vy, divisor, 2.5);
             projectiles.remove(p);
             break;
           }
@@ -2837,32 +2880,35 @@ class GameSimulation {
   }
 
   void _handleTowerFloorVictory() {
-    final clearedFloor = currentTowerFloor;
+    final clearedFloor = _enteredFloor;
     phase = GamePhase.victory;
     bestTowerFloor = max(bestTowerFloor, clearedFloor);
-    currentTowerFloor++;
+    currentTowerFloor = min(clearedFloor + 1, _maxSaveFloor);
 
-    final rewardCrystals = (10 + min(40, clearedFloor * 0.8)).round();
-    final rewardShards =
-        (3 + min(26, clearedFloor * 0.55) + (clearedFloor ~/ 5) * 2).round();
-    economy.silver += 45 + clearedFloor * 18;
-    economy.gold += 30 + clearedFloor * 12;
+    final band = _towerBand;
+    final rewardFloor = min(clearedFloor, band?.rewardCap ?? _maxSaveFloor);
+    final rewardCrystals = min(_maxSaveCurrency - economy.manaCrystals,
+        band?.crystals ?? (10 + min(40, rewardFloor * 0.8)).round());
+    final rewardShards = min(_maxSaveCurrency - economy.shadowShards,
+        band?.shards ?? (3 + min(26, rewardFloor * 0.55) + (rewardFloor ~/ 5) * 2).round());
+    economy.silver = min(_maxSaveCurrency, economy.silver + (band?.silver ?? 45 + rewardFloor * 18));
+    economy.gold = min(_maxSaveCurrency, economy.gold + (band?.gold ?? 30 + rewardFloor * 12));
     economy.manaCrystals += rewardCrystals;
     economy.shadowShards += rewardShards;
-    economy.seasonXp += 25 + clearedFloor * 4;
+    economy.seasonXp = min(_maxSaveCounterLarge, economy.seasonXp + 25 + rewardFloor * 4);
     if (clearedFloor >= 25 && clearedFloor % 5 == 0) {
       economy.materials[ResourceKind.abyssHeart] =
-          (economy.materials[ResourceKind.abyssHeart] ?? 0) + 1;
+          min(_maxSaveCurrency, (economy.materials[ResourceKind.abyssHeart] ?? 0) + 1);
     }
 
     final item = GearItem.generate(
       rng: _rng,
-      level: max(level, clearedFloor),
-      rarity: _rollRarity(currentRank),
+      level: max(level, rewardFloor),
+      rarity: _rollRarity(band?.lootRank ?? currentRank),
       serial: _serial++,
     );
     lastRunLoot.add(item);
-    inventory.add(item);
+    if (inventory.length < _maxSaveListItems) inventory.add(item);
     saveVersion++;
     _banner(
       AppLocale.t('b_tower_cleared', {
@@ -3027,9 +3073,11 @@ class GameSimulation {
     while (xp >= xpToNextLevel) {
       xp -= xpToNextLevel;
       level++;
-      onSfx?.call('level_up');
       statPoints += 3;
       if (level % 2 == 0) skillPoints += 1;
+      // A multi-level award has one final stat refresh and one feedback burst.
+      if (xp >= xpToNextLevel) continue;
+      onSfx?.call('level_up');
       _recomputeDerived();
       playerHp = derived.maxHp;
       playerMp = derived.maxMp;
@@ -3444,7 +3492,7 @@ class GameSimulation {
   }
 
   void _applyParsedSave(_ParsedSave p) {
-    if (inMappedGate) returnToHub();
+    if (inMappedGate || inTowerMode) returnToHub();
     _leaveCampMap();
     _campRespawns
       ..clear()
@@ -3558,6 +3606,7 @@ class GameSimulation {
     _guideArrival = p.guideArrival;
     if (_guideArrival != null) _restoreGuideArrival();
     if (p.dungeonRun != null) _restoreRoute(p.dungeonRun!);
+    if (phase == GamePhase.hub) _settleTrials(EngineConfig.active);
   }
 
   void debugGrantResources() {
@@ -3870,6 +3919,7 @@ class GameSimulation {
     }
 
     claimedQuestIds.add(q.id);
+    if (q.metric == QuestMetric.reportDungeon) _settleTrials(EngineConfig.active);
     if (choice != null) claimedQuestIds.add('choice.$choice');
     economy.shadowShards += q.rewardShards;
     economy.silver += q.rewardSilver;
@@ -4018,18 +4068,14 @@ class GameSimulation {
     for (var i = 0; i < count; i++) {
       final a = (i / count) * pi * 2 + 0.4;
       final dist = 3.2 + _rng.nextDouble() * 3.0;
+      final x = playerX + cos(a) * dist, y = playerY + sin(a) * dist;
+      if (!_safeTowerPoint(x, y)) continue;
       resourceNodes.add(
         ResourceNode(
           id: 'res_${_serial++}',
           kind: i == 0 && rank != GateRank.e ? ResourceKind.manaHerb : kind,
-          x: (cos(a) * dist).clamp(
-            -layout.halfWidth + 1.5,
-            layout.halfWidth - 1.5,
-          ),
-          y: (sin(a) * dist).clamp(
-            -layout.halfHeight + 1.5,
-            layout.halfHeight - 1.5,
-          ),
+          x: x,
+          y: y,
           amount: 1 + (rank.index ~/ 2),
           silverBonus: 20 + rank.index * 15,
         ),
@@ -4069,6 +4115,12 @@ class GameSimulation {
     }
   }
 
+  bool _safeTowerPoint(double x, double y) {
+    final map = _towerMap;
+    return map == null || (map.canPlaceEntrance(WorldPosition(x, y)) &&
+        map.clearCombatPath(playerX, playerY, x, y));
+  }
+
   void _spawnBiomeHazards(GateRank rank) {
     final HazardKind? kind = switch (rank) {
       GateRank.d => HazardKind.web,
@@ -4081,17 +4133,13 @@ class GameSimulation {
     for (var i = 0; i < count; i++) {
       final a = (i / count) * pi * 2 + _rng.nextDouble() * 0.5;
       final dist = 3.8 + _rng.nextDouble() * 2.6;
+      final x = playerX + cos(a) * dist, y = playerY + sin(a) * dist;
+      if (!_safeTowerPoint(x, y)) continue;
       hazards.add(
         HazardZone(
           kind: kind,
-          x: (cos(a) * dist).clamp(
-            -layout.halfWidth + 2.0,
-            layout.halfWidth - 2.0,
-          ),
-          y: (sin(a) * dist).clamp(
-            -layout.halfHeight + 2.0,
-            layout.halfHeight - 2.0,
-          ),
+          x: x,
+          y: y,
           radius: kind == HazardKind.web ? 1.65 : 1.45,
           phaseOffset: i * 1.4,
         ),
@@ -4197,7 +4245,7 @@ const int _maxSaveSerial = 1000000000000;
 const int _maxSaveStat = 1000000;
 const int _maxSaveEnhance = 10000;
 const int _maxSaveStreak = 100000;
-const int _maxSaveFloor = 1000000;
+const int _maxSaveFloor = TowerBand.maxFloor;
 const int _maxSaveListItems = 100000;
 
 class _ParsedEconomy {

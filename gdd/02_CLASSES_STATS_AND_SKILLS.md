@@ -1,5 +1,9 @@
 # 02 — Classes, Stats, Formulas & Skills
 
+**Solo P5 · Unit-Tested** · The private S and Red trials target levels 68 and 85. Exit A and report to Nura or finish False Patrol. Exit S and report to Ilyas or finish Three Signals. Each report shares the corresponding camp’s XP receipt. The Red credential covers both repeat clears and Tower floor 30. Veteran access still accepts 25 S clears plus floor 30 and level 85 at default settings. [Journeys and rollback](../test/regional_campaign_test.dart)
+
+**Solo P4 · Unit-Tested** · Exiting a mapped dungeon and completing its assigned camp with all clues can replace the previous rank’s repeat clears. Either order counts. D, C, B and A still require levels 10, 22, 36 and 52 in the fixture. C requires a class and A a sub-evolution. Award up to the configured XP once, capped at the missing XP for that level. A multi-level award grants all points with one level-up cue. [Fresh journeys](../test/regional_campaign_test.dart)
+
 **Solo P3 and first P4 region · Unit-Tested** · Guide quotes and physical admission use the same rank requirements. C needs a class and A needs a sub-evolution. The forest tests start with a qualified hunter. Leveling pace and combat balance through C are `Pending`. [Tests](../test/roaming_gates_test.dart)
 
 **Solo P2 · Unit-Tested** · Inside a mapped Gate the hunter steers between encounters. Auto-Battle engages during fights. Clearing a room heals 14% of maximum HP up to the cap. Reaching the checkpoint refills HP and MP. The mapped fight pauses while the route map is open or the app is inactive. [Combat and route](../lib/core/systems/dungeon_route.dart)

@@ -1,5 +1,9 @@
 # Shadow Gates (بوابات الظل) — Codebase-Exact Game Design Document
 
+**Solo P5 · Unit-Tested** · [Abyss Tower and the Architect](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect) · Private world and engine 7, catalog 2, locale 4, Android build 18+. [Builder controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
+
+**Solo P4 · Unit-Tested** · [The Buried Road and D–A trials](../audit/BUILDER_PIPELINE_REVIEW.md#the-buried-road) · Private world and engine 6, catalog 2, locale 3, Android build 18+. [Builder controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
+
 **Solo P3 and first P4 region · Unit-Tested** · [Roaming Gates, guide fares and Shadow Forest](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest) · Private world and engine 5, locale 2, minimum Android build 17. [Controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
 
 **Solo P2 · Unit-Tested** · [Ridge Hollow, two rescue outcomes and the scout report](../audit/BUILDER_PIPELINE_REVIEW.md#ridge-hollow) · [Builder steps](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) · [Dungeon map contract](WORLD_MAP_CONTRACT.md)

@@ -1,16 +1,28 @@
 {
   "schemaVersion": 6,
-  "revision": 5,
+  "revision": 7,
   "maps": {
     "city_main": {
       "size": [64, 64],
-      "objects": {"city_main_north_gate": [0, -24]},
+      "objects": {
+        "city_main_north_gate": [0, -24],
+        "bell_garden": {"kind": "gateArch", "position": [-6, 12], "radius": 1.5, "height": 4, "scale": 1},
+        "night_watch": {"kind": "gateArch", "position": [6, 12], "radius": 1.5, "height": 4, "scale": 1}
+      },
+      "doors": {
+        "bell_garden": {"targetMapId": "wilderness_north", "targetSpawnId": "stone_landing"},
+        "night_watch": {"targetMapId": "watch_pass", "targetSpawnId": "from_forest"}
+      },
       "spawns": {
         "plaza": [0, 0],
         "north_gate_arrival": [0, -20],
         "patrol_scout": [-3, -4],
         "patrol_survivor": [-7, -4],
-        "guide_post": [5, -4]
+        "guide_post": [5, -4],
+        "memorial": [0, 10]
+      },
+      "landmarks": {
+        "landmark_1": {"position": [0, 10], "en": "Memorial of the lost patrol", "ar": "نصب الدورية المفقودة", "always": true}
       }
     },
     "ridge_hollow": {
@@ -55,12 +67,22 @@
     },
     "watch_pass": {
       "size": [64, 64],
-      "rules": {"combat": true, "weather": "spores"},
+      "rules": {"combat": true, "weather": "spores", "discoveryRadius": 3},
       "objects": {
         "return_road": {"kind": "gateArch", "position": [0, 25], "radius": 1.5, "height": 4, "scale": 1},
         "forest_road": {"kind": "gateArch", "position": [0, -25], "radius": 1.5, "height": 4, "scale": 1}
       },
-      "spawns": {"start": [0, 20], "bridge": [-12, 6], "mill": [9, -10], "from_forest": [0, -20]},
+      "spawns": {
+        "start": [0, 20], "bridge": [-12, 6], "mill": [9, -10], "from_forest": [0, -20],
+        "signal_keeper": [6, -20], "echo_scout": [-17, -10], "echo_pack": [-21, -13],
+        "echo_captain": [-24, -11], "breach": [21, -15]
+      },
+      "landmarks": {
+        "landmark_1": {"position": [-7, -20], "en": "First pulse · bell", "ar": "النبضة الأولى · الجرس", "always": true},
+        "landmark_2": {"position": [-12, -17], "en": "Second pulse · water", "ar": "النبضة الثانية · الماء", "always": true},
+        "landmark_3": {"position": [-17, -19], "en": "Third pulse · ash", "ar": "النبضة الثالثة · الرماد", "always": true},
+        "landmark_4": {"position": [6, -20], "en": "Signal keeper Ilyas", "ar": "حارس الإشارة إلياس", "always": true}
+      },
       "doors": {
         "return_road": {"targetMapId": "wilderness_north", "targetSpawnId": "from_pass"},
         "forest_road": {"targetMapId": "shadow_forest", "targetSpawnId": "start"}
@@ -71,6 +93,7 @@
       "rules": {"combat": true, "weather": "spores", "discoveryRadius": 3},
       "objects": {
         "pass_road": {"kind": "gateArch", "position": [0, 37], "radius": 1.5, "height": 4, "scale": 1},
+        "salt_road": {"kind": "gateArch", "position": [0, -37], "radius": 1.5, "height": 4, "scale": 1},
         "ferry": {"kind": "gateArch", "position": [-9, 25], "radius": 1.5, "height": 4, "scale": 1},
         "canopy": {"kind": "gateArch", "position": [9, 25], "radius": 1.5, "height": 4, "scale": 1},
         "black_pine": {"kind": "tree", "position": [-8, 12], "radius": 1.3, "height": 6, "scale": 1},
@@ -79,13 +102,15 @@
       },
       "doors": {
         "pass_road": {"targetMapId": "watch_pass", "targetSpawnId": "from_forest"},
+        "salt_road": {"targetMapId": "sahara", "targetSpawnId": "start"},
         "ferry": {"targetMapId": "shadow_forest", "targetSpawnId": "west_bank"},
         "canopy": {"targetMapId": "shadow_forest", "targetSpawnId": "east_bank"}
       },
       "spawns": {
         "start": [0, 32], "warden": [-4, 27], "west_bank": [-20, -12], "east_bank": [20, -12],
         "web_camp": [16, 1], "outriders": [11, 7], "sentry": [18, 7], "cocoons": [18, 3],
-        "west_sluice": [-20, -13], "east_sluice": [20, -13]
+        "west_sluice": [-20, -13], "east_sluice": [20, -13], "from_sahara": [0, -32],
+        "mirror": [-17, -31], "decoy": [-29, -23], "mirrors": [-34, -21], "watchmaster": [-36, -25]
       },
       "solids": [
         {"type": "circle", "points": [[-8,12]], "radius": 1.3},
@@ -95,7 +120,165 @@
         "landmark_1": {"position": [0, 19], "en": "Convoy wheel caught in silk", "ar": "عجلة قافلة عالقة في الحرير", "always": false},
         "landmark_2": {"position": [5, 12], "en": "Cut anchor rope", "ar": "حبل مرساة مقطوع", "always": false},
         "landmark_3": {"position": [16, 1], "en": "Web Camp", "ar": "معسكر الشباك", "always": true},
-        "landmark_4": {"position": [-4, 27], "en": "Warden Salma", "ar": "الحارسة سلمى", "always": true}
+        "landmark_4": {"position": [-4, 27], "en": "Warden Salma", "ar": "الحارسة سلمى", "always": true},
+        "landmark_5": {"position": [-22, -31], "en": "Reversed patrol marks", "ar": "علامات الدورية المعكوسة", "always": true},
+        "landmark_6": {"position": [-29, -32], "en": "Lantern without a flame", "ar": "فانوس بلا لهب", "always": true}
+      }
+    },
+    "sahara": {
+      "size": [120, 108],
+      "rules": {"terrain": "stone", "combat": true, "weather": "embers", "weatherDensity": 0.22, "discoveryRadius": 3},
+      "objects": {
+        "forest_road": {"kind": "gateArch", "position": [0, 47], "radius": 1.5, "height": 4, "scale": 1},
+        "shelter_road": {"kind": "gateArch", "position": [-10, 37], "radius": 1.5, "height": 4, "scale": 1},
+        "express_road": {"kind": "gateArch", "position": [10, 37], "radius": 1.5, "height": 4, "scale": 1},
+        "well_rim": {"kind": "rock", "position": [-19, 20], "radius": 1.5, "height": 1, "scale": 1},
+        "convoy_flag": {"kind": "banner", "position": [-7, 27], "radius": 0.7, "height": 3, "scale": 1},
+        "caravanserai": {"kind": "building", "position": [-30, -3], "radius": 3, "height": 5, "scale": 1},
+        "first_beacon": {"kind": "banner", "position": [6, 12], "radius": 0.7, "height": 4, "scale": 1},
+        "last_beacon": {"kind": "banner", "position": [14, 3], "radius": 0.7, "height": 4, "scale": 1},
+        "kiln": {"kind": "rock", "position": [-25, -24], "radius": 2, "height": 4, "scale": 1}
+      },
+      "doors": {
+        "forest_road": {"targetMapId": "shadow_forest", "targetSpawnId": "from_sahara"},
+        "shelter_road": {"targetMapId": "sahara", "targetSpawnId": "shelter"},
+        "express_road": {"targetMapId": "sahara", "targetSpawnId": "high_road"}
+      },
+      "spawns": {
+        "start": [0, 42], "factor": [-4, 38], "shelter": [-26, 0], "high_road": [18, -24],
+        "well_guard": [-13, 20], "well_sentries": [-17, 16], "well_captain": [-20, 13],
+        "beacon_guard": [19, -2], "beacon_alarm": [25, 0], "beacon_hounds": [23, -6], "beacon_lord": [25, -9],
+        "kiln_guard": [-21, -20], "kiln_lord": [-23, -27],
+        "frozen_well": [-8, 3], "salt_rift": [-35, 5],
+        "ash_door": [18, -28], "glass_door": [-6, -36], "sun_mirror": [36, 14]
+      },
+      "solids": [
+        {"type": "circle", "points": [[-19,20]], "radius": 1.5},
+        {"type": "circle", "points": [[-30,-3]], "radius": 3},
+        {"type": "circle", "points": [[-25,-24]], "radius": 2},
+        {"type": "circle", "points": [[-26,0]], "role": "no_combat", "gameplay": true, "radius": 6},
+        {"type": "circle", "points": [[0,40]], "role": "no_combat", "gameplay": true, "radius": 9}
+      ],
+      "landmarks": {
+        "landmark_1": {"position": [-4,38], "en": "Caravan keeper Nura", "ar": "نورة أمينة القافلة", "always": true},
+        "landmark_2": {"position": [0,32], "en": "Empty water skins", "ar": "قرب الماء الفارغة", "always": false},
+        "landmark_3": {"position": [-7,27], "en": "Wagon number seven", "ar": "العربة السابعة", "always": false},
+        "landmark_4": {"position": [-20,13], "en": "Dry Well Camp", "ar": "معسكر البئر الجافة", "always": true},
+        "landmark_5": {"position": [6,12], "en": "South beacon", "ar": "المنارة الجنوبية", "always": false},
+        "landmark_6": {"position": [14,3], "en": "North beacon", "ar": "المنارة الشمالية", "always": false},
+        "landmark_7": {"position": [25,-9], "en": "Beacon Watch", "ar": "حرس المنارة", "always": true},
+        "landmark_8": {"position": [-23,-27], "en": "Abandoned kiln", "ar": "الفرن المهجور", "always": true},
+        "landmark_9": {"position": [-26,0], "en": "Sheltered well", "ar": "البئر المحمية", "always": true}
+      }
+    },
+    "frozen_aqueduct": {
+      "dungeon": true, "size": [80, 80],
+      "rules": {"terrain": "stone", "combat": true, "weather": "snow", "discoveryRadius": 6},
+      "objects": {
+        "sluice_pier": {"kind": "rock", "position": [0, 10], "radius": 3, "height": 4, "scale": 1},
+        "vent": {"kind": "rock", "position": [8, -12], "radius": 2, "height": 3, "scale": 1},
+        "thaw_arch": {"kind": "gateArch", "position": [0, -33], "skin": "hub_portal", "radius": 1.5, "height": 4, "scale": 1}
+      },
+      "spawns": {
+        "start": [0, 33], "ice_steps": [-8, 21], "intake": [-11, 8], "spill": [0, -3],
+        "brazier": [-4, -12], "warden": [0, -23], "exit": [0, -33]
+      },
+      "solids": [
+        {"type": "polygon", "side": "exterior", "radius": 0.25,
+          "points": [[-4,36],[-16,23],[-17,4],[-9,-5],[-11,-14],[-8,-28],[-4,-36],[4,-36],[9,-27],[12,-19],[6,-10],[7,0],[-3,10],[-1,18],[5,32]]},
+        {"type": "ellipse", "role": "terrain", "surface": "ice", "points": [[-10,14]], "radius": 5, "radiusY": 7},
+        {"type": "circle", "points": [[0,10]], "radius": 3},
+        {"type": "circle", "points": [[8,-12]], "radius": 2}
+      ],
+      "landmarks": {
+        "landmark_1": {"position": [-11,8], "en": "Frozen intake", "ar": "المأخذ المتجمد", "always": false},
+        "landmark_2": {"position": [-4,-12], "en": "Last brazier", "ar": "الموقد الأخير", "always": false}
+      }
+    },
+    "twin_furnaces": {
+      "dungeon": true, "size": [88, 88],
+      "rules": {"terrain": "stone", "combat": true, "weather": "crimson_ash", "discoveryRadius": 6},
+      "objects": {
+        "forge_west": {"kind": "rock", "position": [-6, 17], "radius": 3, "height": 4, "scale": 1},
+        "forge_east": {"kind": "rock", "position": [7, -7], "radius": 3, "height": 4, "scale": 1},
+        "ash_arch": {"kind": "gateArch", "position": [0, -37], "skin": "hub_portal", "radius": 1.5, "height": 4, "scale": 1}
+      },
+      "spawns": {
+        "start": [0, 36], "slag_road": [10, 25], "bellows": [13, 12], "crucible": [0, 1],
+        "anvil": [-8, -10], "cartographer": [-21, -9], "vulcan": [0, -25], "exit": [0, -37]
+      },
+      "solids": [
+        {"type": "polygon", "side": "exterior", "radius": 0.25,
+          "points": [[-4,39],[-5,31],[5,20],[6,15],[-7,6],[-13,-5],[-25,-5],[-25,-14],[-14,-14],[-10,-28],[-4,-40],[4,-40],[11,-26],[5,-19],[-1,-11],[6,-3],[20,8],[18,26],[5,39]]},
+        {"type": "circle", "points": [[-6,17]], "radius": 3},
+        {"type": "circle", "points": [[7,-7]], "radius": 3}
+      ],
+      "landmarks": {
+        "landmark_1": {"position": [13,12], "en": "East furnace", "ar": "الفرن الشرقي", "always": false},
+        "landmark_2": {"position": [-8,-10], "en": "West anvil", "ar": "السندان الغربي", "always": false},
+        "landmark_3": {"position": [-21,-9], "en": "Chained cartographer", "ar": "رسام الخرائط المقيّد", "always": false}
+      }
+    },
+    "lens_chamber": {
+      "dungeon": true, "size": [64, 64],
+      "rules": {"terrain": "stone", "combat": true, "weather": "mana_motes"},
+      "objects": {
+        "west_standard": {"kind": "banner", "position": [-9, 0], "radius": 1, "height": 4, "scale": 1},
+        "east_standard": {"kind": "banner", "position": [9, 0], "radius": 1, "height": 4, "scale": 1}
+      },
+      "spawns": {"start": [0, 4], "west": [-5, 0], "east": [5, 0], "keeper": [0, -6]},
+      "solids": [
+        {"type": "polygon", "side": "exterior", "radius": 0.25,
+          "points": [[-7,9],[-11,4],[-11,-5],[-5,-10],[5,-10],[11,-5],[11,4],[7,9]]},
+        {"type": "circle", "points": [[-9,0]], "radius": 1},
+        {"type": "circle", "points": [[9,0]], "radius": 1}
+      ]
+    },
+    "shadow_citadel": {
+      "dungeon": true, "size": [88, 96],
+      "rules": {"terrain": "stone", "combat": true, "weather": "mana_motes", "discoveryRadius": 5},
+      "objects": {
+        "west_signal": {"kind": "banner", "position": [-16, 24], "radius": 1, "height": 4, "scale": 1},
+        "east_signal": {"kind": "banner", "position": [16, -6], "radius": 1, "height": 4, "scale": 1},
+        "broken_mirror": {"kind": "gateArch", "position": [0, -40], "radius": 1.5, "height": 4, "scale": 1}
+      },
+      "spawns": {
+        "start": [0, 40], "false_watch": [-11, 25], "crossing": [0, 9], "true_watch": [11, -6],
+        "lens": [0, -18], "sovereign": [0, -30], "exit": [0, -40]
+      },
+      "solids": [
+        {"type": "polygon", "side": "exterior", "radius": 0.25,
+          "points": [[-5,43],[-20,27],[-15,15],[-6,6],[2,-6],[-8,-18],[-11,-32],[-4,-43],[4,-43],[11,-32],[7,-20],[20,-6],[11,7],[-2,23],[6,41]]}
+      ],
+      "landmarks": {
+        "landmark_1": {"position": [-11, 25], "en": "A patrol marching backwards", "ar": "دورية تسير إلى الوراء", "always": false},
+        "landmark_2": {"position": [11, -6], "en": "The real signal", "ar": "الإشارة الحقيقية", "always": false},
+        "landmark_3": {"position": [0, -18], "en": "Lens of the Architect", "ar": "عدسة المعمار", "always": true}
+      }
+    },
+    "abyss_fracture": {
+      "dungeon": true, "size": [100, 108],
+      "rules": {"terrain": "stone", "combat": true, "weather": "crimson_ash", "discoveryRadius": 6},
+      "objects": {
+        "warning": {"kind": "banner", "position": [14, 30], "radius": 1, "height": 4, "scale": 1},
+        "sluice": {"kind": "rock", "position": [3, 17], "radius": 2, "height": 3, "scale": 1},
+        "furnace": {"kind": "rock", "position": [-17, 1], "radius": 2, "height": 4, "scale": 1},
+        "last_arch": {"kind": "gateArch", "position": [0, -46], "radius": 1.5, "height": 4, "scale": 1}
+      },
+      "spawns": {
+        "start": [0, 46], "bell": [10, 32], "flood": [11, 17], "ember": [-11, 2], "fracture": [-9, -12],
+        "seal": [0, -23], "ruin": [0, -35], "exit": [0, -46]
+      },
+      "solids": [
+        {"type": "polygon", "side": "exterior", "radius": 0.25,
+          "points": [[-5,49],[2,30],[5,21],[-19,6],[-18,-13],[-8,-23],[-12,-37],[-4,-49],[4,-49],[12,-37],[7,-22],[-2,-9],[-2,-1],[19,14],[18,32],[5,49]]},
+        {"type": "ellipse", "role": "terrain", "surface": "ice", "points": [[11,17]], "radius": 5, "radiusY": 4}
+      ],
+      "landmarks": {
+        "landmark_1": {"position": [10, 32], "en": "Echo of the bell", "ar": "صدى الجرس", "always": false},
+        "landmark_2": {"position": [11, 17], "en": "Frozen sluice", "ar": "السد المتجمد", "always": false},
+        "landmark_3": {"position": [-11, 2], "en": "Last furnace", "ar": "الفرن الأخير", "always": false},
+        "landmark_4": {"position": [0, -23], "en": "Unfinished seal", "ar": "الختم الناقص", "always": true}
       }
     },
     "sunken_sluice": {
@@ -136,6 +319,7 @@
         "stone_trail": [-14, 20],
         "stone_landing": [-13, 20],
         "deep_wood": [20, -10],
+        "echo_breach": [34, -28],
         "bell_lookout": [9, 22],
         "bell_watch": [12, 22],
         "bell_alarm": [18, 21],

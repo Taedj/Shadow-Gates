@@ -256,6 +256,8 @@ class HudMinimapPainter extends CustomPainter {
           Paint()..color = SgTokens.manaCyan..style = PaintingStyle.stroke..strokeWidth = 1.5);
       final rescue = sim.routeRescue;
       if (rescue != null) canvas.drawCircle(project(rescue.x, rescue.y), 3.5, Paint()..color = SgTokens.emberGold);
+    }
+    if (sim.inMappedGate || sim.inTowerMode) {
       for (final e in sim.enemies) {
         canvas.drawCircle(project(e.x, e.y), e.kind.isBoss ? 3.5 : 2.0, Paint()..color = SgTokens.bloodRed);
       }

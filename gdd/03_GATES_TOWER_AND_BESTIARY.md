@@ -1,5 +1,9 @@
 # 03 — Gates, Tower & Bestiary
 
+**Solo P5 · Unit-Tested** · The private Shadow Citadel and Fracture Below have three and four packs respectively. Each has a checkpoint, a phased boss and an exit. Their Gates move from Shadow Forest to Sahara and from Watch Pass to the northern wilderness after a clear. All seven ranks require physical admission in the private world. [Journey tests](../test/regional_campaign_test.dart)
+
+**Solo P4 · Unit-Tested** · The B Frozen Aqueduct and A Twin Furnaces each have three combat rooms, a checkpoint, a boss and an exit. Both Gates alternate between two Sahara markers. The Glassmaker guards an optional kiln off the main path. On mapped terrain projectile knockback uses the shot direction so faster projectiles cannot multiply the impulse. [Tests](../test/regional_campaign_test.dart)
+
 **Solo P3 and first P4 region · Unit-Tested** · One roaming entrance per configured rank stays at its primary marker until the first clear. The exit returns to the old marker. A weighted draw excludes that marker and unsafe destinations. A missing replacement waits and retries. A roaming campaign requires physical admission for every rank. Legacy fixed-only worlds retain arena access. The private fixture covers E through C. [Runtime](../lib/core/systems/roaming_gates.dart)
 
 **Solo P2 · Unit-Tested** · A mapped rank requires the nearby open entrance and its matching ID. Walk within 4.5 units of the next pack or boss with a clear path. Clear every queued enemy before advancing. The checkpoint, optional rescue and exit use two units. Defeat allows retry from the last completed step. Leaving voluntarily ends the run. Ranks without a dungeon retain the arena flow. Tower floors keep their separate encounters. [Tests](../test/dungeon_route_test.dart)
@@ -49,18 +53,23 @@ Selected deterministically via `weekNumber % 3`. Only applies inside `GateRank.r
 ---
 
 ## 3. Infinite Abyss Tower (`enterTowerFloor`)
+
+**Build 18+ · Unit-Tested** · In **Waves → Abyss Tower**, choose an encounter rank, a generated layout or a private Scene arena, the difficulty and reward ceilings, healing, hazards and loot. The floor pins these settings at entry. Defeat and retreat keep the current floor. Victory advances it once up to the save limit of 1,000,000. The victory panel labels the completed floor and the button names the next one. [Controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
+
+An exact floor inherits omitted options from its covering range. Layout and seed can fall back to the selected Tower encounter. Authored ranges default to a difficulty ceiling and reward ceiling of 100, 14% healing between waves and biome hazards enabled. The difficulty ceiling limits the floor used for the enemy multiplier. The reward ceiling limits `F` for the formulas below. Uncovered floors use the original rules.
+
 - **Entry Cost:** **Free (`0 Keys`)**, repeatable indefinitely.
 - **Floor Rank Theme:** `F>=15` → `RED`, `F>=10` → `S`, `F>=6` → `A`, `F>=3` → `C`, else `E`.
 - **Enemy Scaling:** `scale = 0.8 + currentTowerFloor * 0.28`
 - **Enemy Count:** `3 + min(6, currentTowerFloor ~/ 2)`
-- **Boss Floors:** Every `floor % 5 == 0` spawns a Boss at `1.15× scale` and guarantees **`+1 Abyss Heart`** on clear.
+- **Boss Floors** · Generated packs add a boss every fifth floor at `1.15× scale`. Authored encounters add their boss in the last wave. An extra Abyss Heart drops every fifth floor from 25 onward.
 - **Rewards per Floor Clear:**
   - `silver += 45 + 18 * F`
   - `gold += 30 + 12 * F`
-  - `manaCrystals += 10 + 3 * F`
-  - `shadowShards += 3 + F`
+  - `manaCrystals += round(10 + min(40, 0.8 * F))`
+  - `shadowShards += round(3 + min(26, 0.55 * F) + 2 * floor(F / 5))`
   - `seasonXp += 25 + 4 * F`
-  - `+1` random gear piece rolled from the current floor's `GateRank` table.
+  - One gear piece at the higher of player level and `F`. The odds come from `lootRank` or the combat rank. Explicit currency amounts replace individual formula payouts.
 - **Best Record:** Persisted in `tower.bestFloor` (`currentFloor` advances automatically on win).
 
 ### Return to the overworld

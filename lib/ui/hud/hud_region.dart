@@ -35,7 +35,7 @@ class HudRegionPill extends StatelessWidget {
       label = sim.campStatus ?? regionLabel ?? '';
     } else if (sim.inTowerMode) {
       label =
-          '${AppLocale.t('tower_floor', {'f': '${sim.currentTowerFloor}'})} • ${AppLocale.t('foes')} ${sim.enemies.length}';
+          '${AppLocale.t('tower_floor', {'f': '${sim.displayedTowerFloor}'})} • ${AppLocale.t('foes')} ${sim.enemies.length}';
     } else {
       label =
           '${sim.currentRank.label} • ${AppLocale.t('wave_short')} ${sim.currentWave}/${sim.layout.totalWaves} • ${AppLocale.t('foes')} ${sim.enemies.length}';
