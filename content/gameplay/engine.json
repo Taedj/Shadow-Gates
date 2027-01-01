@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 20,
+  "revision": 21,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -197,7 +197,7 @@
       "enabled": true
     },
     "c": {
-      "enabled": false,
+      "enabled": true,
       "rank": "c",
       "bossId": "enemy.boss",
       "bossPhases": [
@@ -232,7 +232,17 @@
           "maxAlive": 3,
           "spawnId": "room_2"
         }
-      ]
+      ],
+      "entrance": {
+        "mapId": "wilderness_north",
+        "spawnId": "wilderness_north_spawn_2"
+      },
+      "dungeon": {
+        "mapId": "dungeon_e",
+        "checkpointId": "checkpoint",
+        "bossSpawnId": "boss",
+        "exitId": "exit"
+      }
     }
   },
   "systemMessages": [
@@ -293,7 +303,7 @@
   },
   "dungeonSites": {
     "site_8be4774d": {
-      "enabled": false,
+      "enabled": true,
       "rank": "c",
       "bossId": "enemy.boss",
       "bossPhases": [
@@ -327,6 +337,35 @@
           ],
           "maxAlive": 3,
           "spawnId": "room_2"
+        }
+      ],
+      "entrance": {
+        "mapId": "wilderness_north",
+        "spawnId": "wilderness_north_spawn_2"
+      },
+      "dungeon": {
+        "mapId": "dungeon_e",
+        "checkpointId": "checkpoint",
+        "bossSpawnId": "boss",
+        "exitId": "exit"
+      }
+    },
+    "site_efce7ee1": {
+      "enabled": false,
+      "rank": "c",
+      "bossId": "enemy.boss",
+      "bossPhases": [
+        0.5
+      ],
+      "waves": [
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 2
+            }
+          ],
+          "maxAlive": 4
         }
       ]
     }
