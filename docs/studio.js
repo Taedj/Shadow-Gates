@@ -2688,7 +2688,7 @@ const ATLAS_STATES = [
   {id: 'death',  color: '#ef4444', en: 'Death',  ar: 'موت'}
 ];
 const CUSTOM_STATE_COLORS = ['#2dd4bf', '#f472b6', '#818cf8', '#fb923c', '#34d399', '#e879f9', '#facc15'];
-const atlasFacingSuffix = /_(up|down|left|right)$/;
+const atlasFacingSuffix = /_(up|down|left|right|ssw|sw|wsw|wnw|nw|nnw|nne|ne|ene|ese|se|sse)$/;
 let atlasActiveState = 'idle';
 let atlasFacing = '';
 
