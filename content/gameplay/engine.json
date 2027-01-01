@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 14,
+  "revision": 15,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -223,7 +223,7 @@
       "enabled": true,
       "mapId": "wilderness_north",
       "spawnId": "wilderness_north_spawn_1",
-      "radius": 20,
+      "radius": 10,
       "respawnSeconds": 120,
       "rank": "e",
       "clues": [],
