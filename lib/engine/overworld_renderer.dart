@@ -449,7 +449,12 @@ class OverworldRenderer {
     ];
   }
 
-  void paintProp(Canvas canvas, IsoProjection projection, WorldObject prop) {
+  void paintProp(
+    Canvas canvas,
+    IsoProjection projection,
+    WorldObject prop, {
+    double time = 0,
+  }) {
     final base = projection.project(prop.x, prop.y);
     final top = projection.project(prop.x, prop.y, prop.height * prop.scale);
     final radius = prop.radius * prop.scale * projection.scale;
@@ -475,6 +480,8 @@ class OverworldRenderer {
       propSlotCandidates(prop),
       base,
       baseHeight: propHeight * 1.1,
+      time: time,
+      state: 'idle',
       fallbackAnchorY: 0.9,
     );
     if (!drew) _paintFallback(canvas, prop, base, top, radius, depth, shadow);

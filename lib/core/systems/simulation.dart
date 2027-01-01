@@ -1291,20 +1291,28 @@ class GameSimulation {
     return true;
   }
 
-  /// Short human-readable requirement hint for locked gates.
+  /// Clear human-readable requirement hint for locked gates.
   String gateLockSummary(GateRank rank) {
     if (rank == GateRank.e) return '';
     final parts = <String>[];
     if (level < rank.unlockLevel) {
-      parts.add('Lv.${rank.unlockLevel}');
+      parts.add(AppLocale.t('gate_req_level', {'n': '${rank.unlockLevel}'}));
     }
     final prev = GateRank.values[rank.index - 1];
     final prevClears = economy.gateClears[prev.name] ?? 0;
     final needsClears = prevClears < rank.requiredPrevClears;
     final needsTower = rank == GateRank.red && bestTowerFloor < 30;
     if (!_passedTrial(rank) && (needsClears || needsTower)) {
-      if (needsClears) parts.add('${prev.label} $prevClears/${rank.requiredPrevClears}');
-      if (needsTower) parts.add('F$bestTowerFloor/30');
+      if (needsClears) {
+        parts.add(AppLocale.t('gate_req_clears', {
+          'rank': prev.label,
+          'have': '$prevClears',
+          'need': '${rank.requiredPrevClears}',
+        }));
+      }
+      if (needsTower) {
+        parts.add(AppLocale.t('gate_req_tower', {'have': '$bestTowerFloor'}));
+      }
       final hint = _trialHint(prev);
       if (hint != null) parts.add(hint);
     }
@@ -1442,14 +1450,30 @@ class GameSimulation {
     }
   }
 
+  void _resetPlayerAnimState() {
+    playerActionState = null;
+    playerActionTimer = 0;
+    playerActionElapsed = 0;
+    dashTimer = 0;
+    _dashRange = null;
+    playerFlash = 0;
+    playerSquash = 1.0;
+    hitStopTimer = 0;
+    shakeIntensity = 0;
+    slashArcs.clear();
+    afterImages.clear();
+  }
+
   void returnToHub() {
     if (_route != null) {
       _route = null;
       saveVersion++;
     }
     _endCamp();
+    _resetPlayerAnimState();
     combatEffects.clear();
     _gateConfig = null;
+    _activeSite = null;
     _towerBand = null;
     _towerMap = null;
     if (phase != GamePhase.hub) {
@@ -1759,7 +1783,7 @@ class GameSimulation {
     _updateParticlesAndFx(dt);
 
     if (_route != null) {
-      if (phase == GamePhase.inDungeon) _advanceRoute(_route!);
+      if (phase == GamePhase.inDungeon) _advanceRoute(_route!, dt);
       return;
     }
     if (phase == GamePhase.inDungeon) _fillAuthoredWave();

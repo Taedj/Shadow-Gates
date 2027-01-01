@@ -435,8 +435,8 @@ class _GameScreenState extends State<GameScreen>
                   child: Container(
                     key: const Key('hud_boss_bar'),
                     padding: EdgeInsets.symmetric(
-                      horizontal: mathMax(6.0, layout.bossBarRect.height * 0.28),
-                      vertical: mathMax(2.0, layout.bossBarRect.height * 0.10),
+                      horizontal: mathMax(6.0, layout.bossBarRect.height * 0.24),
+                      vertical: mathMax(1.0, layout.bossBarRect.height * 0.06),
                     ),
                     decoration: BoxDecoration(
                       color: SgTokens.midnight,
@@ -447,49 +447,56 @@ class _GameScreenState extends State<GameScreen>
                         width: 1.0,
                       ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.center,
+                      child: SizedBox(
+                        width: mathMax(120.0, layout.bossBarRect.width - 16.0),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Flexible(
-                              child: Text(
-                                AppLocale.t(inHub ? 'camp_captain' : 'boss_${boss.rank.name}'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: SgTokens.parchment,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: metrics.sp(9.4),
-                                  height: 1.0,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    AppLocale.t(inHub ? 'camp_captain' : 'boss_${boss.rank.name}'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: SgTokens.parchment,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: metrics.sp(9.2),
+                                      height: 1.0,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                SizedBox(width: metrics.gap * 0.5),
+                                Text(
+                                  '${boss.hp.ceil()}/${boss.maxHp.ceil()}',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    color: const Color(0xFFFCA5A5),
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: metrics.sp(8.6),
+                                    height: 1.0,
+                                  ),
+                                ),
+                              ],
                             ),
-                            SizedBox(width: metrics.gap * 0.5),
-                            Text(
-                              '${boss.hp.ceil()}/${boss.maxHp.ceil()}',
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: const Color(0xFFFCA5A5),
-                                fontWeight: FontWeight.w800,
-                                fontSize: metrics.sp(8.8),
-                                height: 1.0,
-                              ),
+                            SizedBox(height: mathMax(1.2, layout.bossBarRect.height * 0.06)),
+                            HudStatBar(
+                              ratio: boss.maxHp <= 0
+                                  ? 0.0
+                                  : (boss.hp / boss.maxHp).clamp(0.0, 1.0),
+                              fillColor: SgTokens.bloodRed,
+                              backColor: SgTokens.hpBack,
+                              height: mathMax(3.0, layout.bossBarRect.height * 0.20),
                             ),
                           ],
                         ),
-                        SizedBox(height: mathMax(1.4, layout.bossBarRect.height * 0.08)),
-                        HudStatBar(
-                          ratio: boss.maxHp <= 0
-                              ? 0.0
-                              : (boss.hp / boss.maxHp).clamp(0.0, 1.0),
-                          fillColor: SgTokens.bloodRed,
-                          backColor: SgTokens.hpBack,
-                          height: mathMax(3.2, layout.bossBarRect.height * 0.22),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

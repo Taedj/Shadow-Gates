@@ -114,7 +114,7 @@ class DungeonPainter extends CustomPainter {
           prop.y,
           isPortal
               ? () => _drawHubGatePortal(canvas, proj, prop)
-              : () => _overworld.paintProp(canvas, proj, prop),
+              : () => _overworld.paintProp(canvas, proj, prop, time: sim.worldTime),
           id: prop.id,
         ));
       }
@@ -145,7 +145,10 @@ class DungeonPainter extends CustomPainter {
     for (final s in sim.deployedShadows) {
       drawables.add(WorldDrawable(
         s.y,
-        () => ProceduralRig.drawShadowUnit(canvas, proj, s, sim.worldTime),
+        () => _drawWithOcclusion(
+          canvas, s.x, s.y, const Color(0xFFA78BFA),
+          () => ProceduralRig.drawShadowUnit(canvas, proj, s, sim.worldTime),
+        ),
         id: s.id,
         priority: 1,
       ));
@@ -154,7 +157,10 @@ class DungeonPainter extends CustomPainter {
     for (final e in sim.enemies) {
       drawables.add(WorldDrawable(
         e.y,
-        () => ProceduralRig.drawEnemy(canvas, proj, e, sim.worldTime),
+        () => _drawWithOcclusion(
+          canvas, e.x, e.y, const Color(0xFFF43F5E),
+          () => ProceduralRig.drawEnemy(canvas, proj, e, sim.worldTime),
+        ),
         id: e.id, priority: 1,
       ));
     }
@@ -199,24 +205,27 @@ class DungeonPainter extends CustomPainter {
     ];
     drawables.add(WorldDrawable(
       sim.playerY,
-      () => ProceduralRig.drawHunter(
-        canvas,
-        proj,
-        x: sim.playerX,
-        y: sim.playerY,
-        facingX: followMovement ? sim.playerVx : sim.facingX,
-        facingY: followMovement ? sim.playerVy : sim.facingY,
-        animPhase: sim.playerAnimPhase,
-        squash: sim.playerSquash,
-        flash: sim.playerFlash,
-        aura: sim.economy.equippedAura,
-        weaponRarity: weaponRarity,
-        hunterClass: sim.hunterClass,
-        time: sim.worldTime,
-        isMoving: moving,
-        actionState: sim.playerActionState,
-        actionElapsed: sim.playerActionElapsed,
-        variantSlots: variantSlots,
+      () => _drawWithOcclusion(
+        canvas, sim.playerX, sim.playerY, const Color(0xFF38BDF8),
+        () => ProceduralRig.drawHunter(
+          canvas,
+          proj,
+          x: sim.playerX,
+          y: sim.playerY,
+          facingX: followMovement ? sim.playerVx : sim.facingX,
+          facingY: followMovement ? sim.playerVy : sim.facingY,
+          animPhase: sim.playerAnimPhase,
+          squash: sim.playerSquash,
+          flash: sim.playerFlash,
+          aura: sim.economy.equippedAura,
+          weaponRarity: weaponRarity,
+          hunterClass: sim.hunterClass,
+          time: sim.worldTime,
+          isMoving: moving,
+          actionState: sim.playerActionState,
+          actionElapsed: sim.playerActionElapsed,
+          variantSlots: variantSlots,
+        ),
       ),
       priority: 3,
     ));
@@ -452,14 +461,64 @@ class DungeonPainter extends CustomPainter {
     );
   }
 
+  /// Renders an actor normally outside occlusion zones, or as a glowing
+  /// silhouette outline (hiding its filled body) when inside a ZoneRole.occlusion mask.
+  void _drawWithOcclusion(
+    Canvas canvas,
+    double worldX,
+    double worldY,
+    Color outlineColor,
+    VoidCallback draw,
+  ) {
+    if (!sim.usesSceneMap || !sim.sceneMap.isOccludedAt(worldX, worldY)) {
+      draw();
+      return;
+    }
+    final rimPaint = Paint()
+      ..colorFilter = ColorFilter.mode(
+        outlineColor.withValues(alpha: 0.9),
+        BlendMode.srcIn,
+      );
+    for (final offset in const [
+      Offset(-1.5, 0),
+      Offset(1.5, 0),
+      Offset(0, -1.5),
+      Offset(0, 1.5),
+    ]) {
+      canvas.save();
+      canvas.translate(offset.dx, offset.dy);
+      canvas.saveLayer(null, rimPaint);
+      draw();
+      canvas.restore();
+      canvas.restore();
+    }
+    canvas.saveLayer(
+      null,
+      Paint()
+        ..colorFilter = const ColorFilter.mode(
+          Color(0xFF0A1020),
+          BlendMode.srcIn,
+        )
+        ..color = const Color(0xD8FFFFFF),
+    );
+    draw();
+    canvas.restore();
+  }
+
   void _drawHubGatePortal(Canvas canvas, IsoProjection proj, WorldObject prop) {
     final base = proj.project(prop.x, prop.y);
     final gateImg = WorldArtAssets.resolve('prop.hub_portal');
     if (gateImg != null) {
+      final gateSrc = WorldArtAssets.frameRect(
+        gateImg,
+        WorldArtAssets.metaFor('prop.hub_portal'),
+        sim.worldTime,
+        state: 'idle',
+      );
       final dest = OverworldRenderer.portalImageRect(
         prop,
         proj.scale,
-        gateImg.width / gateImg.height,
+        gateSrc.height > 0 ? gateSrc.width / gateSrc.height : 1.0,
       );
       final w = dest.width;
       // Soft animated aura beneath the painted gate sprite
@@ -486,7 +545,7 @@ class DungeonPainter extends CustomPainter {
       }
       canvas.drawImageRect(
         gateImg,
-        Rect.fromLTWH(0, 0, gateImg.width.toDouble(), gateImg.height.toDouble()),
+        gateSrc,
         dest,
         Paint()..filterQuality = FilterQuality.medium,
       );
@@ -694,19 +753,11 @@ class DungeonPainter extends CustomPainter {
       }
       canvas.drawPath(path, Paint()..color = const Color(0xEB0C0C19));
     }
-    final trail = sim.routeTrail;
-    final guide = Path()..addPolygon([for (final p in trail) proj.project(p.x, p.y)], false);
-    canvas.drawPath(guide, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = const Color(0x665BDADC));
     void mark(Offset point, Color color) {
       final ring = Rect.fromCenter(center: point, width: proj.scale * 3, height: proj.scale * 1.5);
       canvas.drawOval(ring, Paint()..color = color.withValues(alpha: 0.16));
       canvas.drawOval(ring, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2);
     }
-    final target = sim.routeTarget!;
-    if (sim.enemies.isEmpty) mark(proj.project(target.x, target.y), const Color(0xFF79EBFF));
     final rescue = sim.routeRescue;
     if (rescue != null) {
       final p = proj.project(rescue.x, rescue.y);

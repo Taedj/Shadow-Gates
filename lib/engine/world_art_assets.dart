@@ -163,9 +163,13 @@ class WorldArtAssets {
   }) {
     final iw = image.width.toDouble();
     final ih = image.height.toDouble();
-    if (meta == null) {
-      return ui.Rect.fromLTWH(0, 0, iw, ih);
+    if (meta == null || iw <= 0 || ih <= 0 || meta.columns <= 0 || meta.rows <= 0) {
+      return ui.Rect.fromLTWH(0, 0, iw > 0 ? iw : 1, ih > 0 ? ih : 1);
     }
+    final safeTime = time.isFinite && time > 0 ? time : 0.0;
+    final totalCells = meta.columns * meta.rows;
+    final fw = iw / meta.columns;
+    final fh = ih / meta.rows;
     String? resolvedState;
     List<int>? assigned;
     if (state != null && meta.stateFrames != null) {
@@ -185,31 +189,30 @@ class WorldArtAssets {
     }
     if (assigned != null && assigned.isNotEmpty && resolvedState != null) {
       final cfg = meta.stateConfig?[resolvedState];
-      final fps = cfg?.fps ?? meta.fps;
+      final rawFps = cfg?.fps ?? meta.fps;
+      final fps = rawFps.isFinite && rawFps > 0 ? rawFps : 1.0;
       final action = resolvedState.replaceFirst(_facingSuffix, '');
       final loopState = cfg?.loop ?? (action == 'idle' || action == 'walk');
-      final raw = (time * fps).floor();
+      final raw = (safeTime * fps).floor();
       final pos = loopState
           ? raw % assigned.length
           : raw.clamp(0, assigned.length - 1);
-      final idx = assigned[pos];
+      final idx = assigned[pos].clamp(0, totalCells - 1);
       final col = idx % meta.columns;
       final row = idx ~/ meta.columns;
-      final fw = iw / meta.columns;
-      final fh = ih / meta.rows;
       return ui.Rect.fromLTWH(col * fw, row * fh, fw, fh);
     }
     if (meta.columns == 1 && meta.rows == 1) {
       return ui.Rect.fromLTWH(0, 0, iw, ih);
     }
-    final rawIndex = (time * meta.fps).floor();
-    final idx = meta.loop
-        ? rawIndex % meta.frameCount
-        : rawIndex.clamp(0, meta.frameCount - 1);
+    final safeFps = meta.fps.isFinite && meta.fps > 0 ? meta.fps : 1.0;
+    final safeCount = meta.frameCount.clamp(1, totalCells);
+    final rawIndex = (safeTime * safeFps).floor();
+    final idx = (meta.loop
+        ? rawIndex % safeCount
+        : rawIndex.clamp(0, safeCount - 1)).clamp(0, totalCells - 1);
     final col = idx % meta.columns;
     final row = idx ~/ meta.columns;
-    final fw = iw / meta.columns;
-    final fh = ih / meta.rows;
     return ui.Rect.fromLTWH(col * fw, row * fh, fw, fh);
   }
 

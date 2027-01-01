@@ -87,6 +87,8 @@ class _DungeonRun {
   final List<String> path;
   int step;
   bool fighting = false;
+  final wanderTargets = <String, Vec2>{};
+  final idleTimers = <String, double>{};
 
   String get next => path[step + 1];
   WorldPosition get target => map.spawnPoints[next]!;
@@ -160,7 +162,7 @@ extension _DungeonCombat on GameSimulation {
     _beginGate(saved.rank);
   }
 
-  void _advanceRoute(_DungeonRun run) {
+  void _advanceRoute(_DungeonRun run, double dt) {
     bool reached(WorldPosition point, double radius) =>
         _within(point, radius) &&
         _clearShot(playerX, playerY, point.x, point.y);
@@ -204,11 +206,78 @@ extension _DungeonCombat on GameSimulation {
       }
       return;
     }
-    if (!reached(point, 4.5)) return;
+    final triggerRadius = run.route.roomRadius;
+    if (!reached(point, triggerRadius)) {
+      if (run.route.preSpawn && !run.atBoss) {
+        if (enemies.isEmpty) {
+          currentWave = run.step + 1;
+          _spawnWave(currentWave);
+          // Spread pre-spawned room guards around the room spawn within roomRadius.
+          for (var i = 0; i < enemies.length; i++) {
+            final e = enemies[i];
+            if (enemies.length > 1) {
+              final a = (i * 2.399963) % (pi * 2);
+              final r = min(triggerRadius * 0.55, 1.2 + (i % 3) * 0.65);
+              e.x = point.x + cos(a) * r;
+              e.y = point.y + sin(a) * r;
+            }
+            final seed = e.id.hashCode & 0x7fffffff;
+            run.idleTimers[e.id] = ((seed >> 16) % 180) / 100;
+          }
+        }
+        final center = Vec2(point.x, point.y);
+        final wanderRadius = max(1.5, triggerRadius * 0.85);
+        for (final e in enemies) {
+          final idle = run.idleTimers[e.id] ?? 0;
+          if (idle > 0) {
+            run.idleTimers[e.id] = idle - dt;
+            e.isMoving = false;
+            e.animPhase += dt * 1.4;
+            continue;
+          }
+          var target = run.wanderTargets[e.id];
+          if (target == null || _dist(e.x, e.y, target.x, target.y) < 0.35) {
+            target = _pickCampWanderPoint(center, wanderRadius, e.x, e.y);
+            run.wanderTargets[e.id] = target;
+          }
+          final distance = _dist(e.x, e.y, target.x, target.y);
+          if (distance < 0.35) {
+            e.isMoving = false;
+            run.wanderTargets.remove(e.id);
+            run.idleTimers[e.id] = 1.0 + _rng.nextDouble() * 2.2;
+            continue;
+          }
+          e.facingX = (target.x - e.x) / distance;
+          e.facingY = (target.y - e.y) / distance;
+          final step = min(distance, e.speed * 0.55 * dt);
+          final next = _resolveActor(
+            e.x,
+            e.y,
+            e.x + step * e.facingX,
+            e.y + step * e.facingY,
+            e.radius,
+          );
+          if (_dist(next.x, next.y, e.x, e.y) < step * 0.25) {
+            e.isMoving = false;
+            run.wanderTargets.remove(e.id);
+            run.idleTimers[e.id] = 0.8 + _rng.nextDouble() * 1.4;
+          } else {
+            e.x = next.x;
+            e.y = next.y;
+            e.isMoving = true;
+            e.animPhase += dt * 4.2;
+          }
+        }
+        _separateUnengagedCampEnemies();
+      }
+      return;
+    }
+    run.wanderTargets.clear();
+    run.idleTimers.clear();
     run.fighting = true;
     currentWave = run.step + 1;
     if (!run.atBoss) {
-      _spawnWave(currentWave);
+      if (enemies.isEmpty) _spawnWave(currentWave);
       return;
     }
     if (run.save.defeated.contains(0)) return;

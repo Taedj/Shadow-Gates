@@ -106,6 +106,10 @@ class WorldMap {
     (zone) => zone.gameplay && zone.role == ZoneRole.noCombat && zone.overlapsHunter(x, y),
   );
 
+  bool isOccludedAt(double x, double y) => zonesAt(x, y).any(
+    (zone) => zone.role == ZoneRole.occlusion && zone.overlapsHunter(x, y),
+  );
+
   bool clearCombatPath(double x, double y, double toX, double toY) {
     if (solids.isEmpty) return combat;
     final zones = zonesIn(math.min(x, toX), math.min(y, toY), math.max(x, toX), math.max(y, toY));

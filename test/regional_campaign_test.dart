@@ -409,7 +409,10 @@ void main() {
     sim.level = GateRank.red.unlockLevel;
     sim.economy.gateClears['s'] = GateRank.red.requiredPrevClears;
     expect(sim.isGateUnlocked(GateRank.red), isFalse);
-    expect(sim.gateLockSummary(GateRank.red), contains('F0/30'));
+    expect(
+      sim.gateLockSummary(GateRank.red),
+      contains(AppLocale.t('gate_req_tower', {'have': '0'})),
+    );
     sim.bestTowerFloor = 30;
     expect(sim.isGateUnlocked(GateRank.red), isTrue);
     sim.bestTowerFloor = 0;

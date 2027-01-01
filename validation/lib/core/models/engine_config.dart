@@ -470,6 +470,8 @@ class DungeonRoute {
     this.trialCampId,
     this.trialQuestId,
     this.trialXp = 0,
+    this.roomRadius = 4.5,
+    this.preSpawn = false,
   });
 
   final String mapId;
@@ -485,6 +487,8 @@ class DungeonRoute {
   final String? trialQuestId;
   bool get hasTrial => trialCampId != null || trialQuestId != null;
   final int trialXp;
+  final double roomRadius;
+  final bool preSpawn;
 
   List<String> get path => [
     'start',
@@ -543,6 +547,14 @@ class DungeonRoute {
         (trial == null && report == null && row['trialXp'] != null)) {
       invalid();
     }
+    final rawRadius = row['roomRadius'];
+    final roomRadius = rawRadius == null
+        ? 4.5
+        : (rawRadius is num && rawRadius.isFinite && rawRadius >= 2 && rawRadius <= 24)
+            ? rawRadius.toDouble()
+            : invalid();
+    final rawPreSpawn = row['preSpawn'];
+    if (rawPreSpawn != null && rawPreSpawn is! bool) invalid();
     final route = DungeonRoute(
       mapId: location(row['mapId']),
       rooms: List.unmodifiable(
@@ -558,6 +570,8 @@ class DungeonRoute {
       trialCampId: trial,
       trialQuestId: report,
       trialXp: xp,
+      roomRadius: roomRadius,
+      preSpawn: rawPreSpawn == true,
     );
     final keys = [...route.path, ?route.rescueId];
     if (keys.toSet().length != keys.length ||

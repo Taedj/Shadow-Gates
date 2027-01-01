@@ -194,6 +194,8 @@ void main() {
         await tester.pump();
         final ride = find.byKey(const Key('guide_a'));
         await tester.scrollUntilVisible(ride, 120, scrollable: scroll.first);
+        await tester.ensureVisible(ride);
+        await tester.pump();
         expect(find.text(AppLocale.t('guide_fare', {
           'price': '60', 'currency': AppLocale.t('gold'),
         })), findsOneWidget);

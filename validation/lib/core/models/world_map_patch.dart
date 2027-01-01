@@ -579,6 +579,7 @@ class WorldMapPatch {
         'no_combat' => ZoneRole.noCombat,
         'trigger' => ZoneRole.trigger,
         'spawn_zone' => ZoneRole.spawnZone,
+        'occlusion' => ZoneRole.occlusion,
         'terrain' when schema >= landmarkSchema => ZoneRole.terrain,
         _ => ZoneRole.solid,
       };

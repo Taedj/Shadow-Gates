@@ -10,7 +10,7 @@ enum SolidKind { circle, wall, polygon, ellipse }
 
 enum SolidSide { interior, exterior }
 
-enum ZoneRole { solid, boundary, noCombat, trigger, spawnZone, terrain }
+enum ZoneRole { solid, boundary, noCombat, trigger, spawnZone, terrain, occlusion }
 
 enum TerrainSurface {
   mud(0.55, 0x806B4528),
