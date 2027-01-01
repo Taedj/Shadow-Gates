@@ -352,6 +352,17 @@ function isStudioMode() {
     mode === 'prefabs' || mode === 'waves' || mode === 'quests';
 }
 
+function guideTopic() {
+  if (mode === 'prefabs') return engineSubTab === 'prefabs' ? 'monsters' : 'skills';
+  if (mode === 'quests') return selectedStoryTab === 'messages' ? 'messages' : 'story';
+  if (mode === 'waves') {
+    if (selectedCampId) return 'camps';
+    if (selectedWaveGate === 'tower') return 'tower';
+    return engineData.waves[selectedWaveGate]?.dungeon ? 'dungeons' : 'encounters';
+  }
+  return {gameplay: 'rules', catalogs: 'balance'}[mode] ?? mode;
+}
+
 function refreshWorkspaceActions() {
   if ($('delivery-revisions').open) renderRevisions();
   const studio = isStudioMode();
@@ -373,17 +384,26 @@ function refreshWorkspaceActions() {
   const instructions = {
     scene: ['Select an object or spawn, then drag it on the map.', 'اختر عنصراً أو نقطة وصول ثم اسحبها على الخريطة.'],
     collision: ['Draw a boundary, attach it to the map or object, then use Test walk.', 'ارسم حداً واربطه بالخريطة أو بالعنصر ثم جرّب المشي.'],
-    gameplay: ['Map rules affect this map. Check each gate and its arrival with Test walk.', 'تخص القواعد هذه الخريطة. تحقق من كل بوابة ونقطة وصول عبر اختبار المشي.'],
+    rules: ['Map rules affect this map. Check each gate and its arrival with Test walk.', 'تخص القواعد هذه الخريطة. تحقق من كل بوابة ونقطة وصول عبر اختبار المشي.'],
     assets: ['Choose a slot, stage its file and publish that slot. Recover other local drafts from the sidebar.', 'اختر خانة وجهّز ملفها ثم انشر الخانة. استعد المسودات المحلية الأخرى من القائمة الجانبية.'],
     catalog: ['Tune gate progression, monsters, loot or skill-tree ranks. Mythic drop odds are in Loot & Forge.', 'عدّل تقدم البوابات أو الوحوش أو الغنائم أو رتب شجرة المهارات. نسب سقوط الميثك في الغنائم والحدادة.'],
     locale: ['Edit an existing translation key, publish strings.json, then check that text in the game.', 'عدّل مفتاح ترجمة مستخدماً وانشر ملف الترجمة ثم تحقق من النص في اللعبة.'],
-    prefabs: ['Bind a skill to an action for build 16+. Unbound built-ins still set cooldowns. Use monster and boss IDs in Waves.', 'اربط المهارة بزر في البناء 16 فأحدث. تبقى تهدئة المهارات المدمجة فعالة. استخدم معرّفات الوحوش والزعماء في الموجات.'],
-    waves: ['Enable a Gate to use these waves on build 16+. Enter a monster or prefab ID. Max Alive queues extra enemies. The final wave adds the boss.', 'فعّل المواجهة في البناء 16 فأحدث. أدخل معرّف وحش أو قالب. الحد الأقصى يضع الفائض في الانتظار ويظهر الزعيم في الموجة الأخيرة.'],
-    quests: ['Enable a quest and link its completion message. Progress uses lifetime totals. Each ID pays once per save · Build 16+.', 'فعّل المهمة واربط رسالة إتمامها. يُحتسب التقدم من الإجمالي وتُمنح المكافأة مرة لكل معرّف في الحفظ · البناء 16 فأحدث.'],
+    monsters: ['Start with a monster or boss example. Edit its stats, then select it by name in Waves.', 'ابدأ بمثال لوحش أو زعيم. عدّل خصائصه ثم اختره بالاسم في الموجات.'],
+    skills: ['Bind a skill to an action for build 16+. Check the controls in both HUD previews.', 'اربط المهارة بزر في البناء 16 فأحدث. افحص الأزرار في مقاسَي معاينة الواجهة.'],
+    encounters: ['Choose a Gate rank for waves, or open Camp examples for an outdoor fight. Create walkable dungeons in Scene first.', 'اختر رتبة بوابة للموجات أو افتح أمثلة المعسكرات للقتال في الخارج. أنشئ خريطة الزنزانة القابلة للمشي في المشهد أولًا.'],
+    camps: ['Choose the combat map and captain spawn. Set each pack’s route below, check Route preview, then enable the camp.', 'اختر خريطة القتال ونقطة القائد. حدّد مسار كل مجموعة بالأسفل وراجع معاينة المسار ثم فعّل المعسكر.'],
+    dungeons: ['Choose the outdoor entrance. Assign one room per wave, check the route to the exit, then enable the encounter.', 'اختر المدخل الخارجي. عيّن غرفة لكل موجة وتحقّق من الطريق إلى المخرج ثم فعّل المواجهة.'],
+    tower: ['Add a floor band, choose an arena and rewards, then preview the first and last floors.', 'أضف نطاق طوابق واختر الساحة والمكافآت ثم عاين الطابق الأول والأخير.'],
+    messages: ['Write both translations. Link the message to an NPC or quest, or choose a one-time event.', 'اكتب النص باللغتين. اربط الرسالة بشخصية أو مهمة أو اختر حدثًا لمرة واحدة.'],
+    story: ['Choose an objective and a reward. Link a message and enable the quest. Each ID pays once per save.', 'اختر الهدف والمكافأة. اربط رسالة وفعّل المهمة. تُمنح المكافأة مرة لكل معرّف في الحفظ.'],
   };
-  const hint = tr(...instructions[mode === 'catalogs' ? kind : mode]);
+  const topic = guideTopic();
+  const hint = tr(...instructions[studio && kind !== 'engine' ? kind : topic]);
   const file = studio ? STUDIO_PATHS[kind].split('/').pop() : 'world.json';
   $('workspace-guide').textContent = studio ? hint : file + ' · ' + hint;
+  const manual = 'manual.html?lang=' + tr('en', 'ar');
+  $('builder-manual').href = manual;
+  $('workspace-manual').href = manual + '#' + topic;
   const source = $('workspace-source');
   source.hidden = !studio;
   if (studio) {

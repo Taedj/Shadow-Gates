@@ -7,7 +7,7 @@ header { padding: 0 22px; height: 68px; border-bottom: 1px solid #2a3240; backgr
 .brand { font: bold 20px Georgia, serif; letter-spacing: .5px }
 .brand i { font: 34px Georgia, serif; color: #d7b879 }
 h1 { border-inline-start: 1px solid #38404e; padding-inline-start: 18px; margin-inline-start: 10px; font-size: 15px; font-weight: 500; color: #a6b5c9 }
-.actions { margin-inline-start: auto }
+.actions { margin-inline-start: auto; flex-wrap: wrap; justify-content: end }
 button, select, input { color: inherit; background: #1c2330; font: inherit; border: 1px solid #364051; border-radius: 7px; padding: 8px 12px }
 button, select, input[type=checkbox] { cursor: pointer }
 button:hover:not(:disabled), select:hover { background: #2b3547 }
@@ -38,7 +38,15 @@ p { color: #abbaCF; line-height: 1.65; font-size: 13px }
 hr { border: 0; border-top: 1px solid #303849; margin: 26px 0 }
 #view { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
 #view > #stage, #view > section { flex: 1; min-height: 0; overflow: auto }
-.workspace-guide { padding: 8px 16px; color: #b7cbd4; background: #18242c; font-size: 13px }
+.workspace-guide { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 8px 16px; color: #b7cbd4; background: #18242c; font-size: 13px }
+.workspace-guide a, .guide-link { color: #9ee6da; white-space: nowrap }
+.guide-link { display: inline-block; padding: 8px 5px }
+.example-panel summary { color: #a3f4e6; cursor: pointer; font-weight: 650 }
+.example-panel summary:focus-visible, .guide-link:focus-visible, .workspace-guide a:focus-visible { outline: 2px solid #88dfdb; outline-offset: 2px }
+.example-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding-block: 8px; border-block-start: 1px solid #303849 }
+.example-row select { flex: 1 1 170px; margin: 0 }
+.example-panel p:last-child { margin-block: 0; color: #d2dced }
+#engine-sidebar-list h2 { margin-block: 12px 3px }
 #workspace-source { padding: 4px 16px; background: #141a25; color: #98ded2 }
 #catalog-odds-body [data-valid=true] { color: #85dfd6 }
 #catalog-odds-body [data-valid=false] { color: #ff998e }
@@ -122,7 +130,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   h1 { margin-inline-start: 0; padding-inline-start: 10px }
 }
 @media (max-width: 1050px) {
-  header { padding-inline: 14px }
+  header { padding: 8px 14px; min-height: 68px; height: auto; flex-wrap: wrap }
   .actions { gap: 6px }
   .actions button { padding-inline: 8px }
   .brand { font-size: 17px }
@@ -287,7 +295,11 @@ dialog.atlas-dialog { width: min(920px, 95vw); max-height: 92vh; overflow: auto 
 .eng-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px }
 .eng-grid label, .eng-card > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #a9b6cb }
 .eng-mobs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
-.eng-mob-chip { display: inline-flex; align-items: center; gap: 4px; background: #0f172a; border: 1px solid #364051; border-radius: 7px; padding: 4px 6px }
+.eng-mob-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: #0f172a; border: 1px solid #364051; border-radius: 7px; padding: 4px 6px }
+.eng-mob-chip select { width: 230px; min-width: 0; margin: 0 }
+.eng-mob-chip input { width: 65px; flex-shrink: 0; margin: 0 }
+.eng-mob-chip button { padding: 7px 10px }
+#wave-boss-id { max-width: 100% }
 .eng-msg-preview {
   margin-top: 12px; padding: 14px; border: 2px solid #8b5cf6; border-radius: 10px;
   background: linear-gradient(180deg, #1b1633, #0f172a); text-align: center;

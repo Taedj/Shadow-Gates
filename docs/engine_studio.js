@@ -160,6 +160,77 @@ function isEngineMode() {
 }
 
 const enemyBehaviors = ['goblin', 'archer', 'brute', 'frostElf', 'spider', 'serpent', 'wisp', 'wolf', 'golem', 'wraith', 'boss'];
+const monsterExamples = [
+  {name: ['Trail lookout', 'كشّاف الدرب'], help: ['A nimble melee monster. Give it room to close in.', 'وحش اشتباك سريع. اترك له مساحة ليقترب.'],
+    fields: {kind: 'monster', behavior: 'goblin', baseHp: 75, baseDmg: 12, speed: 3}},
+  {name: ['Ridge archer', 'رامي الحافة'], help: ['A ranged monster. Place it across a clear lane.', 'وحش بعيد المدى. ضعه أمام ممر مفتوح.'],
+    fields: {kind: 'monster', behavior: 'archer', baseHp: 65, baseDmg: 11, speed: 2.2}},
+  {name: ['Stone captain', 'قائد الحجر'], help: ['A boss for the Captain or Boss field. Check its health phases in the encounter.', 'زعيم لخانة القائد أو الزعيم. تحقق من مراحل صحته في المواجهة.'],
+    fields: {kind: 'boss', behavior: 'boss', baseHp: 240, baseDmg: 20, speed: 1.7}}
+];
+const encounterExamples = [
+  {name: ['Lookout patrol', 'دورية الكشّافة'], help: ['Two melee enemies and one archer. Start with open ground.', 'وحشا اشتباك ورامٍ واحد. ابدأ في أرض مفتوحة.'],
+    enemies: [{id: 'goblin', count: 2}, {id: 'archer', count: 1}], maxAlive: 3},
+  {name: ['Bridge ambush', 'كمين الجسر'], help: ['Two spiders and two archers. Only two enemies are active at once.', 'عنكبوتان وراميان. يقاتل وحشان فقط في الوقت نفسه.'],
+    enemies: [{id: 'spider', count: 2}, {id: 'archer', count: 2}], maxAlive: 2},
+  {name: ['Heavy guard', 'الحرس الثقيل'], help: ['A brute and two goblins. Use this as a tougher room before the boss.', 'وحش ضخم وغولان. استخدمها غرفةً أصعب قبل الزعيم.'],
+    enemies: [{id: 'brute', count: 1}, {id: 'goblin', count: 2}], maxAlive: 3}
+];
+
+function exampleWave({enemies, maxAlive}) {
+  return {enemies: structuredClone(enemies), maxAlive};
+}
+
+function renderExamples(wrap, title, instructions, examples, applyLabel, apply) {
+  const panel = document.createElement('details');
+  panel.className = 'eng-card example-panel';
+  panel.innerHTML = `<summary>${tr(...title)}</summary><p>${tr(...instructions)}</p>`;
+  const row = document.createElement('div');
+  row.className = 'example-row';
+  const picker = document.createElement('select');
+  picker.setAttribute('aria-label', tr(...title));
+  examples.forEach((example, i) => picker.add(new Option(tr(...example.name), String(i))));
+  const preview = document.createElement('p');
+  preview.setAttribute('aria-live', 'polite');
+  const shuffle = document.createElement('button');
+  shuffle.type = 'button';
+  shuffle.textContent = tr('Random example', 'مثال عشوائي');
+  const use = document.createElement('button');
+  use.type = 'button';
+  use.className = 'primary';
+  use.textContent = tr(...applyLabel);
+  function show() {
+    const example = examples[Number(picker.value)];
+    const mob = example.fields;
+    const values = mob ? [mob.behavior, tr('HP ', 'صحة ') + mob.baseHp,
+      tr('Damage ', 'ضرر ') + mob.baseDmg, tr('Speed ', 'سرعة ') + mob.speed] :
+      example.enemies.map(enemy => enemy.id + ' × ' + enemy.count)
+        .concat(tr('Max Alive ', 'الحد الأقصى ') + example.maxAlive);
+    preview.textContent = tr(...example.help) + ' ' + values.join(' · ');
+  }
+  picker.onchange = show;
+  shuffle.onclick = () => {
+    const offset = 1 + Math.floor(Math.random() * (examples.length - 1));
+    picker.value = String((Number(picker.value) + offset) % examples.length);
+    show();
+  };
+  use.onclick = () => apply(examples[Number(picker.value)]);
+  show();
+  row.append(picker, shuffle, use);
+  panel.append(row, preview);
+  wrap.append(panel);
+}
+
+function createMonsterExample(example) {
+  const id = unusedEngineId(engineData.prefabs, 'enemy.example_' + example.fields.behavior.toLowerCase());
+  engineData.prefabs[id] = {
+    ...example.fields, labelEn: example.name[0], labelAr: example.name[1]
+  };
+  selectedPrefabId = id;
+  refreshEngineStudio();
+  studioMessage(tr('Prefab created. Choose it by name in Waves.', 'أُنشئ القالب في المسودة. اختره بالاسم في الموجات.'));
+}
+
 const skillActions = {
   slash: ['Slash', 'الضربة'], dash: ['Dash · movement only', 'اندفاع · حركة فقط'],
   storm: ['Storm · per dagger', 'العاصفة · لكل خنجر'], monarchBurst: ['Domain', 'النطاق']
@@ -665,6 +736,9 @@ function renderEngineSidebar() {
     if (!Object.hasOwn(engineData.camps ?? {}, selectedCampId)) selectedCampId = null;
     addBtn.textContent = selectedCampId ? tr('+ Add pack', '+ مجموعة جديدة') :
       selectedWaveGate === 'tower' ? tr('+ Add floor band', '+ نطاق طوابق') : tr('+ Add Wave', '+ موجة جديدة');
+    const gatesLabel = document.createElement('h2');
+    gatesLabel.textContent = tr('Gates and dungeons', 'البوابات والزنازين');
+    list.append(gatesLabel);
     for (const gate of ['e', 'd', 'c', 'b', 'a', 's', 'red']) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -689,6 +763,9 @@ function renderEngineSidebar() {
       refreshEngineStudio();
     };
     list.append(tower);
+    const campsLabel = document.createElement('h2');
+    campsLabel.textContent = tr('Overworld camps', 'معسكرات العالم');
+    list.append(campsLabel);
     const create = document.createElement('button');
     create.type = 'button';
     create.textContent = tr('+ New camp · 17+', '+ معسكر جديد · 17+');
@@ -734,12 +811,17 @@ function renderPrefabsStudio() {
   const wrap = $('prefabs-editor');
   if (!wrap) return;
   wrap.replaceChildren();
+  $('prefab-examples').replaceChildren();
   if (engineSubTab === 'hud') return renderHudStudio(wrap);
 
   const card = document.createElement('div');
   card.className = 'eng-card';
 
   if (engineSubTab === 'prefabs') {
+    renderExamples($('prefab-examples'), ['Monster and boss examples', 'أمثلة الوحوش والزعماء'],
+      ['Create a prefab, then choose it by name in Waves. Monsters go in packs. Bosses lead camps or guard exits.',
+        'أنشئ قالبًا ثم اختره بالاسم في الموجات. تنضم الوحوش إلى المجموعات، ويقود الزعماء المعسكرات أو يحرسون المخارج.'],
+      monsterExamples, ['Create prefab', 'إنشاء قالب'], createMonsterExample);
     const p = engineData.prefabs[selectedPrefabId];
     if (!p) {
       wrap.textContent = tr('Select or create a prefab.', 'اختر أو أنشئ قالباً.');
@@ -936,16 +1018,17 @@ function sceneChoices(selected, spawns = false) {
   return engineOptions(options, selected);
 }
 
-function createCamp(source) {
+function createCamp(source, example) {
   const camps = engineData.camps ??= {};
   if (Object.keys(camps).length >= 64) return studioMessage(tr('Limit 64 camps.', 'الحد 64 معسكرًا.'), true);
   // Save receipts outlive deletions. A new site needs a fresh identity.
   const id = 'camp_' + crypto.randomUUID().slice(0, 8);
-  const mapId = Object.keys(maps).find(key => !maps[key].dungeon && (maps[key].rules?.combat ?? (key !== 'city_main')));
+  const combatMap = id => maps[id] && !maps[id].dungeon && (maps[id].rules?.combat ?? (id !== 'city_main'));
+  const region = combatMap(mapId) ? mapId : Object.keys(maps).find(combatMap);
   camps[id] = source ? {...structuredClone(source), enabled: false} : {
-    enabled: false, mapId: mapId ?? '', spawnId: '', radius: 10, respawnSeconds: 120, rank: 'e',
+    enabled: false, mapId: region ?? '', spawnId: '', radius: 10, respawnSeconds: 120, rank: 'e',
     clues: [], bossId: 'boss', bossPhases: [0.5],
-    waves: [{enemies: [{id: 'goblin', count: 2}], maxAlive: 2}]
+    waves: [example ? exampleWave(example) : {enemies: [{id: 'goblin', count: 2}], maxAlive: 2}]
   };
   selectedCampId = id;
   refreshEngineStudio();
@@ -1197,7 +1280,7 @@ function renderDungeonControls(wrap, gate) {
       for (const [field, id] of [['checkpointId', 'checkpoint'], ['bossSpawnId', 'boss'], ['exitId', 'exit']]) {
         if (!points[gate.dungeon[field]] && points[id]) gate.dungeon[field] = id;
       }
-      gate.waves.forEach((wave, i) => {
+      (gate.waves ?? []).forEach((wave, i) => {
         const id = 'room_' + (i + 1);
         if (!points[wave.spawnId] && points[id]) wave.spawnId = id;
       });
@@ -1470,23 +1553,46 @@ function renderTowerStudio(wrap) {
   previewTowerFloor();
 }
 
+function encounterChoices(kind) {
+  const choices = new Map();
+  for (const id of enemyBehaviors) {
+    if ((id === 'boss') === (kind === 'boss')) choices.set(id, id);
+  }
+  for (const [id, prefab] of Object.entries(engineData.prefabs)) {
+    if (prefab.retired || (prefab.kind ?? 'monster') !== kind) continue;
+    const name = tr(prefab.labelEn || prefab.labelAr, prefab.labelAr || prefab.labelEn);
+    choices.set(id, name ? name + ' · ' + id : id);
+  }
+  return choices;
+}
+
+function encounterOptions(choices, selected) {
+  // Older IDs and retired prefabs must survive opening the editor.
+  const current = choices.has(selected) ? '' :
+    `<option selected value="${htmlText(selected)}">${htmlText(selected)}</option>`;
+  return current + Array.from(choices, ([id, label]) =>
+    `<option value="${htmlText(id)}" ${id === selected ? 'selected' : ''}>${htmlText(label)}</option>`).join('');
+}
+
 function renderWavesStudio() {
   const wrap = $('waves-editor');
   if (!wrap) return;
   wrap.replaceChildren();
+  $('camp-examples').replaceChildren();
   const camp = selectedCampId && engineData.camps?.[selectedCampId];
   if (!camp && selectedWaveGate === 'tower') return renderTowerStudio(wrap);
   const gate = camp || engineData.waves[selectedWaveGate] || {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
+  renderExamples($('camp-examples'), ['Camp examples', 'أمثلة المعسكرات'],
+    ['Create a disabled camp. Choose a combat map, a captain spawn and optional pack, patrol and bell points. Check Route preview before enabling.',
+      'أنشئ معسكرًا غير مفعّل. اختر خريطة قتال ونقطة للقائد، وأضف نقاط المجموعة والدورية والجرس عند الحاجة. راجع معاينة المسار قبل التفعيل.'],
+    encounterExamples, ['Create camp draft', 'إنشاء مسودة معسكر'],
+    example => createCamp(null, example));
   function saveEncounter() {
     if (camp) previewCamp(selectedCampId, camp);
     else engineData.waves[selectedWaveGate] = gate;
   }
 
   const head = document.createElement('div');
-  const choices = [...enemyBehaviors, ...Object.keys(engineData.prefabs).filter(id => {
-    const p = engineData.prefabs[id];
-    return !p.retired && ['monster', 'boss'].includes(p.kind);
-  })];
   head.className = 'eng-card';
   head.innerHTML = `
     <div class="eng-card-head">
@@ -1496,7 +1602,6 @@ function renderWavesStudio() {
         ${camp ? tr('Enable camp · 17+', 'تفعيل المعسكر · 17+') : tr('Use encounter in game · Build 16+', 'تفعيل المواجهة في اللعبة · البناء 16 فأحدث')}</label>
       ${!camp ? `<label><input type="checkbox" id="wave-tower" ${gate.tower ? 'checked' : ''}>
         ${tr('Use on Tower floors of this rank', 'استخدام في طوابق البرج من هذه الرتبة')}</label>` : ''}
-      <datalist id="wave-prefabs">${choices.map(id => `<option value="${htmlText(id)}"></option>`).join('')}</datalist>
       ${camp ? campControls(camp) : `<label>${tr('Arena seed · blank for random', 'بذرة الساحة · اتركها فارغة للعشوائية')}
         <input type="number" id="wave-seed" min="0" max="2147483647" value="${htmlText(gate.layoutSeed ?? '')}"></label>
       <label>${tr('Pillars', 'الأعمدة')}<select id="wave-shape">${engineOptions(arenaLayouts, gate.layout)}</select></label>
@@ -1510,7 +1615,8 @@ function renderWavesStudio() {
         <output id="wave-cycle"></output>
         <p>${tr('Use a clear spawn away from travel doors. The timer runs while exploring. Set closed to 0 to keep it open.',
           'اختر نقطة خالية بعيدة عن أبواب السفر. يعمل المؤقت أثناء الاستكشاف. أدخل صفرًا للإغلاق ليبقى المدخل مفتوحًا.')}</p>` : ''}`}
-      <label>${camp ? tr('Captain prefab', 'قالب القائد') : tr('Boss Prefab', 'زعيم البوابة')}<input type="text" list="wave-prefabs" id="wave-boss-id" value="${htmlText(gate.bossId ?? (camp ? 'boss' : 'enemy.boss'))}"></label>
+      <label>${camp ? tr('Captain prefab', 'قالب القائد') : tr('Boss Prefab', 'زعيم البوابة')}
+        <select id="wave-boss-id">${encounterOptions(encounterChoices('boss'), gate.bossId ?? (camp ? 'boss' : 'enemy.boss'))}</select></label>
       <label>${tr('Phase HP Ratios', 'عتبات غضب الزعيم')}<input type="text" id="wave-boss-phases" value="${htmlText((gate.bossPhases ?? [0.5]).join(', '))}"></label>
     </div>`;
   wrap.append(head);
@@ -1538,6 +1644,45 @@ function renderWavesStudio() {
     saveEncounter();
     e.target.value = gate.bossPhases.join(', ');
   };
+  if (gate.dungeon && !gate.waves?.length && !gate.enabled && !gate.tower) {
+    const points = maps[gate.dungeon.mapId]?.spawns;
+    const used = new Set([...dungeonPath(gate), gate.dungeon.rescueId]);
+    if (points?.room_1 && points.room_2 && !used.has('room_1') && !used.has('room_2')) {
+      const starter = document.createElement('button');
+      starter.type = 'button';
+      starter.textContent = tr('Add two rooms · Lookout patrol → Heavy guard',
+        'أضف غرفتين · دورية الكشّافة ثم الحرس الثقيل');
+      starter.onclick = () => {
+        if (gate.waves?.length || gate.enabled || gate.tower) return;
+        gate.waves = [encounterExamples[0], encounterExamples[2]].map((example, index) =>
+          ({...exampleWave(example), spawnId: 'room_' + (index + 1)}));
+        refreshEngineStudio();
+      };
+      wrap.append(starter);
+    }
+  }
+  renderExamples(wrap, camp ? ['Pack examples', 'أمثلة المجموعات'] : ['Room and wave examples', 'أمثلة الغرف والموجات'],
+    camp ? ['Append a pack to this camp. Pick its spawn and patrol point below.',
+      'أضف مجموعة إلى هذا المعسكر. اختر نقطة ظهورها ووجهة دوريتها أدناه.'] :
+      ['Append a wave to this rank. In a walkable dungeon, assign it a distinct Room spawn and check the route preview.',
+        'أضف موجة إلى هذه الرتبة. في الزنزانة القابلة للمشي، عيّن للموجة نقطة غرفة مختلفة وتحقق من معاينة المسار.'],
+    encounterExamples, [camp ? 'Add pack' : 'Add wave', camp ? 'إضافة مجموعة' : 'إضافة موجة'], example => {
+      if ((gate.waves?.length ?? 0) >= 20) {
+        return studioMessage(tr('This encounter already has 20 waves.', 'تضم هذه المواجهة بالفعل 20 موجة.'), true);
+      }
+      const wave = exampleWave(example);
+      if (gate.dungeon) {
+        const points = maps[gate.dungeon.mapId]?.spawns ?? {};
+        const used = new Set([...dungeonPath(gate), gate.dungeon.rescueId]);
+        const room = Object.keys(points).find(id => /^room_\d+$/.test(id) && !used.has(id));
+        if (room) wave.spawnId = room;
+      }
+      (gate.waves ??= []).push(wave);
+      if (!camp) engineData.waves[selectedWaveGate] = gate;
+      refreshEngineStudio();
+      studioMessage(tr('Added to the draft. Review the new pack and its spawn before exporting.',
+        'أُضيفت إلى المسودة. راجع المجموعة الجديدة ونقطة ظهورها قبل التصدير.'));
+    });
   renderWaveCards(wrap, gate, camp);
 }
 
@@ -1597,13 +1742,14 @@ function bindGateOptions(gate) {
 function renderWaveCards(wrap, gate, camp) {
   const scene = camp || gate.dungeon;
   const spawns = scene ? Object.keys(maps[scene.mapId]?.spawns ?? {}) : [];
+  const monsters = encounterChoices('monster');
+  const summary = wave => wave.enemies.map(m => `${m.id} ×${m.count}`).join(' · ') || tr('Empty', 'فارغة');
   (gate.waves ?? []).forEach((w, idx) => {
     const card = document.createElement('div');
     card.className = 'eng-card';
-    const mobSummary = w.enemies.map(m => `${m.id} ×${m.count}`).join(' · ');
     card.innerHTML = `
       <div class="eng-card-head">
-        <h4>${tr(`Wave ${idx + 1}`, `الموجة ${idx + 1}`)} — <span class="mono-note">${htmlText(mobSummary || tr('Empty', 'فارغة'))}</span></h4>
+        <h4>${tr(`Wave ${idx + 1}`, `الموجة ${idx + 1}`)} — <span id="wave-summary-${idx}" class="mono-note">${htmlText(summary(w))}</span></h4>
         ${gate.dungeon ? `<button type="button" data-copy-room="${idx}">${tr('Duplicate room', 'نسخ الغرفة')}</button>` : ''}
         <button type="button" data-del-wave="${idx}" class="danger">${tr('Remove Wave', 'حذف الموجة')}</button>
       </div>
@@ -1621,9 +1767,9 @@ function renderWaveCards(wrap, gate, camp) {
       <div class="eng-mobs">
         ${w.enemies.map((m, mi) => `
           <span class="eng-mob-chip">
-            <input type="text" list="wave-prefabs" value="${htmlText(m.id)}" data-wi="${idx}" data-mi="${mi}" data-mf="id" style="width:92px">
-            × <input type="number" min="1" max="25" value="${htmlText(m.count)}" data-wi="${idx}" data-mi="${mi}" data-mf="count" style="width:52px">
-            <button type="button" data-del-mob="${idx}:${mi}" class="atlas-del-btn">×</button>
+            <select aria-label="${tr('Monster', 'الوحش')} ${mi + 1}" data-wi="${idx}" data-mi="${mi}" data-mf="id">${encounterOptions(monsters, m.id)}</select>
+            × <input aria-label="${tr('Count', 'العدد')} ${mi + 1}" type="number" min="1" max="25" value="${htmlText(m.count)}" data-wi="${idx}" data-mi="${mi}" data-mf="count">
+            <button type="button" aria-label="${tr('Remove monster', 'حذف الوحش')} ${mi + 1}" data-del-mob="${idx}:${mi}" class="atlas-del-btn">×</button>
           </span>`).join('')}
         <button type="button" data-add-mob="${idx}">${tr('+ Add Enemy', '+ إضافة وحش')}</button>
       </div>`;
@@ -1654,8 +1800,12 @@ function renderWaveCards(wrap, gate, camp) {
       if (w && t.value === '' && ['spawnId', 'patrolId'].includes(t.dataset.wf)) delete w[t.dataset.wf];
       else if (w) w[t.dataset.wf] = t.type === 'number' ? Number(t.value) : t.value;
     } else if (t.dataset.mf) {
-      const m = gate.waves[Number(t.dataset.wi)]?.enemies[Number(t.dataset.mi)];
-      if (m) m[t.dataset.mf] = t.dataset.mf === 'count' ? Math.max(1, Number(t.value)) : t.value;
+      const wave = gate.waves[Number(t.dataset.wi)];
+      const m = wave?.enemies[Number(t.dataset.mi)];
+      if (m) {
+        m[t.dataset.mf] = t.dataset.mf === 'count' ? Math.max(1, Number(t.value)) : t.value;
+        $('wave-summary-' + t.dataset.wi).textContent = summary(wave);
+      }
     }
     if (camp) previewCamp(selectedCampId, camp);
     if (gate.dungeon) previewDungeon(gate);
