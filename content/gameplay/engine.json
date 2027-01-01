@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 15,
+  "revision": 16,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -223,7 +223,7 @@
       "enabled": true,
       "mapId": "wilderness_north",
       "spawnId": "wilderness_north_spawn_1",
-      "radius": 10,
+      "radius": 15,
       "respawnSeconds": 120,
       "rank": "e",
       "clues": [],
@@ -237,22 +237,17 @@
             {
               "id": "goblin",
               "count": 6
-            }
-          ],
-          "maxAlive": 7
-        },
-        {
-          "enemies": [
-            {
-              "id": "archer",
-              "count": 8
             },
             {
               "id": "archer",
-              "count": 1
+              "count": 6
+            },
+            {
+              "id": "brute",
+              "count": 6
             }
           ],
-          "maxAlive": 6
+          "maxAlive": 7
         }
       ],
       "captainEnabled": false
