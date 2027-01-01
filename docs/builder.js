@@ -739,6 +739,7 @@ function paintZone(zone, screen, scale, selected, active, terrainOnly = false) {
     : zone.role === 'no_combat' ? '#4ade80'
     : zone.role === 'trigger' ? '#c084fc'
     : zone.role === 'spawn_zone' ? '#facc15'
+    : zone.role === 'occlusion' ? '#22d3ee'
     : '#ff946d';
 
   ctx.save();
