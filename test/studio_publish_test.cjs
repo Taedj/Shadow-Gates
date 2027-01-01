@@ -856,7 +856,7 @@ test('duplicating a map copies local portals and attached collision and publishe
   assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(maps.shadow_forest)')), source);
 });
 
-test('custom landmarks round-trip as build 16 exports and stay out of standard publishing', async () => {
+test('custom landmarks round-trip as schema 6 (build 17+) and publish to main', async () => {
   const world = JSON.parse(fs.readFileSync('test/fixtures/engine/three_maps.json', 'utf8'));
   const git = fakeGit({world});
   const ui = editor(git, {world: true});
@@ -888,9 +888,12 @@ test('custom landmarks round-trip as build 16 exports and stay out of standard p
   assert.equal(pkg.schemaVersion, 6);
   assert.deepEqual(pkg.maps.shadow_forest.landmarks,
     JSON.parse(fs.readFileSync('test/fixtures/engine/landmarks.json', 'utf8')));
-  await ui.run('updateGitControls(); publishWorld()');
-  assert.equal(ui.element('github-publish').disabled, true);
-  assert.deepEqual(git.read('world'), world);
+  await ui.run('updateGitControls()');
+  assert.equal(ui.element('github-publish').disabled, false);
+  await ui.run('publishWorld()');
+  assert.equal(git.read('world').schemaVersion, 6);
+  assert.deepEqual(git.read('world').maps.shadow_forest.landmarks,
+    JSON.parse(fs.readFileSync('test/fixtures/engine/landmarks.json', 'utf8')));
   const fresh = editor(git, {world: true});
   fresh.wire();
   fresh.element('file').files = [new Blob([JSON.stringify(pkg)])];

@@ -297,11 +297,11 @@ function updateInputs() {
   if (typeof isStudioMode === 'function' && isStudioMode()) {
     status(studioNotice.text, studioNotice.error);
   } else if (!error && Object.values(maps).some(map => map.dungeon)) {
-    status(tr('Dungeon map · Link spawns in Waves and export for a build 17+ development bundle.',
-      'خريطة زنزانة · اربط النقاط في الموجات وصدّرها لحزمة تطوير بالبناء 17 فأحدث.'));
+    status(tr('Dungeon map (Schema 6 · Build 17+) · Publish map first, then link spawns in Waves.',
+      'خريطة زنزانة (المخطط 6 · البناء 17+) · انشر الخريطة أولاً ثم اربط النقاط في الموجات.'));
   } else if (!error && needsSchema6(maps)) {
-    status(tr('Landmarks / terrain · Debug import on build 16 or later',
-      'المعالم والتضاريس · استيراد تجريبي على البناء 16 أو أحدث'));
+    status(tr('Landmarks / terrain (Schema 6 · Build 17+) · Ready to publish',
+      'المعالم والتضاريس (المخطط 6 · البناء 17+) · جاهز للنشر'));
   } else if (!error && needsSchema5(maps, authorRoutes)) {
     status(tr('Map valid · Requires game build 14 or later', 'الخريطة صالحة · تتطلب بناء اللعبة 14 أو أحدث'));
   } else {
@@ -705,7 +705,7 @@ $('revision-check').onclick = checkRevisions;
 
 function updateGitControls() {
   const dirty = hasEdits();
-  const unavailable = githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647 || needsSchema6(maps);
+  const unavailable = githubBusy || !remoteWorld?.sha || remoteWorld.revision >= 2147483647;
   $('github-publish').disabled = unavailable || !dirty || Boolean(validateDelivery(maps));
   $('github-auto').disabled = unavailable;
   $('github-disconnect').hidden = !githubToken;
@@ -870,7 +870,7 @@ function reviewWorldConflict(base, incoming) {
 }
 
 async function publishWorld() {
-  if (drag || $('github-publish').disabled || needsSchema6(maps)) return;
+  if (drag || $('github-publish').disabled) return;
   if (studioPublishing) {
     if ($('github-auto').checked) schedulePublish();
     else status(tr('A GitHub operation is in progress.', 'المزامنة مع GitHub قيد التنفيذ.'), true);
