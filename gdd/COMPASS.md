@@ -44,9 +44,9 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Active Platform Focus** · Android mobile only. See `AGENTS.md`.
 >
-> **Builder onboarding** · `Unit-Tested` locally. 20/20 chapters have English and Arabic instructions. Encounter examples and named monster and boss selectors use existing fields. Hosted and device checks are `Pending`. [Manual](../tool/world_editor/manual.html) · [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#builder-manual-and-encounter-examples)
+> **Builder onboarding** · `Unit-Tested` locally. The hosted entry page and 20-chapter bilingual manual match the deployed files at `2e151c7`. Hosted interaction and device checks are `Pending`. [Manual](https://taedj.github.io/Shadow-Gates/manual.html) · [Agent handoff](BUILDER_AND_CAMPAIGN_HANDOFF.md)
 >
-> **Development roadmap** · Public build 19 and the hosted Builder were verified at `26bebb7`. Device acceptance is `Pending`. [Roadmap](../task.md#builder-completion-roadmap)
+> **Development roadmap** · Public debug build 20 and the hosted Builder were verified at `2e151c7`. P6 Android device acceptance is `Pending`. [Roadmap](../task.md#builder-completion-roadmap)
 >
 > **Solo campaign** · 6/7 pilot milestones (86%). P6 private builds 18 and 19 are `Build-Verified`. Checkpoint recovery, upgrade, rollback and reward limits passed locally. Hardware acceptance and tuning are `Pending`. [Game and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) · [Pacing and loot measurements](SOLO_CAMPAIGNS_AND_PROGRESSION.md#pilot-measurements)
 >
@@ -54,7 +54,7 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Current stage** · M2.5 complete. M2.6 [map travel and Game Builder](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4) `Implemented`. M2.2 WAV recovery is `Unit-Tested` locally. M2.3 dev revision 1 and Builder are deployed and `Source-Verified`, with exact payload byte checks and passing Actions. GitHub main has no protection rule. M2.4 Android acceptance is `Pending`. Timed dungeon entrances are `Unit-Tested` locally.
 >
-> **Builder verification** · GitHub `main` at `26bebb7`. World 92, manifest 69, catalog 1 and engine 11 validate locally. The publisher verified the hosted Builder and both Actions passed. Local Forge help targets the next standard build. [Pipeline evidence](../audit/GITHUB_DELIVERY.md#android-build-19-and-hosted-builder)
+> **Builder verification** · Delivery baseline `2e151c7`. World 92, manifest 69, catalog 1 and engine 11 passed release validation. [Delivery handoff](../task.md#handoff-between-models)
 >
 > **M2.2–M2.3 delivery** · `Unit-Tested` locally and hosted bytes `Source-Verified`. Dev revision 1 serves world 68, manifest 51 and eight images; all ten payload files match their GitHub digests. Content validation and Pages Actions passed. GitHub main has no protection rule. Android playback, offline restart and A → B → A are `Pending`. [Handoff](../task.md#handoff-between-models)
 >
@@ -62,7 +62,7 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Local orientation work** · `Unit-Tested` · Scene supports X tilt, Y turn and Z roll. Master sheets support four actor views. Directional art and Android verification are `Pending`. [Orientation review](../audit/BUILDER_ASSET_REVIEW.md#three-axis-props-and-four-way-actors--2026-12-28)
 >
-> **Delivery baseline** · [v1.0.18](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.18) matches the local standard APK's package, build 19, byte count and digest. Phone checks are `Pending`. [Delivery history](../audit/GITHUB_DELIVERY.md#android-build-19-and-hosted-builder)
+> **Delivery baseline** · The public updater reports build 20 and GitHub's APK digest matches the staged standard APK. Phone checks are `Pending`. [v1.0.19](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.19)
 >
 > **Evidence labels:** `Implemented` (code exists) • `Source-Verified` (inspected/analyzed, not executed on target) • `Unit-Tested` (automated tests with mocks/unit/widget harnesses) • `Build-Verified` (build artifact produced) • `Device-Verified` (real target device run) • `Browser-Verified` (browser run) • `Production-Ready` (release-hardened) • `Blocked` (requires an unapproved decision/redesign) • `Pending` (not yet executed). `Planned` marks unstarted backlog items.
 >
@@ -139,6 +139,8 @@ Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Teste
 ---
 
 ## 5. Change Log (Newest First)
+
+**2027-01-01 · v1.0.19 rollout and agent handoff** · `Build-Verified` for standard Android debug 20. `Source-Verified` for the public updater, APK digest, hosted index and bilingual manual. Prepared the next agent's sequence for P6, guided encounter authoring and regional expansion. [Handoff](BUILDER_AND_CAMPAIGN_HANDOFF.md)
 
 **2027-01-01 · Publisher console** · `Implemented` · The staged Builder diff summary prints with the Git pager disabled. The user's v1.0.19 run stopped for input at `(END)` after verifying the 13-file Pages package. APK and hosted rollout from that run are `Pending`. [Release retry](GITHUB_CONTENT_DELIVERY_PLAN.md#publish-the-apk-and-builder-together)
 
