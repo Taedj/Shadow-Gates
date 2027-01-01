@@ -391,7 +391,7 @@ function refreshWorkspaceActions() {
     monsters: ['Start with a monster or boss example. Edit its stats, then select it by name in Waves.', 'ابدأ بمثال لوحش أو زعيم. عدّل خصائصه ثم اختره بالاسم في الموجات.'],
     skills: ['Bind a skill to an action for build 16+. Check the controls in both HUD previews.', 'اربط المهارة بزر في البناء 16 فأحدث. افحص الأزرار في مقاسَي معاينة الواجهة.'],
     encounters: ['Choose a Gate rank for waves, or open Camp examples for an outdoor fight. Create walkable dungeons in Scene first.', 'اختر رتبة بوابة للموجات أو افتح أمثلة المعسكرات للقتال في الخارج. أنشئ خريطة الزنزانة القابلة للمشي في المشهد أولًا.'],
-    camps: ['Choose the combat map and captain spawn. Set each pack’s route below, check Route preview, then enable the camp.', 'اختر خريطة القتال ونقطة القائد. حدّد مسار كل مجموعة بالأسفل وراجع معاينة المسار ثم فعّل المعسكر.'],
+    camps: ['Choose the combat map and camp center. Check No captain for a pack-only fight. Review the route, then enable the camp.', 'اختر خريطة القتال ومركز المعسكر. فعّل بلا قائد لقتال المجموعات فقط. راجع المسار ثم فعّل المعسكر.'],
     dungeons: ['Choose the outdoor entrance. Assign one room per wave, check the route to the exit, then enable the encounter.', 'اختر المدخل الخارجي. عيّن غرفة لكل موجة وتحقّق من الطريق إلى المخرج ثم فعّل المواجهة.'],
     tower: ['Add a floor band, choose an arena and rewards, then preview the first and last floors.', 'أضف نطاق طوابق واختر الساحة والمكافآت ثم عاين الطابق الأول والأخير.'],
     messages: ['Write both translations. Link the message to an NPC or quest, or choose a one-time event.', 'اكتب النص باللغتين. اربط الرسالة بشخصية أو مهمة أو اختر حدثًا لمرة واحدة.'],

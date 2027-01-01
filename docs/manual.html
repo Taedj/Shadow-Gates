@@ -115,6 +115,7 @@
           <h2>Choose the right encounter</h2>
           <p class="path">Encounters & story → Waves</p>
           <ol>
+            <li>Use <strong>Guided encounter authoring</strong> at the top of Waves to walk through choosing Camp or Walkable dungeon, jumping to Scene with a return bar, checking enemy/boss selectors, and reviewing validation errors before enabling or exporting.</li>
             <li><strong>Camp</strong> is a fight on an outdoor combat map. Select a camp ID under Overworld camps to edit its location, patrol, packs and captain. Start with <a href="#camps">Lookout patrol</a>.</li>
             <li><strong>Gate rank</strong> controls a single encounter definition for that rank. Select E through Red. The number in parentheses counts waves. Wave arena keeps the fight in one space. A <a href="#dungeons">Dungeon map</a> gives each wave a room along a route.</li>
             <li><strong>Abyss Tower</strong> uses floor bands and optional exceptions. Use a <a href="#tower">Tower rule</a> for a recurring arena with its own rewards.</li>
@@ -126,6 +127,7 @@
           <h2>اختيار نوع المواجهة</h2>
           <p class="path">المواجهات والقصة ← الموجات</p>
           <ol>
+            <li>استخدم <strong>الإعداد الموجّه للمواجهة</strong> أعلى تبويب الموجات للانتقال عبر خطوات اختيار معسكر أو زنزانة، والفتح في المشهد مع شريط العودة، ومراجعة قوائم الوحوش والزعيم، وفحص أخطاء التحقق قبل التفعيل أو التصدير.</li>
             <li><strong>المعسكر</strong> قتال على خريطة خارجية تسمح بالقتال. اختر معرّفه تحت معسكرات العالم لتعديل الموقع والدورية والمجموعات والقائد. ابدأ بمثال <a href="#camps">دورية الكشّافة</a>.</li>
             <li><strong>رتبة البوابة</strong> تتحكم في تعريف مواجهة واحد لكل رتبة. اختر من E إلى الحمراء. الرقم بين قوسين هو عدد الموجات. تجمع ساحة الموجات القتال في مكان واحد، بينما تخصّص <a href="#dungeons">خريطة الزنزانة</a> غرفة لكل موجة على الطريق.</li>
             <li>يستخدم <strong>برج الهاوية</strong> نطاقات طوابق مع استثناءات اختيارية. أضف <a href="#tower">قاعدة للبرج</a> لتجربة ساحة متكررة بمكافآت خاصة.</li>
@@ -145,7 +147,8 @@
             <li>Set Combat map and Captain spawn. Use rank E, radius 10 and reset delay 120 seconds. In Wave 1 set Pack spawn and Patrol to. Leave patrol blank for a stationary guard. Set Alarm bell and two Extra lookouts.</li>
             <li>Use Pack examples → Add pack for a second group. Assign its spawn. Set Captain prefab to <code>boss</code> or a boss prefab ID. Review Route preview and turn on <strong>Enable camp</strong>. You can duplicate a camp, choose a different captain position and enable the copy.</li>
           </ol>
-          <p class="check"><strong>Check your work</strong> · On Android approach the bell first, then fight. On a second run rush the pack to compare reinforcements. Defeat the captain, leave the area and wait for reset. Each active camp needs its own captain location.</p>
+          <p><strong>Monsters only · Android build 21+</strong> · In Waves → Overworld camps, select your camp and check <strong>No captain</strong> beside Enable camp. Choose a <strong>Camp center</strong> and leave Mini-Boss ID empty in each pack. For example, add two goblins and one archer with Max Alive 2. With no alarm, the third kill clears the camp. Uncheck No captain to restore the saved boss and phases. Older builds still spawn a captain.</p>
+          <p class="check"><strong>Check your work</strong> · Approach the bell before fighting, then compare a run with reinforcements. Clear all packs and the captain if enabled. Leave the area and wait for reset. Each active camp needs its own center.</p>
         </section>
         <section lang="ar" dir="rtl">
           <h2>إنشاء معسكر بدورية</h2>
@@ -157,7 +160,8 @@
             <li>حدّد خريطة القتال ونقطة القائد. جرّب الرتبة E ونصف القطر 10 ومهلة العودة 120 ثانية. في الموجة الأولى اختر نقطة المجموعة ووجهة الدورية. اترك الوجهة فارغة لحراسة ثابتة. حدّد جرس الإنذار وحارسين إضافيين.</li>
             <li>لإضافة مجموعة ثانية افتح أمثلة المجموعات ثم إضافة مجموعة وحدّد نقطة ظهورها. اختر <code>boss</code> أو اسم زعيمك من قائمة قالب القائد. راجع معاينة المسار ثم اختر <strong>تفعيل المعسكر</strong>. يمكنك نسخ المعسكر وتغيير موضع القائد قبل تفعيل النسخة.</li>
           </ol>
-          <p class="check"><strong>تحقّق من النتيجة</strong> · اقترب من الجرس أولًا على أندرويد ثم قاتل. في المحاولة التالية هاجم الحراس مباشرة وقارن التعزيزات. اهزم القائد وغادر المنطقة وانتظر عودة المعسكر. يحتاج كل معسكر مفعّل إلى موقع مستقل للقائد.</p>
+          <p><strong>وحوش فقط · بناء أندرويد 21 فأحدث</strong> · في الموجات ← معسكرات العالم، اختر معسكرك وفعّل <strong>بلا قائد</strong> بجوار تفعيل المعسكر. حدّد <strong>مركز المعسكر</strong> واترك حقل شبه الزعيم فارغًا في كل مجموعة. جرّب غولَين وراميًا واحدًا بحد أقصى لوحشَين في آن واحد. عند غياب الإنذار يكتمل التطهير بعد هزيمة الوحش الثالث. ألغِ خيار بلا قائد لاستعادة الزعيم ومراحله. يستمر ظهور القائد في الإصدارات الأقدم.</p>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · اقترب من الجرس قبل القتال وقارن النتيجة بمحاولة مع التعزيزات. اهزم كل المجموعات والقائد إن كان مفعّلًا. غادر المنطقة وانتظر عودة المعسكر. يحتاج كل معسكر مفعّل إلى مركز مستقل.</p>
         </section>
       </article>
       <article id="monsters">
@@ -434,10 +438,10 @@
             <li>Write a System Message with a title and body in both languages. Example: “The silent bell” and “The captain carried the patrol seal.” Note its ID for dialogue and quest results.</li>
             <li>For a quest giver, add a prefab, set Kind to <code>npc</code>, choose the world map, Scene spawn and Dialogue. Set Talk radius to 2 and enable Show NPC. Assign this NPC as Quest giver in the camp, or keep Available immediately.</li>
             <li>In Scene add two named landmarks such as a torn flag and an abandoned cart. In Waves select the camp, check both Quest clues and enable it. A camp accepts up to eight landmarks. Each unique clue counts once.</li>
-            <li>In Story choose Quests → + New Quest. Set Count to <strong>Camp clues and captain</strong>. Select the camp, write both titles and objectives, then set a reward such as 18 Gold, zero keys and zero shards. Select Message on claim and Enable in Quest Book.</li>
+            <li>In Story choose Quests → + New Quest. Set Count to <strong>Camp clues and clear</strong>. Select the camp, write both titles and objectives, then set a reward such as 18 Gold, zero keys and zero shards. Select Message on claim and Enable in Quest Book.</li>
             <li>For a follow-up use After quest. To offer mutually exclusive outcomes give the two quests the same Choice group. Reveal shortcut on claim can unlock a travel gate. Keep another route home. For a Codex entry, achievement or one-time event, use its controls on the System Message.</li>
           </ol>
-          <p class="check"><strong>Check your work</strong> · Check that the preview shows three objectives for two clues and one captain. Test exploration before meeting the NPC. Claim once, reload and check the reward and any shortcut.</p>
+          <p class="check"><strong>Check your work</strong> · Check that the preview shows three objectives for two clues and one camp clear. Test exploration before meeting the NPC. Claim once, reload and check the reward and any shortcut.</p>
         </section>
         <section lang="ar" dir="rtl">
           <h2>ربط المعسكر بمهمة</h2>
@@ -446,10 +450,10 @@
             <li>أنشئ رسالة نظام بعنوان ونص باللغتين. مثال: «الجرس الصامت» و«كان قائد المعسكر يحمل ختم الدورية». دوّن معرّفها للحوار ونتيجة المهمة.</li>
             <li>لإنشاء مانح مهمة أضف قالبًا من نوع <code>npc</code>. اختر خريطة العالم ونقطة الظهور والحوار. حدّد مدى الحوار بوحدتين وفعّل إظهار الشخصية. اخترها مانحة للمهمة في المعسكر أو اترك المهمة متاحة فورًا.</li>
             <li>أضف معلمين مسمّيين في المشهد مثل راية ممزقة وعربة مهجورة. في الموجات اختر المعسكر وحدّد المعلمين ضمن أدلة المهمة وفعّله. يستوعب المعسكر ثمانية معالم، ويُحتسب كل دليل مرة واحدة.</li>
-            <li>اختر القصة ثم المهام ثم مهمة جديدة. حدّد <strong>أدلة المعسكر وقائده</strong> في عداد التقدم واختر المعسكر. اكتب العنوان والهدف باللغتين. جرّب 18 ذهبًا وصفرًا للمفاتيح والشظايا. اختر رسالة عند الاستلام وفعّل المهمة في السجل.</li>
+            <li>اختر القصة ثم المهام ثم مهمة جديدة. حدّد <strong>أدلة المعسكر وتطهيره</strong> في عداد التقدم واختر المعسكر. اكتب العنوان والهدف باللغتين. جرّب 18 ذهبًا وصفرًا للمفاتيح والشظايا. اختر رسالة عند الاستلام وفعّل المهمة في السجل.</li>
             <li>استخدم بعد مهمة للمتابعة. لنتيجتين متعارضتين عيّن مجموعة خيارات واحدة للمهمتين. يمكن فتح اختصار عند الاستلام مع إبقاء طريق آخر للعودة. لإضافة سجل موسوعي أو إنجاز أو حدث لمرة واحدة استخدم خيارات رسالة النظام.</li>
           </ol>
-          <p class="check"><strong>تحقّق من النتيجة</strong> · تأكد من أن المعاينة تعرض ثلاثة أهداف لدليلين وقائد. جرّب الاستكشاف قبل لقاء الشخصية ثم استلم المكافأة وأعد التحميل وراجع المكافأة والاختصار.</p>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · تأكد من أن المعاينة تعرض ثلاثة أهداف لجمع دليلين وتطهير المعسكر. جرّب الاستكشاف قبل لقاء الشخصية ثم استلم المكافأة وأعد التحميل وراجع المكافأة والاختصار.</p>
         </section>
       </article>
       <article id="trials">
