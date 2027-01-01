@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 11,
+  "revision": 13,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -218,5 +218,43 @@
   "hudTheme": "standard",
   "menuOrder": "progression",
   "largeActionLabels": false,
-  "camps": {}
+  "camps": {
+    "camp_9060adb5": {
+      "enabled": true,
+      "mapId": "wilderness_north",
+      "spawnId": "wilderness_north_spawn_1",
+      "radius": 10,
+      "respawnSeconds": 120,
+      "rank": "e",
+      "clues": [],
+      "bossId": "boss",
+      "bossPhases": [
+        0.5
+      ],
+      "waves": [
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 2
+            }
+          ],
+          "maxAlive": 2
+        },
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 2
+            },
+            {
+              "id": "archer",
+              "count": 1
+            }
+          ],
+          "maxAlive": 3
+        }
+      ]
+    }
+  }
 }
