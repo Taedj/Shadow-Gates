@@ -1,5 +1,9 @@
 # 04 — Items, Loot, Shadows, Forge & Economy
 
+**P6 wallet limits · Unit-Tested** · A currency, potion or material stack holds up to 1,000,000,000. When a payout would exceed that limit, the player can spend down the balance and retry a purchase, exchange, claim, Shadow dismissal, refinement or brew. A nearby resource node waits until both Silver and material fit, then counts once. Combat awards stop at the limit. [Boundary tests](../test/campaign_economy_test.dart)
+
+**Solo P6 · Unit-Tested** · In **Balance & text → Loot & Forge → Forge Craft Costs**, set the ingredients for each rarity. The next standard build (20+) stores the actual price on new Forge items. At level 52, the private recipe for Glass Mail costs 12 Gold and one shard. Salvage now returns 11 Gold and zero shards. Enhancement and catalog rollback retain the original price. Both individual and bulk salvage keep all items if a currency payout would exceed its save limit. [Economy tests](../test/campaign_economy_test.dart)
+
 **Solo P5 · Unit-Tested** · S and Red each cost one key and roll three items. Five starting keys plus the guaranteed E return cover one clear of each paid rank. Ilyas awards a key and four shards, the memorial pays 120 Gold and either ending grants eight shards once. Tower floor 30 uses Red gear odds, 600 Gold and 45 shards. Floor 1,000 uses S odds and a reward ceiling of 80. Combat drops are separate from floor payouts. [Formulas](03_GATES_TOWER_AND_BESTIARY.md#3-infinite-abyss-tower-entertowerfloor)
 
 **Solo P4 · Unit-Tested** · The B and A rides cost 40 and 60 Gold. Each dungeon charges one key at admission and gives two gear rolls per clear. The optional Glassmaker quest grants 24 Gold and two shards once, enough to forge Glass Mail and Ash Cloak. Equipping both adds 12% defense. Nura’s report grants 60 Gold and three shards once. These are private tuning values. [Drop odds and set](../test/fixtures/solo_campaign/content/gameplay/catalog.json)
@@ -48,7 +52,7 @@
 - `effectiveDamage = weaponDamage * (1 + enhanceLevel * 0.14)`
 - `effectiveDefense = armorDefense * (1 + enhanceLevel * 0.12)`
 - `powerScore = round(statTotal * 8 + effectiveDamage * 5 + effectiveDefense * 6 + rarity.index * 35)`
-- `salvageGold = (15 + level * 8) * (rarity.index + 1)`
+- Base salvage gives `(15 + level * 8) * (rarity.index + 1)` Gold and `rarity.index + 1` shards. Gear with a saved Forge price pays `min(base, max(0, paid - 1))` independently for each currency. Loot and older items without a price use base salvage.
 - `enhanceCost`: `gold = 45 + enhanceLevel * 35`, `shadowShards = 2 + enhanceLevel * 2`
 
 ### Active Set Bonuses (`activeSetBonusKeys`)

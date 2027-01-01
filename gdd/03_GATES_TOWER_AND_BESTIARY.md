@@ -1,5 +1,9 @@
 # 03 — Gates, Tower & Bestiary
 
+**Encounter examples · Unit-Tested** · The Builder can create a melee lookout, a ranged archer and a boss captain. Waves offers Lookout patrol, Bridge ambush and Heavy guard. These use existing prefab, pack and wave fields. Random selection affects the author’s preview. The chosen roster stays fixed in the draft until edited. [Camp walkthrough](../tool/world_editor/manual.html#camps) · [Two-room walkthrough](../tool/world_editor/manual.html#dungeons)
+
+**Solo P6 · Unit-Tested** · Gate admission reserves two inventory spaces for E–A or three for S and Red before charging a key. Tower entry reserves one. Crafting, summoning and seventh-day gear grants respect the reservation. At an older full checkpoint, free space at the exit to finish the dungeon and collect its loot. Boss materials and combat currency payouts respect save limits. [Exit regression](../test/dungeon_route_test.dart) · [Reward checks](../test/campaign_economy_test.dart)
+
 **Solo P5 · Unit-Tested** · The private Shadow Citadel and Fracture Below have three and four packs respectively. Each has a checkpoint, a phased boss and an exit. Their Gates move from Shadow Forest to Sahara and from Watch Pass to the northern wilderness after a clear. All seven ranks require physical admission in the private world. [Journey tests](../test/regional_campaign_test.dart)
 
 **Solo P4 · Unit-Tested** · The B Frozen Aqueduct and A Twin Furnaces each have three combat rooms, a checkpoint, a boss and an exit. Both Gates alternate between two Sahara markers. The Glassmaker guards an optional kiln off the main path. On mapped terrain projectile knockback uses the shot direction so faster projectiles cannot multiply the impulse. [Tests](../test/regional_campaign_test.dart)

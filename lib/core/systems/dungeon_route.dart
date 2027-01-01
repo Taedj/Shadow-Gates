@@ -184,6 +184,8 @@ extension _DungeonCombat on GameSimulation {
     final point = run.target;
     if (run.atExit) {
       if (!reached(point, 2)) return;
+      // An older checkpoint can predate the inventory reservation at entry.
+      if (!_hasGearSpace(GameSimulation._gateRolls(run.save.rank))) return;
       seenStoryIds.add('exit.${run.map.id}');
       if (run.save.rescued) seenStoryIds.add('rescue.${run.map.id}');
       _handleVictory();

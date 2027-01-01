@@ -39,18 +39,20 @@ void main() {
   final fixture = Directory('test/fixtures/solo_campaign');
   late Directory root, cache, output;
   late String packageId;
+  late int buildCode;
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('sg-campaign-');
     cache = Directory('${root.path}/cache');
     output = Directory('${root.path}/campaign');
     packageId = 'com.shadowgates.shadow_gates.campaign';
+    buildCode = 18;
     messenger.setMockMethodCallHandler(host, (call) async {
       expect(call.method, 'bundleStorage');
       return {
         'directory': cache.path,
         'packageId': packageId,
-        'versionCode': 18,
+        'versionCode': buildCode,
       };
     });
   });
@@ -208,6 +210,23 @@ void main() {
     final gold = sim.economy.gold;
     final kills = sim.enemiesSlain;
 
+    // Upgrade the app and index while keeping the same five campaign files.
+    buildCode = 19;
+    packageDevBundle(fixture, output, revision: 19, minBuild: 18);
+    final upgraded = await launch(boot);
+    final upgradedReport = jsonDecode(upgraded.worldSync!.activeBundleReport!);
+    expect(upgradedReport['buildCode'], 19);
+    expect(upgradedReport['revision'], 19);
+    expect(upgradedReport['bundleId'], first.bundleId);
+    expect(upgraded.sim.sceneMap.id, 'webbed_cellar');
+    expect(upgraded.sim.routeTarget, upgraded.sim.sceneMap.spawnPoints['nest']);
+    expect(upgraded.sim.economy.gateKeys, 2);
+    expect(upgraded.sim.economy.gold, gold);
+    expect(upgraded.sim.enemiesSlain, kills);
+    upgraded.send(flush);
+    await SaveStore.waitForIdle();
+    expect(jsonDecode(persisted)['dungeonRun']['last'], 'hearth');
+
     // Change two documents so the transport fails after one valid new file.
     final draft = Directory('${root.path}/draft');
     for (final entry in first.files) {
@@ -227,12 +246,12 @@ void main() {
       }
       file.writeAsStringSync(jsonEncode(data));
     }
-    packageDevBundle(draft, output, revision: 19, minBuild: 18);
+    packageDevBundle(draft, output, revision: 20, minBuild: 18);
     final downloads = <String>[];
     var offline = false;
     Future<WorldMapSync> network() => DevBundleSync.open(
       directory: cache,
-      appBuildCode: 18,
+      appBuildCode: buildCode,
       download: (uri, limit) async {
         if (offline) throw const SocketException('Offline');
         final path = uri.pathSegments.skip(3).join('/');
@@ -256,7 +275,7 @@ void main() {
     offline = true;
     final resumed = await launch(network);
     await resumed.worldSync!.refresh();
-    expect(resumed.worldSync!.activeBundleRevision, 18);
+    expect(resumed.worldSync!.activeBundleRevision, 19);
     expect(resumed.sim.sceneMap.id, 'webbed_cellar');
     expect((resumed.sim.playerX, resumed.sim.playerY), (0.0, 0.0));
     expect(resumed.sim.routeTarget, resumed.sim.sceneMap.spawnPoints['nest']);
@@ -266,7 +285,7 @@ void main() {
     // The replacement APK includes B. Its changed route invalidates the
     // checkpoint, so the first save after recovery must settle one refund.
     final recovered = await launch(boot);
-    expect(recovered.worldSync!.activeBundleRevision, 19);
+    expect(recovered.worldSync!.activeBundleRevision, 20);
     expect(EngineConfig.active!.revision, 8);
     expect(recovered.sim.phase, GamePhase.hub);
     expect(recovered.sim.overworldRegionId, 'wilderness_north');
@@ -276,9 +295,9 @@ void main() {
     await SaveStore.waitForIdle();
     expect(jsonDecode(persisted)['dungeonRun'], isNull);
 
-    packageDevBundle(fixture, output, revision: 20, minBuild: 18);
+    packageDevBundle(fixture, output, revision: 21, minBuild: 18);
     final restored = await launch(boot);
-    expect(restored.worldSync!.activeBundleRevision, 20);
+    expect(restored.worldSync!.activeBundleRevision, 21);
     expect(
       jsonDecode(restored.worldSync!.activeBundleReport!)['bundleId'],
       first.bundleId,

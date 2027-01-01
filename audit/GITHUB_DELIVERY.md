@@ -1,5 +1,11 @@
 # GitHub delivery · 2026-12-27
 
+## Android build 19 and hosted Builder
+
+**1 January 2027 · Build-Verified** · The user-run publisher recorded `verified: true` for [v1.0.18](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.18). The standard APK `com.shadowgates.shadow_gates` is `1.0.18+19`, 158,057,348 bytes. The staged and regular APKs match SHA-256 `e863de0a1f584b73eb0bf160fe234860ec83cb726882b72b27750c3a981a34d8`. The publisher checked the release assets, update index, APK header and hosted Builder source files.
+
+The release includes source `2e7fbe0` and Pages `26bebb7`. Local and tracking refs matched. The delivery diff from `fab50c0` under `content/`, `channels/` and `bundles/` was empty. Both Actions passed. The P6 salvage and inventory changes came after this release. [Content validation](https://github.com/Taedj/Shadow-Gates/actions/runs/53119911934) · [Pages deployment](https://github.com/Taedj/Shadow-Gates/actions/runs/53119910293)
+
 ## Android build 18 and hosted Builder
 
 **31 December 2026 · Source-Verified** · The public release comes from `939eeb9`. The Pages update at `fab50c0` matched local `main`. All 11 served Builder files matched the publisher's normalized source and image bytes at that commit. Both Actions runs passed. [Content validation](https://github.com/Taedj/Shadow-Gates/actions/runs/53043081867) · [Pages deployment](https://github.com/Taedj/Shadow-Gates/actions/runs/53043080168)

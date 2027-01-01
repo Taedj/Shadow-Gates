@@ -110,6 +110,21 @@ The current simulation starts at level 0, charges 180 XP to reach level 1 and th
 
 **Key recovery.** A fresh save has five keys. E costs zero and a clear grants a key. Six higher ranks cost one each under current defaults. Budget the guaranteed route for all six entries. On defeat, retry the unfinished run from a checkpoint under the original entry receipt. If the hunter spends their keys elsewhere, allow a free field defense or another E clear for a replacement. Test a profile with no keys, money, active quests or network connection.
 
+### Pilot measurements
+
+**1 January 2027 · Unit-Tested** · All 60 Auto-Battle runs in the private world reached level 85 and cleared Red. Each row contains 15 runs, combining Assassin, Battlemage and Monarch with seeds 42, 77, 211, 835 and 1729. The exploration path skips quest claims and paid rides. The story sample takes the express road, rescues the cartographer and repeats A. The table gives medians in simulated seconds.
+
+| Route | Equipment | Journey | Dungeon pack | Boss |
+| --- | --- | ---: | ---: | ---: |
+| Exploration | Starter | 341.6 | 1.90 | 2.45 |
+| Exploration | Best drops | 255.8 | 1.35 | 1.35 |
+| Express road | Starter | 355.5 | 2.10 | 2.45 |
+| Express road | Best drops | 272.4 | 1.40 | 1.40 |
+
+The harness advances 50 ms per tick, assigns Strength and Vitality, dismisses dialogue immediately and uses accelerated trial XP. Pack and boss times count the ticks from engagement to defeat. Boss medians fall well short of the proposed 120–240 seconds. Measure first-time players on Android before tuning enemy health or distances. The long-form budget still needs more distinct activities and a distribution of XP across them. [Route tests](../test/regional_campaign_test.dart) · [P6 evidence](../audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance)
+
+**Loot · Unit-Tested** · A separate seeded run forced 1,000 Gate payouts per rank at each of 0% and 90% drop bonus. Across 14,000 payouts and 32,000 gear rolls, each rank delivered its minimum rarity within the guarantee window. The windows count individual rolls. E and D guarantee Rare by 12, C and B guarantee Epic by 25, A and S guarantee Legendary by 40 and Red guarantees Mythic by 60. The tests also checked unique item IDs and save validation. [Pity rules](../lib/core/models/economy.dart)
+
 ## Character growth and equipment balance
 
 Keep current level, rank, class, evolution, enhancement, pity and Shadow records when enabling the campaign. The current runtime unlocks base non-novice classes at level 10 and sub-evolutions at 40. Gate defaults for D, C, B, A, S and Red are levels 10, 22, 36, 52, 68 and 85. Use those anchors for the initial campaign budget and verify how much XP the authored routes actually supply. [Class and rank checks](../lib/core/systems/simulation.dart) · [Rank defaults](../lib/core/models/enums.dart)

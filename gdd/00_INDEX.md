@@ -1,6 +1,8 @@
 # Shadow Gates (بوابات الظل) — Codebase-Exact Game Design Document
 
-**Solo P6 · Build-Verified** · Offline Android campaign APK 18. Startup and saved dungeon recovery are `Unit-Tested`. Hardware acceptance and long-term balance are `Pending`. [Private Android campaign](SOLO_CAMPAIGN_ROADMAP.md#offline-android-campaign)
+**World Builder manual · Implemented** · [English and Arabic HTML guide](../tool/world_editor/manual.html) · [Create a camp](../tool/world_editor/manual.html#camps) · [Choose monsters](../tool/world_editor/manual.html#monsters) · [Build a dungeon](../tool/world_editor/manual.html#dungeons)
+
+**Solo P6 · Build-Verified** · Private Android campaign builds 18 and 19. The simulated upgrade, checkpoint recovery and reward limits are `Unit-Tested`. Phone acceptance and long-term balance are `Pending`. [Private Android campaign](SOLO_CAMPAIGN_ROADMAP.md#offline-android-campaign) · [Pacing measurements](SOLO_CAMPAIGNS_AND_PROGRESSION.md#pilot-measurements)
 
 **Solo P5 · Unit-Tested** · [Abyss Tower and the Architect](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect) · Private world and engine 7, catalog 2, locale 4, Android build 18+. [Builder controls](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits)
 

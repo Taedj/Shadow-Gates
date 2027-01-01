@@ -101,8 +101,8 @@ void main() {
     );
   }
 
-  void prepare() {
-    sim.equipBestGear();
+  void prepare({required bool useDrops}) {
+    if (useDrops) sim.equipBestGear();
     while (sim.statPoints > 0) {
       sim.applyCommand(
         GameCommand(
@@ -212,13 +212,13 @@ void main() {
     });
   }
 
-  void endgame({required bool story, required bool guard}) {
+  void endgame({required bool story, required bool guard, required bool useDrops}) {
     expect(sim.isGateUnlocked(GateRank.s), story);
     walk(0, 33);
     door(0, 47, 'shadow_forest');
     if (!story) camp('false_patrol');
     expect(sim.level, GateRank.s.unlockLevel);
-    prepare();
+    prepare(useDrops: useDrops);
     spawn('mirror');
     dungeon(GateRank.s);
     expect(sim.activeEntrance(GateRank.s)?.spawn, 'sun_mirror');
@@ -236,7 +236,7 @@ void main() {
     }
     expect(sim.level, GateRank.red.unlockLevel);
     expect(sim.gateLockSummary(GateRank.red), isEmpty);
-    prepare();
+    prepare(useDrops: useDrops);
     spawn('breach');
     dungeon(GateRank.red);
     expect(sim.economy.redGatesCleared, 1);
@@ -263,9 +263,17 @@ void main() {
     door(guard ? 6 : -6, 12, guard ? 'watch_pass' : 'wilderness_north');
   }
 
-  for (final path in ['explore', 'shelter', 'rush']) {
-    test('fresh hunter walks E to Red through $path', () {
-      final story = path != 'explore';
+  for (final (path, role, evolution) in [
+    for (final path in ['explore', 'shelter', 'rush'])
+      (path, HunterClass.monarch, SubEvolution.legionCommander),
+    ('starter', HunterClass.assassin, SubEvolution.nightblade),
+    ('starter', HunterClass.battlemage, SubEvolution.frostWeaver),
+    ('starter', HunterClass.monarch, SubEvolution.legionCommander),
+  ]) {
+    test('fresh hunter walks E to Red through $path as ${role.name}', () {
+      final story = path == 'shelter' || path == 'rush';
+      final useDrops = path != 'starter';
+      final starterIds = sim.equipped.values.map((item) => item.id).toSet();
       final rescue = path == 'rush';
       expect(sim.level, 0);
       door(0, -24, 'wilderness_north');
@@ -275,7 +283,7 @@ void main() {
       dungeon(GateRank.e);
       expect(sim.level, GateRank.d.unlockLevel);
       expect(sim.isGateUnlocked(GateRank.d), isTrue);
-      prepare();
+      prepare(useDrops: useDrops);
       spawn('deep_wood');
       dungeon(GateRank.d);
       door(-24, 4, 'watch_pass');
@@ -284,12 +292,12 @@ void main() {
       expect(sim.level, GateRank.c.unlockLevel);
       expect(sim.isGateUnlocked(GateRank.c), isFalse);
       sim.applyCommand(
-        const GameCommand(
+        GameCommand(
           type: CommandType.changeClass,
-          hunterClass: HunterClass.monarch,
+          hunterClass: role,
         ),
       );
-      prepare();
+      prepare(useDrops: useDrops);
       walk(0, 3);
       spawn('west_sluice');
       dungeon(GateRank.c);
@@ -301,7 +309,7 @@ void main() {
       }
       camp('dry_well');
       expect(sim.level, GateRank.b.unlockLevel);
-      prepare();
+      prepare(useDrops: useDrops);
       if (story) claim('road_well');
       if (rescue) {
         ride(GateRank.b, 40);
@@ -313,12 +321,12 @@ void main() {
       expect(sim.level, GateRank.a.unlockLevel);
       expect(sim.isGateUnlocked(GateRank.a), isFalse);
       sim.applyCommand(
-        const GameCommand(
+        GameCommand(
           type: CommandType.changeSubEvolution,
-          subEvolution: SubEvolution.legionCommander,
+          subEvolution: evolution,
         ),
       );
-      prepare();
+      prepare(useDrops: useDrops);
       if (story) {
         claim('road_beacons');
         final keys = sim.economy.gateKeys;
@@ -366,7 +374,12 @@ void main() {
       if (!story) {
         expect(sim.claimedQuestIds, isEmpty);
         expect(sim.seenStoryIds, isNot(contains('camp.abandoned_kiln')));
-        endgame(story: false, guard: false);
+        endgame(story: false, guard: false, useDrops: useDrops);
+        expect(sim.hunterClass, role);
+        expect(sim.subEvolution, evolution);
+        if (!useDrops) {
+          expect(sim.equipped.values.map((item) => item.id).toSet(), starterIds);
+        }
         return;
       }
       final before = sim.economy.gold;
@@ -388,7 +401,7 @@ void main() {
       spawn('factor');
       expect(sim.economy.gold, repeat);
       expect(sim.economy.gateClears['a'], 2);
-      endgame(story: true, guard: rescue);
+      endgame(story: true, guard: rescue, useDrops: useDrops);
     });
   }
 

@@ -1602,6 +1602,121 @@ test('dungeon rejects a blocked approach, unsafe door, hidden scout and broken r
   }
 });
 
+test('all eight modes link to bilingual manual chapters without changing a draft', () => {
+  const manual = fs.readFileSync(dir + 'manual.html', 'utf8');
+  const chapters = new Map();
+  for (const [, id, body] of manual.matchAll(/<article id="([^"]+)">([\s\S]*?)<\/article>/g)) {
+    assert.equal(chapters.has(id), false);
+    assert.match(body, /<section lang="en" dir="ltr">/);
+    assert.match(body, /<section lang="ar" dir="rtl">/);
+    assert.equal(body.match(/class="check"/g).length, 2);
+    chapters.set(id, body);
+  }
+  for (const [, id] of manual.matchAll(/href="#([^"]+)"/g)) assert.ok(chapters.has(id), id);
+  const ui = editor(fakeGit(), {world: true});
+  ui.wire();
+  for (const lang of ['en', 'ar']) {
+    ui.run('arabic = ' + (lang === 'ar'));
+    for (const button of ui.modes) {
+      button.onclick();
+      const link = ui.element('workspace-manual').href;
+      assert.ok(link.startsWith('manual.html?lang=' + lang + '#'));
+      assert.ok(chapters.has(link.split('#')[1]), link);
+    }
+  }
+  assert.equal(ui.run('hasEdits() || hasStudioEdits()'), false);
+});
+
+function exampleControls(ui, id) {
+  const panel = ui.element(id).children.find(item => item.className === 'eng-card example-panel');
+  const [row, preview] = panel.children;
+  const [picker, random, use] = row.children;
+  return {picker, random, use, preview};
+}
+
+test('previewing and shuffling presets is read-only, editable copies survive engine delivery', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const engine = read('engine');
+  engine.camps.bell_camp.future = ['keep'];
+  const git = fakeGit({world: read('world'), engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('mode = "prefabs"; refreshEngineStudio()');
+  const monster = exampleControls(ui, 'prefab-examples');
+  const before = monster.preview.textContent;
+  monster.random.onclick();
+  assert.notEqual(monster.preview.textContent, before);
+  assert.equal(ui.run('hasStudioEdits()'), false);
+  monster.picker.value = '1';
+  monster.picker.onchange();
+  assert.match(monster.preview.textContent, /archer.*65/);
+  monster.use.onclick();
+  const archer = ui.run('selectedPrefabId');
+  const captain = exampleControls(ui, 'prefab-examples');
+  captain.picker.value = '2';
+  captain.use.onclick();
+  const boss = ui.run('selectedPrefabId');
+  ui.run('arabic = true; mode = "waves"; mapId = "wilderness_north"; refreshEngineStudio()');
+  const camp = exampleControls(ui, 'camp-examples');
+  assert.match(camp.random.textContent, /عشوائي/);
+  camp.random.onclick();
+  assert.equal(ui.run('Object.keys(engineData.camps).length'), Object.keys(engine.camps).length);
+  camp.use.onclick();
+  const id = ui.run('selectedCampId');
+  assert.equal(ui.run('engineData.camps[selectedCampId].enabled'), false);
+  ui.run('refreshWorkspaceActions()');
+  assert.equal(ui.element('workspace-manual').href, 'manual.html?lang=ar#camps');
+  assert.match(ui.element('workspace-guide').textContent, /نقطة القائد/);
+  const [settings, , firstWave] = ui.element('waves-editor').children;
+  assert.match(settings.markup, /قائد الحجر/);
+  assert.ok(!settings.markup.includes(archer));
+  assert.match(firstWave.markup, /رامي الحافة/);
+  assert.ok(!firstWave.markup.includes(boss));
+  ui.element('wave-boss-id').oninput({target: {value: boss}});
+  const edit = (dataset, value) => ui.element('waves-editor').oninput({target: {dataset, value}});
+  edit({camp: 'spawnId'}, 'deep_wood');
+  exampleControls(ui, 'waves-editor').use.onclick();
+  edit({wi: '1', mi: '0', mf: 'id'}, archer);
+  assert.ok(ui.element('wave-summary-1').textContent.includes(archer));
+  assert.equal(ui.run('encounterExamples[0].enemies[0].id'), 'goblin');
+  ui.element('wave-enabled').onchange({target: {checked: true}});
+  ui.run('validateEngineDraft(engineData)');
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  const reopened = editor(git, {world: true});
+  await reopened.run('loadStudioDocuments()');
+  const result = JSON.parse(reopened.run('JSON.stringify(engineData)'));
+  assert.deepEqual(result.camps.bell_camp, engine.camps.bell_camp);
+  assert.equal(result.camps[id].bossId, boss);
+  assert.equal(result.camps[id].waves[1].enemies[0].id, archer);
+  assert.equal(result.prefabs[archer].behavior, 'archer');
+});
+
+test('an empty mapped rank can start with two rooms without overwriting authored waves', () => {
+  const ui = editor(fakeGit(), {world: true});
+  ui.wire();
+  ui.run('globalThis.prompt = () => "ridge_tunnel"; selectedWaveGate = "c"; delete engineData.waves.c');
+  ui.element('add-dungeon-btn').onclick();
+  ui.run('mode = "waves"; refreshEngineStudio()');
+  ui.element('dungeon-map').onchange({target: {value: 'ridge_tunnel'}});
+  const starter = () => ui.element('waves-editor').children.find(item => item.textContent.startsWith('Add two rooms'));
+  starter().onclick();
+  assert.equal(starter(), undefined);
+  assert.match(ui.element('dungeon-preview').textContent, /room_1 .*room_2 .*checkpoint .*boss .*exit/);
+  const original = ui.run('JSON.stringify(engineData.waves.c.waves)');
+  exampleControls(ui, 'waves-editor').use.onclick();
+  assert.equal(ui.run('JSON.stringify(engineData.waves.c.waves.slice(0, 2))'), original);
+  assert.equal(ui.run('engineData.waves.c.waves[2].spawnId'), undefined);
+  ui.element('waves-editor').onclick({target: {dataset: {delWave: '2'}}});
+  ui.run('maps.wilderness_north.spawns.trail = [8, 4]');
+  ui.element('wave-entrance').onchange({target: {value: 'wilderness_north/trail'}});
+  ui.element('wave-enabled').onchange({target: {checked: true}});
+  ui.run('validateEngineDraft(engineData)');
+  assert.equal(ui.run('guideTopic()'), 'dungeons');
+  assert.equal(ui.run('JSON.parse(packageText(2)).schemaVersion'), 6);
+});
+
 test('camp creation, pack controls, clues and quest survive a published round trip', async () => {
   const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
   const engine = read('engine');

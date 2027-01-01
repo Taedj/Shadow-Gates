@@ -853,7 +853,7 @@ class GameSimulation {
     final idx = shadows.indexWhere((s) => s.id == id);
     if (idx < 0) return;
     final s = shadows[idx];
-    economy.shadowShards += s.dismissShardValue;
+    if (!_tryCredit(shards: s.dismissShardValue)) return;
     for (final e in enemies) {
       if (e.aggroShadowId == s.id) {
         e.aggroShadowId = null;
@@ -1162,8 +1162,28 @@ class GameSimulation {
     playerY = 0;
   }
 
+  static int _gateRolls(GateRank rank) => rank.isSpecial ? 3 : 2;
+
+  bool _hasGearSpace(int count) {
+    final missing = inventory.length + count - _maxSaveListItems;
+    if (missing <= 0) return true;
+    _banner(AppLocale.t('gear_space', {'n': '$missing'}));
+    return false;
+  }
+
+  // Keep room for earned loot when a player crafts or summons mid-run.
+  bool _canAddGear() {
+    final reserved = switch (playArea) {
+      PlayArea.gate when inMappedGate || phase == GamePhase.inDungeon =>
+        _gateRolls(currentRank),
+      PlayArea.tower when phase == GamePhase.inDungeon => 1,
+      _ => 0,
+    };
+    return _hasGearSpace(reserved + 1);
+  }
+
   void enterTowerFloor() {
-    if (inMappedGate) return;
+    if (inMappedGate || !_hasGearSpace(1)) return;
     _gateConfig = EngineConfig.active;
     _enteredFloor = currentTowerFloor;
     final band = _gateConfig?.towerBandAt(_enteredFloor);
@@ -1310,6 +1330,7 @@ class GameSimulation {
       _banner(AppLocale.t('b_need_key'));
       return;
     }
+    if (!_hasGearSpace(_gateRolls(rank))) return;
     if (route != null) {
       final map = _mapPatch?.maps[route.mapId];
       if (map == null || !route.fits(map)) return;
@@ -2269,9 +2290,12 @@ class GameSimulation {
     final gainSilver =
         (e.kind.isBoss ? 95 : 22) * e.rank.difficulty * ecoMult;
     _grantXp(gainXp.round());
-    economy.gold += gainGold.round();
-    economy.silver += gainSilver.round();
-    economy.seasonXp += e.kind.isBoss ? 30 : 4;
+    economy.gold = min(_maxSaveCurrency, economy.gold + gainGold.round());
+    economy.silver = min(_maxSaveCurrency, economy.silver + gainSilver.round());
+    economy.seasonXp = min(
+      _maxSaveCounterLarge,
+      economy.seasonXp + (e.kind.isBoss ? 30 : 4),
+    );
     _burstParticles(e.x, e.y, 0xFFA855F7, e.kind.isBoss ? 28 : 12);
 
     // Boss & elite biome material drops
@@ -2284,21 +2308,21 @@ class GameSimulation {
         GateRank.a => ResourceKind.demonEmber,
         GateRank.s || GateRank.red => ResourceKind.abyssHeart,
       };
-      economy.materials[dropMat] = (economy.materials[dropMat] ?? 0) + 2;
-      if (e.rank.isSpecial && dropMat != ResourceKind.abyssHeart) {
-        economy.materials[ResourceKind.abyssHeart] =
-            (economy.materials[ResourceKind.abyssHeart] ?? 0) + 1;
+      final held = economy.materials[dropMat] ?? 0;
+      final gained = min(2, _maxSaveCurrency - held);
+      if (gained > 0) {
+        economy.materials[dropMat] = held + gained;
+        floatingTexts.add(
+          FloatingText(
+            x: e.x,
+            y: e.y,
+            z: 2.0,
+            text: '+$gained ${AppLocale.t('res_${dropMat.name}')}',
+            colorHex: 0xFFFACC15,
+            isCrit: true,
+          ),
+        );
       }
-      floatingTexts.add(
-        FloatingText(
-          x: e.x,
-          y: e.y,
-          z: 2.0,
-          text: '+2 ${AppLocale.t('res_${dropMat.name}')}',
-          colorHex: 0xFFFACC15,
-          isCrit: true,
-        ),
-      );
     }
 
     // Shadow extraction chance ("ARISE!") — 3 attempts with progressive failure rates.
@@ -2908,7 +2932,7 @@ class GameSimulation {
       serial: _serial++,
     );
     lastRunLoot.add(item);
-    if (inventory.length < _maxSaveListItems) inventory.add(item);
+    inventory.add(item);
     saveVersion++;
     _banner(
       AppLocale.t('b_tower_cleared', {
@@ -2933,20 +2957,26 @@ class GameSimulation {
 
     // Earnable crystals, keys & gold â€” fair F2P progression!
     final rewardGold = (75 * currentRank.difficulty).round();
-    final rewardCrystals = 14 + currentRank.index * 8;
-    economy.gold += rewardGold;
+    final rewardCrystals = min(
+      _maxSaveCurrency - economy.manaCrystals,
+      14 + currentRank.index * 8,
+    );
+    economy.gold = min(_maxSaveCurrency, economy.gold + rewardGold);
     economy.manaCrystals += rewardCrystals;
     if (currentRank == GateRank.red &&
         currentWeeklyAffix == WeeklyAffix.bloodMoon) {
-      economy.shadowShards += 12;
+      economy.shadowShards = min(_maxSaveCurrency, economy.shadowShards + 12);
     }
-    economy.seasonXp += 45 + currentRank.index * 15;
+    economy.seasonXp = min(
+      _maxSaveCounterLarge,
+      economy.seasonXp + 45 + currentRank.index * 15,
+    );
     if (currentRank == GateRank.e || _rng.nextDouble() < 0.45) {
-      economy.gateKeys += 1;
+      economy.gateKeys = min(_maxSaveCurrency, economy.gateKeys + 1);
     }
 
-    // Roll 2 gear items using transparent odds + PER drop bonus
-    final rolls = currentRank.isSpecial ? 3 : 2;
+    // Use the same roll count reserved at admission.
+    final rolls = _gateRolls(currentRank);
     for (var i = 0; i < rolls; i++) {
       final rarity = _rollRarity(currentRank);
       final item = GearItem.generate(
@@ -3127,12 +3157,36 @@ class GameSimulation {
     );
   }
 
+  // A voluntary transaction must fit in full before it consumes a cost or claim.
+  bool _tryCredit({
+    int gold = 0,
+    int silver = 0,
+    int shards = 0,
+    int crystals = 0,
+    int keys = 0,
+  }) {
+    if (economy.gold + gold > _maxSaveCurrency ||
+        economy.silver + silver > _maxSaveCurrency ||
+        economy.shadowShards + shards > _maxSaveCurrency ||
+        economy.manaCrystals + crystals > _maxSaveCurrency ||
+        economy.gateKeys + keys > _maxSaveCurrency) {
+      _banner(AppLocale.t('reward_full'));
+      return false;
+    }
+    economy.gold += gold;
+    economy.silver += silver;
+    economy.shadowShards += shards;
+    economy.manaCrystals += crystals;
+    economy.gateKeys += keys;
+    return true;
+  }
+
   void _salvageItem(String itemId) {
     final idx = inventory.indexWhere((e) => e.id == itemId);
     if (idx == -1) return;
-    final item = inventory.removeAt(idx);
-    economy.gold += item.salvageGold;
-    economy.shadowShards += item.salvageShards;
+    final item = inventory[idx];
+    if (!_tryCredit(gold: item.salvageGold, shards: item.salvageShards)) return;
+    inventory.removeAt(idx);
     _banner(
       AppLocale.t('b_salvaged', {
         'g': '${item.salvageGold}',
@@ -3192,8 +3246,8 @@ class GameSimulation {
       _banner(AppLocale.t('b_no_crystals'));
       return;
     }
+    if (!_tryCredit(keys: 5)) return;
     economy.manaCrystals -= keyPackCost;
-    economy.gateKeys += 5;
     _banner(AppLocale.t('b_bought_keys'));
   }
 
@@ -3215,6 +3269,7 @@ class GameSimulation {
   }
 
   void _summonRelic() {
+    if (!_canAddGear()) return;
     if (economy.manaCrystals < EconomyState.summonCostCrystals) {
       _banner(AppLocale.t('b_no_crystals'));
       return;
@@ -3261,10 +3316,8 @@ class GameSimulation {
       _banner(AppLocale.t('b_daily_already'));
       return;
     }
+    if (!_tryCredit(keys: 3, crystals: 60, gold: 150)) return;
     economy.dailyClaimed = true;
-    economy.gateKeys += 3;
-    economy.manaCrystals += 60;
-    economy.gold += 150;
     _banner(AppLocale.t('b_daily_ok'));
   }
 
@@ -3307,10 +3360,7 @@ class GameSimulation {
   void _craftGuaranteedGear(ItemRarity rarity, String? designId) {
     final design = GameCatalog.active?.gear[designId];
     if (designId != null && design?.rarity != rarity) return;
-    if (inventory.length >= _maxSaveListItems) {
-      _banner(AppLocale.t('reward_full'));
-      return;
-    }
+    if (!_canAddGear()) return;
     final shards = craftShardCost(rarity);
     final gold = craftGoldCost(rarity);
     if (economy.shadowShards < shards || economy.gold < gold) {
@@ -3330,6 +3380,7 @@ class GameSimulation {
       level: max(level, rarity == ItemRarity.mythic ? 12 : 4),
       designId: designId,
       designName: design?.name.en,
+      forgeCost: (gold: gold, shards: shards),
       forcedSlot: design?.slot ?? GameCatalog.active?.forge[rarity]?.slot,
       forcedQualityPct: GameCatalog.active?.forge[rarity]?.qualityPct,
       rarity: rarity,
@@ -3348,15 +3399,12 @@ class GameSimulation {
     var count = 0;
     var goldSum = 0;
     var shardSum = 0;
-    inventory.removeWhere((item) {
-      if (item.rarity.index <= maxRarity.index) {
-        count++;
-        goldSum += item.salvageGold;
-        shardSum += item.salvageShards;
-        return true;
-      }
-      return false;
-    });
+    bool eligible(GearItem item) => item.rarity.index <= maxRarity.index;
+    for (final item in inventory.where(eligible)) {
+      count++;
+      goldSum += item.salvageGold;
+      shardSum += item.salvageShards;
+    }
     if (count == 0) {
       _banner(
         AppLocale.t('b_salvage_none', {
@@ -3365,8 +3413,8 @@ class GameSimulation {
       );
       return;
     }
-    economy.gold += goldSum;
-    economy.shadowShards += shardSum;
+    if (!_tryCredit(gold: goldSum, shards: shardSum)) return;
+    inventory.removeWhere(eligible);
     _banner(
       AppLocale.t('b_salvage_bulk', {
         'n': '$count',
@@ -3610,10 +3658,7 @@ class GameSimulation {
   }
 
   void debugGrantResources() {
-    economy.gold += 1000;
-    economy.manaCrystals += 200;
-    economy.gateKeys += 10;
-    economy.shadowShards += 20;
+    if (!_tryCredit(gold: 1000, crystals: 200, keys: 10, shards: 20)) return;
     _banner(AppLocale.t('b_dbg_res'));
   }
 
@@ -3660,6 +3705,7 @@ class GameSimulation {
   }
 
   void debugForceEpicDrop() {
+    if (!_canAddGear()) return;
     final item = GearItem.generate(
       rng: _rng,
       level: max(level, 5),
@@ -3698,8 +3744,8 @@ class GameSimulation {
       _banner(AppLocale.t('b_need_refine'));
       return false;
     }
+    if (!_tryCredit(silver: 45)) return false;
     economy.materials[ResourceKind.scrapIron] = count - 3;
-    economy.silver += 45;
     saveVersion++;
     _banner(AppLocale.t('b_refined_scrap'));
     return true;
@@ -3714,8 +3760,8 @@ class GameSimulation {
     for (final k in candidates) {
       final count = economy.materials[k] ?? 0;
       if (count >= 2) {
+        if (!_tryCredit(shards: 4)) return false;
         economy.materials[k] = count - 2;
-        economy.shadowShards += 4;
         saveVersion++;
         _banner(
           AppLocale.t('b_refined_essence', {'m': AppLocale.t('res_${k.name}')}),
@@ -3755,10 +3801,14 @@ class GameSimulation {
     if (economy.seasonLevel < passLevel) return false;
     if (economy.claimedPassLevels.contains(passLevel)) return false;
 
+    if (!_tryCredit(
+      crystals: reward.crystals,
+      shards: reward.shards,
+      keys: reward.keys,
+    )) {
+      return false;
+    }
     economy.claimedPassLevels.add(passLevel);
-    economy.manaCrystals += reward.crystals;
-    economy.shadowShards += reward.shards;
-    economy.gateKeys += reward.keys;
     saveVersion++;
     _banner(
       AppLocale.t('b_pass_claimed', {
@@ -3808,16 +3858,12 @@ class GameSimulation {
     if (idx == -1) return;
     final a = available[idx];
     if (achievementProgress(a) < a.target) return;
-    if (claimedAchievementIds.length >= _maxSaveListItems ||
-        economy.manaCrystals + a.rewardCrystals > _maxSaveCurrency ||
-        economy.shadowShards + a.rewardShards > _maxSaveCurrency) {
+    if (claimedAchievementIds.length >= _maxSaveListItems) {
       _banner(AppLocale.t('reward_full'));
       return;
     }
-
+    if (!_tryCredit(crystals: a.rewardCrystals, shards: a.rewardShards)) return;
     claimedAchievementIds.add(a.id);
-    economy.manaCrystals += a.rewardCrystals;
-    economy.shadowShards += a.rewardShards;
     _banner(
       AppLocale.t('b_ach_claimed', {
         'c': '${a.rewardCrystals}',
@@ -3908,24 +3954,22 @@ class GameSimulation {
     final q = quests[idx];
     if (questProgress(q) < q.target) return;
     final choice = q.choiceGroup;
-    if (claimedQuestIds.length + (choice == null ? 1 : 2) > _maxSaveListItems ||
-        economy.gold + q.rewardGold > _maxSaveCurrency ||
-        economy.shadowShards + q.rewardShards > _maxSaveCurrency ||
-        economy.gateKeys + q.rewardKeys > _maxSaveCurrency ||
-        economy.silver + q.rewardSilver > _maxSaveCurrency ||
-        economy.manaCrystals + q.rewardCrystals > _maxSaveCurrency) {
+    if (claimedQuestIds.length + (choice == null ? 1 : 2) > _maxSaveListItems) {
       _banner(AppLocale.t('reward_full'));
       return;
     }
-
+    if (!_tryCredit(
+      shards: q.rewardShards,
+      silver: q.rewardSilver,
+      gold: q.rewardGold,
+      crystals: q.rewardCrystals,
+      keys: q.rewardKeys,
+    )) {
+      return;
+    }
     claimedQuestIds.add(q.id);
     if (q.metric == QuestMetric.reportDungeon) _settleTrials(EngineConfig.active);
     if (choice != null) claimedQuestIds.add('choice.$choice');
-    economy.shadowShards += q.rewardShards;
-    economy.silver += q.rewardSilver;
-    economy.gold += q.rewardGold;
-    economy.manaCrystals += q.rewardCrystals;
-    economy.gateKeys += q.rewardKeys;
     if (q.rewardXp > 0) _grantXp(q.rewardXp);
     if (q.titleEn != null) {
       _banner('${questTitle(q)} ${questRewards(q)}');
@@ -3952,14 +3996,13 @@ class GameSimulation {
   void _claimDailyTrial() {
     _ensureDailyReset();
     if (!dailyTrialReady) return;
+    final grantsGear = (dailyStreak + 1) % 7 == 0;
+    if (grantsGear && !_canAddGear()) return;
+    if (!_tryCredit(keys: 2, crystals: 80, shards: 15, silver: 200)) return;
     dailyTrialClaimed = true;
-    dailyStreak++;
-    economy.gateKeys += 2;
-    economy.manaCrystals += 80;
-    economy.shadowShards += 15;
-    economy.silver += 200;
-    economy.seasonXp += 40;
-    if (dailyStreak % 7 == 0) {
+    dailyStreak = min(_maxSaveStreak, dailyStreak + 1);
+    economy.seasonXp = min(_maxSaveCounterLarge, economy.seasonXp + 40);
+    if (grantsGear) {
       final bonus = GearItem.generate(
         rng: _rng,
         level: max(level, 6),
@@ -3976,8 +4019,8 @@ class GameSimulation {
       _banner(AppLocale.t('b_need_silver'));
       return;
     }
+    if (!_tryCredit(gold: 25)) return;
     economy.silver -= 100;
-    economy.gold += 25;
     _banner(AppLocale.t('b_silver_exchanged'));
   }
 
@@ -4016,6 +4059,10 @@ class GameSimulation {
     final herbs = economy.materials[ResourceKind.manaHerb] ?? 0;
     if (herbs < 1 || economy.silver < 30) {
       _banner(AppLocale.t('b_need_brew'));
+      return;
+    }
+    if ((isHp ? economy.hpPotions : economy.mpPotions) >= _maxSaveCurrency) {
+      _banner(AppLocale.t('reward_full'));
       return;
     }
     economy.materials[ResourceKind.manaHerb] = herbs - 1;
@@ -4087,11 +4134,17 @@ class GameSimulation {
     for (final n in resourceNodes) {
       if (n.collected) continue;
       if (_dist(playerX, playerY, n.x, n.y) <= 1.15) {
+        final materials = (economy.materials[n.kind] ?? 0) + n.amount;
+        if (materials > _maxSaveCurrency ||
+            economy.silver + n.silverBonus > _maxSaveCurrency) {
+          if (statusBannerTimer <= 0) _banner(AppLocale.t('reward_full'));
+          continue;
+        }
         _ensureDailyReset();
         n.collected = true;
         nodesGathered++;
         dailyGathers++;
-        economy.materials[n.kind] = (economy.materials[n.kind] ?? 0) + n.amount;
+        economy.materials[n.kind] = materials;
         economy.silver += n.silverBonus;
         _burstParticles(n.x, n.y, 0xFF38BDF8, 10);
         floatingTexts.add(
@@ -5194,6 +5247,7 @@ GearItem _parseGearItem(dynamic raw, String path) {
     id: id,
     designId: _hasValue(json, 'designId')
         ? _reqString(json, 'designId', '$path.designId', maxLength: 40) : null,
+    forgeCost: GearItem.readForgeCost(json['forgeCost']),
     name: name,
     slot: slot,
     rarity: rarity,

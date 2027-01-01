@@ -12,6 +12,7 @@ class GearItem {
     required this.id,
     required this.name,
     this.designId,
+    this.forgeCost,
     required this.slot,
     required this.rarity,
     required this.level,
@@ -26,6 +27,8 @@ class GearItem {
   final String id;
   final String name;
   final String? designId;
+  // Keep the actual price across equipment changes and catalog rollbacks.
+  final ({int gold, int shards})? forgeCost;
 
   GearDesign? get design {
     final value = GameCatalog.active?.gear[designId];
@@ -97,13 +100,29 @@ class GearItem {
         .round();
   }
 
-  int get salvageGold => (15 + level * 8) * (rarity.index + 1);
-  int get salvageShards => max(1, rarity.index + 1);
+  static ({int gold, int shards})? readForgeCost(Object? raw) {
+    if (raw == null) return null;
+    if (raw case {'gold': int gold, 'shards': int shards}) {
+      if (gold >= 0 && gold <= 100000000 && shards >= 0 && shards <= 1000000) {
+        return (gold: gold, shards: shards);
+      }
+    }
+    throw const FormatException('Invalid item forge cost.');
+  }
+
+  // Each paid ingredient must have a net cost, even on discounted recipes.
+  int _salvageYield(int normal, int? paid) =>
+      paid == null ? normal : min(normal, max(0, paid - 1));
+
+  int get salvageGold =>
+      _salvageYield((15 + level * 8) * (rarity.index + 1), forgeCost?.gold);
+  int get salvageShards => _salvageYield(rarity.index + 1, forgeCost?.shards);
 
   GearItem enhanced() => GearItem(
         id: id,
         name: name,
         designId: designId,
+        forgeCost: forgeCost,
         slot: slot,
         rarity: rarity,
         level: level,
@@ -119,6 +138,8 @@ class GearItem {
         'id': id,
         'name': name,
         if (designId != null) 'designId': designId,
+        if (forgeCost case final cost?)
+          'forgeCost': {'gold': cost.gold, 'shards': cost.shards},
         'slot': slot.name,
         'rarity': rarity.name,
         'level': level,
@@ -138,6 +159,7 @@ class GearItem {
         id: json['id'] as String,
         name: json['name'] as String,
         designId: json['designId'] as String?,
+        forgeCost: readForgeCost(json['forgeCost']),
         slot: EquipmentSlot.values.byName(json['slot'] as String),
         rarity: ItemRarity.values.byName(json['rarity'] as String),
         level: json['level'] as int,
@@ -212,6 +234,7 @@ class GearItem {
     int? forcedQualityPct,
     String? designId,
     String? designName,
+    ({int gold, int shards})? forgeCost,
     required int serial,
   }) {
     final slot = forcedSlot ??
@@ -242,6 +265,7 @@ class GearItem {
     return GearItem(
       id: 'item_${serial}_${rng.nextInt(99999)}',
       designId: designId,
+      forgeCost: forgeCost,
       name: designName ?? '${rarity.label} $baseName',
       slot: slot,
       rarity: rarity,

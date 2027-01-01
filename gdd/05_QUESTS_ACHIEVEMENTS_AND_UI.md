@@ -1,5 +1,9 @@
 # 05 — Quests, Achievements, UI Screens & Controls
 
+**Builder guidance · Implemented** · The header opens a searchable, printable manual. Steps for this tab follows the editor language and the current selection. Story opens the [scout, event and achievement example](../tool/world_editor/manual.html#messages) or the [camp quest walkthrough](../tool/world_editor/manual.html#story). The manual also covers [combat skills and HUD](../tool/world_editor/manual.html#skills).
+
+**P6 rewards · Unit-Tested** · The Gate and Tower entry message shows how many inventory slots to free. The same check protects the seventh-day Legendary item. A full wallet leaves the daily gift, trial, Hunter Pass, achievement or quest available to claim after spending currency. The game shows the existing reward limit message in the selected language. [Tests](../test/campaign_economy_test.dart)
+
 **Solo P6 · Unit-Tested** · The private Android title reads **حملة دون اتصال** or **Offline campaign**. A missing or invalid first package disables Awaken and shows a translated recovery message. The language toggle stays available. The campaign hides the standard APK updater. Both title layouts passed at 844×390 and 1280×720. [Campaign tests](../test/campaign_acceptance_test.dart)
 
 **Solo P5 · Unit-Tested** · The Gate Journal lists a linked story report alongside the field trial. The city keeper receives the final report after the Red exit. Choose the fate of the passage in the Quest Book. One choice opens a memorial arch and excludes the other choice on reload. The Journal and the Tower floor 30 victory → 31 transition passed Arabic and English widget checks at 844×390 and 1280×720. [HUD tests](../test/hud_design_system_test.dart)

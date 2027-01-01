@@ -1,12 +1,12 @@
 # Shadow Gates · Game Engine Implementation Tracker
 
-**Next critical task** · P6 Android campaign acceptance. Use the separate offline campaign APK on authorized hardware and record active revisions, checkpoint recovery, touch UX, pacing and performance. Rehearse a standard build 18 upgrade over a saved game separately. [Acceptance steps](gdd/SOLO_CAMPAIGN_ROADMAP.md#offline-android-campaign)
+**Next critical task** · P6 Android campaign acceptance. On authorized hardware upgrade private build 18 to 19 over a Webbed Cellar checkpoint. Record the active revisions, recovery, touch UX, pacing and performance. Rehearse the standard app upgrade on its own saved profile. [Acceptance steps](gdd/SOLO_CAMPAIGN_ROADMAP.md#offline-android-campaign)
 
-**Solo campaign · P0–P5 Unit-Tested** · 6/7 pilot milestones. Three fresh journeys cleared Red with zero Tower floors in the private fixture. [Game and Builder roadmap](gdd/SOLO_CAMPAIGN_ROADMAP.md) · [12 central and 24 regional campaigns, exploration and progression](gdd/SOLO_CAMPAIGNS_AND_PROGRESSION.md)
+**Solo campaign · P0–P5 Unit-Tested** · 6/7 pilot milestones. Six E–Red regression journeys pass without Tower floors. P6 includes 60 seeded timing runs and 14,000 Gate payouts. [Game and Builder roadmap](gdd/SOLO_CAMPAIGN_ROADMAP.md) · [Pilot measurements and long-form targets](gdd/SOLO_CAMPAIGNS_AND_PROGRESSION.md#pilot-measurements)
 
 **Ready for another model** · Use the [roadmap verification notes](audit/BUILDER_PIPELINE_REVIEW.md#roadmap-verification--2026-12-30) and the [device acceptance sequence](audit/BUILDER_PIPELINE_REVIEW.md#wav-staging-and-offline-recovery).
 
-**Progress** · 19/26 task checks passed locally · 2/10 engine milestones closed through their dependencies. Public build 18 and Pages were verified at `fab50c0`. Device checks are `Pending`. [Master plan](gdd/GAME_ENGINE_MASTER_PLAN.md) · [Project rules](AGENTS.md) · [Risk register](audit/TECHNICAL_RISKS.md)
+**Progress** · 19/26 task checks passed locally · 2/10 engine milestones closed through their dependencies. Public build 19 and Pages were verified at `26bebb7`. Device checks are `Pending`. [Master plan](gdd/GAME_ENGINE_MASTER_PLAN.md) · [Project rules](AGENTS.md) · [Risk register](audit/TECHNICAL_RISKS.md)
 
 ## Builder completion roadmap
 
@@ -20,7 +20,7 @@
 | 6 | `Unit-Tested` · Named classes, unlock levels, attack bonuses, skill patterns, ranks, Forge designs, set defense, Shop costs and rollback. | Verify the existing-save upgrade, crafting and equipment on Android. |
 | 7 | `Unit-Tested` · Dialogue, quests, achievements, Codex, shortcuts, one-time map and counter events with gold and key grants. | Android playthrough of both choices and interrupted reward recovery. |
 | 8 | `Unit-Tested` · HUD themes, quick menu order, labels, draggable anchors and collision fallback at 844×390 and 1280×720 in Arabic and English. | Device touch, readability and insets. |
-| 9 | `Build-Verified` · Public Android debug 18, package ID, version, v2 signature and matching debug certificate. | ADB reported zero devices. Upgrade, playback, offline recovery, rollback and performance are `Pending`. Production signing is `Blocked` under R-08. |
+| 9 | `Build-Verified` · Public Android debug 19 and separate private campaign builds 18 and 19. | ADB reported zero devices. Upgrade, playback, offline recovery, rollback and performance are `Pending`. Production signing is `Blocked` under R-08. |
 
 | Order | Work | Acceptance |
 | --- | --- | --- |
@@ -95,18 +95,19 @@ Keep one short current entry. Record the branch, base commit and existing uncomm
 
 | Field | Current handoff |
 | --- | --- |
-| Task and state | 2027-01-01 · P6 offline campaign startup, layouts, checkpoint and rollback are `Unit-Tested`. Device acceptance and balance are `Pending`. [P6 evidence](audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) |
-| Game source | Local and GitHub `main` base `fab50c0`. The local working tree adds the isolated campaign loader, localized title, build helper, tests and docs. |
+| Task and state | 2027-01-01 · Local [Builder manual and encounter examples](audit/BUILDER_PIPELINE_REVIEW.md#builder-manual-and-encounter-examples) are `Unit-Tested`. Hosted rollout and visual checks are `Pending`. P6 private upgrade and economy safeguards are `Unit-Tested`. Android debug builds 18 and 19 are `Build-Verified`. [P6 evidence](audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) |
+| Game source | Local and tracking `main` at `26bebb7`. Local work covers `item.dart`, `simulation.dart`, `dungeon_route.dart`, `app_locale.dart`, Builder help in `tool/world_editor/index.html`, campaign tests and evidence. Standard target 20+. |
 | Solo campaign | The [fixture](test/fixtures/solo_campaign/content/maps/world.json) pins world 7, engine 7, catalog 2, locale 4 and manifest 1. Build 18+ is required. |
+| Builder source | Local `tool/world_editor/`, `tool/publish_github.py` and `test/studio_publish_test.cjs`. 71 Builder, three publisher and 60 focused Flutter cases passed. Validated a disposable combined patrol camp and dungeon export. The manual and presets use the current runtime formats. After user publication, check Steps for this tab, both languages and print preview on Pages. |
 | Next campaign action | On authorized hardware play through Red, both memorial choices and a Scene Tower floor. Verify upgrade, offline recovery and rollback. Measure play time, XP, drops, device performance and touch UX. [Acceptance steps](gdd/SOLO_CAMPAIGN_ROADMAP.md#offline-android-campaign) |
-| Delivery checkout | `fab50c0` validates world 92, manifest 69 with 15 assets, catalog 1 and engine 11. The hosted Builder matched all 11 files. Content validation and Pages Actions passed. [Delivery evidence](audit/GITHUB_DELIVERY.md#android-build-18-and-hosted-builder) |
-| Local Android APK | The standard `1.0.17+18` APK matches the public release asset. The offline campaign uses `com.shadowgates.shadow_gates.campaign` and separate saves. [APK evidence](audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) |
-| GitHub release | [v1.0.17](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.17) · Source `939eeb9`, Pages `fab50c0`. |
+| Delivery checkout | `26bebb7` validates world 92, manifest 69 with 15 assets, catalog 1 and engine 11. The publisher verified the hosted Builder. Content validation and Pages Actions passed. [Delivery evidence](audit/GITHUB_DELIVERY.md#android-build-19-and-hosted-builder) |
+| Local Android APK | Standard `1.0.18+19` matches the public release. The separate `com.shadowgates.shadow_gates.campaign` build 19 includes the local fixes. Private bundle revisions 18 and 19 have identical campaign data. [APKs and digests](audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) |
+| GitHub release | [v1.0.18](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.18) · Source `2e7fbe0`, Pages `26bebb7`. The user runs `publish_github.bat` for the next standard build. |
 | Observed Android revision | `Pending` for installation, active content and playback. ADB listed zero connected devices. |
-| Evidence | `Unit-Tested` · Flutter analysis clean, 536 Flutter tests, 68 Builder cases and 84 delivery parity cases. Both content roots and both drift checks passed. |
+| Evidence | `Unit-Tested` · Flutter analysis clean, 550 Flutter tests, 21 focused cases in offline campaign mode and 68 Builder cases. Live and private content and both drift checks passed. The previous 84 parity cases cover the shared parsers. Only player save parsing changed. |
 | Decision or blocker | The GitHub `main` branch has no protection rule. Reviewed promotion uses a lease, but other writers can bypass it. The default APK is a debug build and production signing remains `Blocked` under R-08. |
-| Exact next action | Use `build/campaign/shadow-gates-campaign.apk` on authorized hardware. Launch in airplane mode, copy the active report and start the Main City → Bell Camp → Ridge Hollow sequence. |
-| Safe work for another model | Reissue a complete fixture with a higher bundle revision for the offline upgrade and rollback rehearsal. The separate networked dev reader covers actual download interruption. Phone installation requires explicit authorization. |
+| Exact next action | With installation authorized, launch `build/campaign/shadow-gates-campaign-18.apk` offline, save at the D hearth, upgrade to `build/campaign/shadow-gates-campaign.apk` and compare the active report, inventory and keys. |
+| Safe work for another model | Reuse [campaign tests](test/campaign_acceptance_test.dart) for simulated revisions 18 → 19 → 20 → 21. A changed route and rollback require new private revisions after 19. The networked dev reader covers real download interruption. |
 
 **Resume prompt**
 
@@ -116,6 +117,7 @@ Keep one short current entry. Record the branch, base commit and existing uncomm
 
 | Date | Task | Result and evidence | Next task |
 | --- | --- | --- | --- |
+| 2027-01-01 | M5.2 and Builder UX | `Unit-Tested` · [Bilingual manual](tool/world_editor/manual.html), preview-only random selection, new drafts, named enemy lists and two-room setup. [Checks](audit/BUILDER_PIPELINE_REVIEW.md#builder-manual-and-encounter-examples) | Hosted verification after the user runs the publisher. Device checks remain `Pending`. |
 | Tracker created | Planning | Ten milestones mapped to task IDs, dependencies and model roles. | M0.1, then M0.2 with GPT |
 | 2026-12-27 | M0.1 | `Unit-Tested` · Pinned delivery world 13 and manifest 17. No gameplay or locale JSON was present at that commit, so those inputs and the legacy saves use synthetic examples. | M0.2 |
 | 2026-12-27 | M0.2 | `Unit-Tested` · Skill cap and save round trips, offline fallback and AR/EN Character controls passed. Roll back content by raising the cap again on the compatible runtime. | M0.3 GPT or M0.4 any model |
@@ -162,3 +164,4 @@ Keep one short current entry. Record the branch, base commit and existing uncomm
 | 2026-12-31 | Solo P4 | `Unit-Tested` · Three fresh journeys, E–A physical routes, field trials, optional kiln, caravan choices, repeat rewards and rollback. [Results](audit/BUILDER_PIPELINE_REVIEW.md#the-buried-road) | P5 · Tower authoring and endgame. |
 | 2026-12-31 | Solo P5 | `Unit-Tested` · Scene Tower, bands, floor overrides, S and Red dungeons, independent exploration and the Architect finale. Debug 17 `Build-Verified`. [Results](audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect) | P6 · Build 18+ and Android campaign acceptance. |
 | 2027-01-01 | Solo P6 | `Build-Verified` · Isolated Android campaign APK 18. `Unit-Tested` · Bilingual startup, interrupted update, Webbed Cellar recovery, changed route and rollback. [Results](audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) | `Pending` · Authorized hardware, timing, balance and profiling. |
+| 2027-01-01 | Solo P6 upgrade | `Build-Verified` · Public build 19 and subsequent private campaign 19. `Unit-Tested` · Same-route upgrade, Forge receipts, wallet limits, reserved loot and seeded pacing. [Results](audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) | `Pending` · Authorized phone upgrade, human pacing, touch and performance. |

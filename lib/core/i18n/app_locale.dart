@@ -69,7 +69,7 @@ class AppLocale {
     'app_title': 'SHADOW GATES',
     'app_subtitle': 'Awaken. Conquer. Arise.',
     'tap_to_awaken': 'TAP TO AWAKEN',
-    'alpha_badge': 'v1.0.18 Alpha • Android',
+    'alpha_badge': 'v1.0.19 Alpha • Android',
     'server_badge': 'Server: Local (Future Online Ready)',
     'debug_tip': 'Tap the Debug icon in-game to inspect hitboxes and test encounters',
 
@@ -322,6 +322,7 @@ class AppLocale {
     'gates_cleared': 'Gates Cleared',
     'buy_keys': '+5 KEYS ({cost} C)',
     'reward_full': 'Reward capacity reached',
+    'gear_space': 'Free up inventory space for loot (+{n} slots needed).',
     'quest_choice': 'Choose one',
     'relic_altar': 'RELIC ALTAR',
     'relic_desc': 'Guaranteed Epic+ on pull #10! Crystals are earned free from clearing Gates & Bosses.',
@@ -608,7 +609,7 @@ class AppLocale {
     'app_title': 'بوابات الظل',
     'app_subtitle': 'استيقظ. اهزم. انهض.',
     'tap_to_awaken': 'اضغط للاستيقاظ',
-    'alpha_badge': 'نسخة 1.0.18 • أندرويد',
+    'alpha_badge': 'نسخة 1.0.19 • أندرويد',
     'server_badge': 'الخادم: محلي (جاهز للأونلاين)',
     'debug_tip': 'اضغط أيقونة المطور داخل اللعبة لفتح أدوات الاختبار ومعاينة الضربات',
 
@@ -861,6 +862,7 @@ class AppLocale {
     'gates_cleared': 'بوابات مطهرة',
     'buy_keys': '+5 مفاتيح ({cost} ب)',
     'reward_full': 'بلغت الحد الأقصى للمكافآت',
+    'gear_space': 'أفرغ مساحة للغنائم في الحقيبة (خانات مطلوبة: {n}).',
     'quest_choice': 'اختر واحدة',
     'relic_altar': 'مذبح الآثار',
     'relic_desc': 'مضمون ملحمي+ في السحبة 10! البلورات تُكتسب مجاناً من البوابات والزعماء.',

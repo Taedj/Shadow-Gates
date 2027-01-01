@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Shadow Gates · World Builder manual | دليل منشئ العالم</title>
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    :root { color-scheme: dark; --line: #303d52; --mint: #93e8d7; --gold: #f3cf8b; --navy: #101724 }
+    body { margin: 0; background: #0c121e; color: #d6dfec; font: 16px/1.72 "Segoe UI", Tahoma, sans-serif }
+    :lang(ar) { line-height: 1.95 }
+    a { color: var(--mint); text-underline-offset: 4px }
+    button, input { font: inherit; color: inherit; border: 1px solid #41536b; background: #182437; border-radius: 8px; padding: 6px 14px }
+    input { width: 100%; min-width: 0 }
+    button { cursor: pointer }
+    button:hover, nav a:hover { background: #253448 }
+    :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px }
+    header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 5vw; border-bottom: 1px solid var(--line); background: var(--navy) }
+    header b { font: bold 22px Georgia, serif; color: var(--gold); margin-inline-end: auto }
+    .page { display: grid; grid-template-columns: minmax(225px, 280px) minmax(0, 760px); gap: clamp(24px, 5vw, 80px); max-width: 1240px; padding: 24px 5vw 100px; margin: auto }
+    aside { align-self: start; position: sticky; top: 86px; max-height: calc(100dvh - 100px); overflow: auto; padding: 5px 10px }
+    nav { display: grid; gap: 4px; margin-block: 14px }
+    nav a { color: #c6d3e7; text-decoration: none; font-size: 15px; border-inline-start: 3px solid var(--line); padding: 5px 12px }
+    nav a[aria-current] { background: #183035; border-color: var(--mint); color: var(--mint) }
+    h1, h2 { margin: 0; line-height: 1.3; color: #f4f7fc; text-wrap: balance }
+    h1 { font-size: clamp(30px, 4vw, 48px) }
+    h2 { font-size: clamp(22px, 2.4vw, 30px); margin-bottom: 6px }
+    main { min-width: 0; overflow-wrap: anywhere }
+    article { padding: 28px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 78px }
+    article:target h2 { color: var(--mint) }
+    .path { color: var(--gold); margin: 0 0 15px; font-size: 15px; font-weight: 600 }
+    ol { padding-inline-start: 1.6em; margin-bottom: 16px }
+    li { padding-inline-start: 6px; margin-block: 10px }
+    li::marker { color: var(--mint); font-weight: bold }
+    code { direction: ltr; unicode-bidi: isolate; color: #bcdfed; font-size: .94em }
+    strong { color: #fff }
+    .check { padding: 12px 16px; background: #142b31; border-inline-start: 3px solid #63c6b0; margin: 0 }
+    .shortcuts { display: flex; gap: 12px 20px; flex-wrap: wrap }
+    #matches { font-size: 14px; color: var(--gold) }
+    @media (max-width: 740px) {
+      .page { display: block; padding-top: 14px }
+      aside { position: static; max-height: none; padding: 5px 0 }
+      nav { display: flex; overflow: auto; padding: 4px 0 10px }
+      nav a { flex: none }
+      header { gap: 8px; padding-block: 6px }
+      header b { font-size: 16px }
+      button { padding: 6px 10px }
+    }
+    @media (max-width: 410px) {
+      header b { display: none }
+      header { justify-content: space-between }
+    }
+    @media print {
+      :root { color-scheme: light }
+      header, aside, .shortcuts { display: none }
+      .page { display: block; padding: 0 }
+      article { break-inside: avoid; padding: 12px 0 }
+      body, h1, h2, article:target h2, .path, strong, code, a, li::marker { color: #101724 }
+      body { font-size: 11pt; background: white }
+      .check { background: #eee }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <b dir="ltr">◈ Shadow Gates</b>
+    <button id="print" type="button">Print / PDF</button>
+    <button id="language" type="button" lang="ar">العربية</button>
+  </header>
+  <div class="page">
+    <aside>
+      <input id="search" type="search" aria-label="Search the manual" placeholder="Search the manual">
+      <div id="matches" role="status"></div>
+      <nav id="contents" aria-label="Contents"></nav>
+    </aside>
+    <main>
+      <div lang="en">
+        <h1>World Builder manual</h1>
+        <p>Start with one playable encounter. Place points in Scene, choose who fights in Prefabs, then connect them in Waves. Keep this guide beside the Builder while you edit.</p>
+        <div class="shortcuts"><a href="#camps">Create a camp</a><a href="#monsters">Design a monster</a><a href="#dungeons">Build a dungeon</a><a href="#trouble">Fix a problem</a></div>
+      </div>
+      <div lang="ar" dir="rtl">
+        <h1>دليل منشئ العالم</h1>
+        <p>ابدأ بمواجهة واحدة قابلة للعب. ضع النقاط في المشهد، وحدد المقاتلين في القوالب، ثم اربطهم في الموجات. أبقِ الدليل مفتوحًا بجوار المنشئ أثناء العمل.</p>
+        <div class="shortcuts"><a href="#camps">إنشاء معسكر</a><a href="#monsters">تصميم وحش</a><a href="#dungeons">بناء زنزانة</a><a href="#trouble">حل مشكلة</a></div>
+      </div>
+      <article id="start">
+        <section lang="en" dir="ltr">
+          <h2>Your first draft</h2>
+          <p class="path">Scene → GitHub publishing → Content revisions</p>
+          <ol>
+            <li>Open the <a href="https://taedj.github.io/Shadow-Gates/" target="_blank" rel="noopener">hosted Builder</a> on <code>main</code>. Let the map and Studio documents finish loading. Use the language button in the top bar. The manual follows your language and opens in a separate tab.</li>
+            <li>Turn <strong>Auto-publish</strong> off before experimenting. When enabled, it can send map changes after three seconds. Export the current map and engine as reference copies. Keep another author’s drafts available.</li>
+            <li>Read the source line below the tabs. Scene, Collision and Map rules edit the same world. Prefabs, Waves and Story share one engine document. Assets, balance and translations have separate files.</li>
+            <li>Follow one example in a working draft. Use <strong>Random example</strong> to change the preview. Only the action beside it creates a prefab, camp or wave. Values stay editable after you add them.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Switch tabs and return. Confirm the right map, document and revision before editing. Use <strong>Steps for this tab</strong> to open the relevant chapter.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>مسودتك الأولى</h2>
+          <p class="path">المشهد ← النشر على GitHub ← إصدارات المحتوى</p>
+          <ol>
+            <li>افتح <a href="https://taedj.github.io/Shadow-Gates/" target="_blank" rel="noopener">المنشئ المنشور</a> على فرع <code>main</code>. انتظر تحميل الخريطة وملفات المحرر. بدّل اللغة من الشريط العلوي. يفتح الدليل بلغة المنشئ في علامة تبويب مستقلة.</li>
+            <li>أوقف <strong>النشر التلقائي</strong> قبل التجربة. عند تفعيله قد يرسل تعديلات الخريطة بعد ثلاث ثوانٍ. صدّر نسخة من الخريطة وملف المحرك للرجوع إليهما، واحتفظ بمسودات المشاركين الآخرين.</li>
+            <li>اقرأ سطر المصدر تحت التبويبات. تستخدم تبويبات المشهد والتصادم وقواعد الخريطة ملف العالم نفسه. تشترك القوالب والموجات والقصة في ملف المحرك. للأصول والتوازن والترجمة ملفات مستقلة.</li>
+            <li>جرّب مثالًا في مسودة. يغيّر زر <strong>مثال عشوائي</strong> المعاينة فقط. استخدم زر الإضافة المجاور لإنشاء قالب أو معسكر أو موجة، ثم عدّل القيم كما تريد.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · انتقل بين التبويبات ثم عُد. تأكد من الخريطة والملف والإصدار الصحيح قبل التحرير. يفتح رابط <strong>خطوات هذا القسم</strong> شرح التبويب الحالي.</p>
+        </section>
+      </article>
+      <article id="encounters">
+        <section lang="en" dir="ltr">
+          <h2>Choose the right encounter</h2>
+          <p class="path">Encounters & story → Waves</p>
+          <ol>
+            <li><strong>Camp</strong> is a fight on an outdoor combat map. Select a camp ID under Overworld camps to edit its location, patrol, packs and captain. Start with <a href="#camps">Lookout patrol</a>.</li>
+            <li><strong>Gate rank</strong> controls a single encounter definition for that rank. Select E through Red. The number in parentheses counts waves. Wave arena keeps the fight in one space. A <a href="#dungeons">Dungeon map</a> gives each wave a room along a route.</li>
+            <li><strong>Abyss Tower</strong> uses floor bands and optional exceptions. Use a <a href="#tower">Tower rule</a> for a recurring arena with its own rewards.</li>
+            <li>Choose a built-in monster ID for a quick test, or create a <a href="#monsters">prefab</a> to control a specific enemy. Changing the global monster table affects the base type across the game.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Read the panel heading before adding anything. The sidebar action changes to Add pack, Add Wave or Add floor band with the selection.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>اختيار نوع المواجهة</h2>
+          <p class="path">المواجهات والقصة ← الموجات</p>
+          <ol>
+            <li><strong>المعسكر</strong> قتال على خريطة خارجية تسمح بالقتال. اختر معرّفه تحت معسكرات العالم لتعديل الموقع والدورية والمجموعات والقائد. ابدأ بمثال <a href="#camps">دورية الكشّافة</a>.</li>
+            <li><strong>رتبة البوابة</strong> تتحكم في تعريف مواجهة واحد لكل رتبة. اختر من E إلى الحمراء. الرقم بين قوسين هو عدد الموجات. تجمع ساحة الموجات القتال في مكان واحد، بينما تخصّص <a href="#dungeons">خريطة الزنزانة</a> غرفة لكل موجة على الطريق.</li>
+            <li>يستخدم <strong>برج الهاوية</strong> نطاقات طوابق مع استثناءات اختيارية. أضف <a href="#tower">قاعدة للبرج</a> لتجربة ساحة متكررة بمكافآت خاصة.</li>
+            <li>استخدم معرّف وحش مدمج للتجربة السريعة أو أنشئ <a href="#monsters">قالبًا</a> لتخصيص عدو محدد. تعديل جدول الوحوش العام يؤثر في النوع الأساسي في أنحاء اللعبة.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · اقرأ عنوان اللوحة قبل الإضافة. يتغيّر الزر الجانبي حسب اختيارك إلى مجموعة جديدة أو موجة جديدة أو نطاق طوابق.</p>
+        </section>
+      </article>
+      <article id="camps">
+        <section lang="en" dir="ltr">
+          <h2>Create a patrol camp</h2>
+          <p class="path">Scene → Map rules → Waves → Camp examples · Android 17+</p>
+          <ol>
+            <li>In Scene choose Northern Wilderness. In Map rules check <strong>Combat controls</strong>. Return to Scene and use <strong>+ Add spawn</strong> four times. After each click, note the ID in Inspector and enter X and Y below it. For example, <code>wilderness_north_spawn_1</code> can mark the captain. The encounter supplies the enemies.</li>
+            <li>Use a clear patch away from travel doors. For example place the captain at <code>(8, 4)</code>, pack at <code>(3, 4)</code>, patrol end at <code>(3, 8)</code> and bell at <code>(8, 10)</code>. Move the group together if terrain blocks it. Keep the points inside radius 10 of the captain.</li>
+            <li>Open Waves on a rank, expand <strong>Camp examples</strong>, choose Lookout patrol and select <strong>Create camp draft</strong>. It opens a fresh disabled camp with two goblins and an archer. For the default pair of goblins use <strong>+ New camp</strong>.</li>
+            <li>Set Combat map and Captain spawn. Use rank E, radius 10 and reset delay 120 seconds. In Wave 1 set Pack spawn and Patrol to. Leave patrol blank for a stationary guard. Set Alarm bell and two Extra lookouts.</li>
+            <li>Use Pack examples → Add pack for a second group. Assign its spawn. Set Captain prefab to <code>boss</code> or a boss prefab ID. Review Route preview and turn on <strong>Enable camp</strong>. You can duplicate a camp, choose a different captain position and enable the copy.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · On Android approach the bell first, then fight. On a second run rush the pack to compare reinforcements. Defeat the captain, leave the area and wait for reset. Each active camp needs its own captain location.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>إنشاء معسكر بدورية</h2>
+          <p class="path">المشهد ← قواعد الخريطة ← الموجات ← أمثلة المعسكرات · أندرويد 17 فأحدث</p>
+          <ol>
+            <li>اختر البرية الشمالية في المشهد. تأكد من <strong>تفعيل القتال</strong> في قواعد الخريطة. عُد إلى المشهد واضغط <strong>+ نقطة وصول</strong> أربع مرات. بعد كل ضغطة دوّن المعرّف في خصائص العنصر وأدخل الإحداثيين X وY أسفله. مثال لموضع القائد <code>wilderness_north_spawn_1</code>. تحدد المواجهة من يظهر في كل نقطة.</li>
+            <li>اختر أرضًا سالكة بعيدة عن أبواب السفر. جرّب القائد عند <code>(8, 4)</code> والمجموعة عند <code>(3, 4)</code> ونهاية الدورية عند <code>(3, 8)</code> والجرس عند <code>(8, 10)</code>. انقل المجموعة كلها إذا اعترضها عائق. أبقِ النقاط ضمن عشر وحدات من القائد.</li>
+            <li>اختر رتبة في الموجات وافتح <strong>أمثلة المعسكرات</strong>. اختر دورية الكشّافة ثم <strong>إنشاء مسودة معسكر</strong>. يفتح معسكر غير مفعّل فيه غولان ورامٍ. للبدء بالمجموعة الافتراضية اختر <strong>+ معسكر جديد</strong> وعدّلها.</li>
+            <li>حدّد خريطة القتال ونقطة القائد. جرّب الرتبة E ونصف القطر 10 ومهلة العودة 120 ثانية. في الموجة الأولى اختر نقطة المجموعة ووجهة الدورية. اترك الوجهة فارغة لحراسة ثابتة. حدّد جرس الإنذار وحارسين إضافيين.</li>
+            <li>لإضافة مجموعة ثانية افتح أمثلة المجموعات ثم إضافة مجموعة وحدّد نقطة ظهورها. اختر <code>boss</code> أو اسم زعيمك من قائمة قالب القائد. راجع معاينة المسار ثم اختر <strong>تفعيل المعسكر</strong>. يمكنك نسخ المعسكر وتغيير موضع القائد قبل تفعيل النسخة.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · اقترب من الجرس أولًا على أندرويد ثم قاتل. في المحاولة التالية هاجم الحراس مباشرة وقارن التعزيزات. اهزم القائد وغادر المنطقة وانتظر عودة المعسكر. يحتاج كل معسكر مفعّل إلى موقع مستقل للقائد.</p>
+        </section>
+      </article>
+      <article id="monsters">
+        <section lang="en" dir="ltr">
+          <h2>Design a monster or boss</h2>
+          <p class="path">Prefabs & combat → Prefabs → Monster and boss examples</p>
+          <ol>
+            <li>Choose Ridge archer or try Random example. Read its behavior, HP, damage and speed. Click <strong>Create prefab</strong>. A prefab is a reusable definition. Each click makes a new one. The ID beside the name distinguishes copies.</li>
+            <li>Give it English and Arabic labels. Keep Kind <code>monster</code> with behavior <code>archer</code>. Try 65 HP, 11 damage and 2.2 speed. These are base values. Level, rank and elite rules modify combat results.</li>
+            <li>Choose an existing compatible slot ID from Assets for artwork. Set Hitbox Radius for contact, VFX Slot for the hit effect and SFX Clip for the sound. Check the resulting values. Changing the label preserves the ID used by encounters.</li>
+            <li>In Waves open your camp and scroll to the pack. Select Ridge archer in the existing archer row, or use <strong>+ Add Enemy</strong> for another group. Set the count to 1. Create Stone captain the same way in Prefabs and select it in Captain prefab or Boss Prefab. These lists show bosses separately from ordinary enemies.</li>
+            <li>Use <strong>New variant</strong> for a linked child. Blank overrides inherit from its parent. Use Duplicate for an independent copy. Retire hides a prefab from new choices. Replace references in waves and linked children before deleting.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Use Combat preview for a quick arena check. Verify in the intended Android encounter that the archer shoots from range and the boss appears at the end. Hunter and prop prefabs marked Preview only are visual experiments.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>تصميم وحش أو زعيم</h2>
+          <p class="path">القوالب والقتال ← القوالب ← أمثلة الوحوش والزعماء</p>
+          <ol>
+            <li>اختر رامي الحافة أو جرّب مثالًا عشوائيًا. اقرأ السلوك والصحة والضرر والسرعة ثم اضغط <strong>إنشاء قالب</strong>. القالب تعريف يمكنك استخدامه في عدة مواجهات. كل ضغطة تنشئ تعريفًا جديدًا، ويميّز المعرّف بجوار الاسم بين النسخ.</li>
+            <li>اكتب الاسم بالعربية والإنجليزية. اختر النوع <code>monster</code> وسلوك <code>archer</code>. جرّب صحة 65 وضرر 11 وسرعة 2.2. هذه قيم أساسية تؤثر فيها الرتبة والمستوى وقواعد النخبة أثناء القتال.</li>
+            <li>اختر معرّف خانة صورة متوافقة من الأصول. عيّن نصف قطر التصادم وخانة مؤثر الإصابة والصوت. راجع القيم النهائية. يمكن تغيير الاسم مع الاحتفاظ بالمعرّف الذي تستخدمه المواجهات.</li>
+            <li>افتح المعسكر في الموجات وانتقل إلى المجموعة. اختر رامي الحافة من قائمة الرامي الحالي أو اضغط <strong>+ إضافة وحش</strong> لإضافة مجموعة أخرى. حدّد العدد 1. أنشئ قائد الحجر بنفس الطريقة في القوالب واختره من قائمة قالب القائد أو زعيم البوابة. للزعماء قائمة مستقلة عن الوحوش العادية.</li>
+            <li>اختر <strong>نسخة مرتبطة</strong> لإنشاء قالب يرث الحقول الفارغة من الأصل. استخدم نسخ لإنشاء قالب مستقل. الإخفاء من الاختيارات الجديدة يبقي الروابط الحالية. غيّر مراجع الموجات والقوالب التابعة قبل الحذف.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · جرّب معاينة القتال في الساحة، ثم تحقق في مواجهة أندرويد من أن الرامي يهاجم عن بعد وأن الزعيم يظهر في النهاية. قوالب الصياد والعناصر المعلّمة للمعاينة فقط مخصصة للتجربة البصرية.</p>
+        </section>
+      </article>
+      <article id="dungeons">
+        <section lang="en" dir="ltr">
+          <h2>Build a two-room dungeon</h2>
+          <p class="path">Scene → + Dungeon map → Waves → Gate rank · Android 17+</p>
+          <ol>
+            <li>In Scene add an outdoor spawn for the entrance. Try <code>(-15, 12)</code> in Northern Wilderness. Note its map and ID. Keep travel doors clear of this point. The ranked entrance is configured in Waves.</li>
+            <li>Choose <strong>+ Dungeon map</strong> and enter a unique ID such as <code>ridge_tunnel</code>. The template already has <code>start → room_1 → room_2 → checkpoint → boss → exit</code> and an optional <code>rescue</code> point. Drag the markers to shape your path.</li>
+            <li>In Waves choose an unused rank, for example C if it has zero waves. Select the outdoor point under <strong>Dungeon entrance</strong>. Set Closed to 0 for an always-open entrance. Choose <code>ridge_tunnel</code> in <strong>Dungeon map</strong>. Verify the checkpoint, boss and exit selections.</li>
+            <li>For a disabled, empty rank with the default room names, click <strong>Add two rooms</strong>. It puts Lookout patrol in the first room and Heavy guard in the second. For existing waves keep the groups you want and set one different Room spawn per wave.</li>
+            <li>To extend the route, add another spawn inside the dungeon in Scene. Return to Waves and use Room and wave examples → Add wave, or Duplicate room. Check the new spawn assignment. Every room, checkpoint, boss, rescue and exit needs its own clear position.</li>
+            <li>Set Boss Prefab to <code>boss</code> and Phase HP Ratios to <code>0.7, 0.35</code>. Check Route preview for the correct order and a clear straight path between successive points. Turn on <strong>Use encounter in game</strong>. Export the map and engine together. See <a href="#delivery">delivery</a>.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Enter on foot with the required rank and key. Approach each pack within 4.5 units, clear all enemies, reach the checkpoint, defeat the boss and walk within two units of the exit. Confirm the return and payout.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>بناء زنزانة بغرفتين</h2>
+          <p class="path">المشهد ← + خريطة زنزانة ← الموجات ← رتبة البوابة · أندرويد 17 فأحدث</p>
+          <ol>
+            <li>في المشهد أضف نقطة خارجية للمدخل. جرّب الموضع <code>(-15, 12)</code> في البرية الشمالية. دوّن الخريطة والمعرّف. اترك الموضع خاليًا من أبواب السفر لأنك ستربط مدخل الرتبة في الموجات.</li>
+            <li>اختر <strong>+ خريطة زنزانة</strong> واكتب معرّفًا فريدًا مثل <code>ridge_tunnel</code>. يتضمن القالب <code>start → room_1 → room_2 → checkpoint → boss → exit</code> ونقطة إنقاذ اختيارية <code>rescue</code>. اسحب العلامات لتشكيل المسار.</li>
+            <li>اختر رتبة غير مستخدمة في الموجات، مثل C إذا كان عدد موجاتها صفرًا. اختر النقطة الخارجية في <strong>مدخل الزنزانة</strong>. اضبط مدة الإغلاق على صفر لفتح دائم. اختر <code>ridge_tunnel</code> في <strong>خريطة الزنزانة</strong>. راجع نقاط الحفظ والزعيم والمخرج.</li>
+            <li>إذا كانت الرتبة فارغة وغير مفعّلة وبقيت أسماء الغرف الافتراضية، اضغط <strong>أضف غرفتين</strong>. تظهر دورية الكشّافة في الأولى والحرس الثقيل في الثانية. إذا كانت لديك موجات سابقة فاحتفظ بالمجموعات المطلوبة وعيّن نقطة غرفة مختلفة لكل موجة.</li>
+            <li>لإطالة الطريق أضف نقطة داخل الزنزانة في المشهد. عُد إلى أمثلة الغرف والموجات واختر إضافة موجة أو انسخ غرفة. تحقق من ربط النقطة الجديدة. تحتاج كل غرفة ونقطة حفظ وزعيم وإنقاذ ومخرج إلى موضع مستقل وسالك.</li>
+            <li>اختر <code>boss</code> من قائمة الزعيم واكتب <code>0.7, 0.35</code> في عتبات الغضب. افحص ترتيب معاينة المسار وخلو الخط المباشر بين كل نقطتين متتاليتين من العوائق. اختر <strong>تفعيل المواجهة في اللعبة</strong>. صدّر الخريطة والمحرك معًا. راجع <a href="#delivery">خطوات التسليم</a>.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · ادخل سيرًا بالرتبة والمفتاح المطلوبين. اقترب من كل مجموعة لمسافة 4.5 وحدات، واقضِ على جميع الأعداء. بلغ نقطة الحفظ واهزم الزعيم واقترب من المخرج لمسافة وحدتين. تحقق من العودة واستلام الغنائم.</p>
+        </section>
+      </article>
+      <article id="waves">
+        <section lang="en" dir="ltr">
+          <h2>Wave size and boss phases</h2>
+          <p class="path">Waves → rank or camp → wave card</p>
+          <ol>
+            <li>Use Room and wave examples for a Gate or Pack examples for a camp. Random example picks another composition. Read the preview, then add it once. A wave is appended after the last group. Use Remove Wave to remove an unwanted addition.</li>
+            <li>Each enemy row takes an ID and a count from 1 to 25. Use up to 100 regular enemies per wave and 20 waves per encounter. Use the × next to one row to remove that group. Keep at least one enemy in each active wave.</li>
+            <li>Set <strong>Max Alive</strong> to limit concurrent enemies to 1–40. Example: Bridge ambush queues four monsters behind a cap of two. Elites upgrade regular enemies. Keep the number at or below both the total and the cap. Mini-Boss ID adds a separate threat.</li>
+            <li>Use one to six decreasing HP fractions between 0 and 1. For <code>0.7, 0.35</code> watch the boss at 70% and 35% health. Arena seed repeats the pillar arrangement. Clear it to randomize the generated arena.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Test with a weak character. Confirm reserves enter as enemies fall and the final boss appears once. In a mapped dungeon the boss has its own spawn after the checkpoint.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>حجم الموجة ومراحل الزعيم</h2>
+          <p class="path">الموجات ← رتبة أو معسكر ← بطاقة الموجة</p>
+          <ol>
+            <li>اختر أمثلة الغرف والموجات للبوابة أو أمثلة المجموعات للمعسكر. يختار مثال عشوائي تشكيلًا مختلفًا. راجع المعاينة ثم أضفه مرة واحدة في نهاية القائمة. استخدم حذف الموجة لإزالة الإضافة.</li>
+            <li>لكل صف معرّف وعدد من 1 إلى 25. الحد مئة عدو عادي في الموجة وعشرون موجة في المواجهة. استخدم × بجوار الصف لإزالة مجموعته. أبقِ عدوًا واحدًا على الأقل في كل موجة مفعّلة.</li>
+            <li>يحدد <strong>الحد الأقصى</strong> عدد الأعداء النشطين بين 1 و40. في كمين الجسر ينتظر أربعة وحوش دورهم بحد أقصى اثنين في الميدان. ترفع النخبة رتبة بعض المقاتلين ضمن العدد الكلي والحد الأقصى. يضيف معرّف شبه الزعيم خصمًا مستقلًا.</li>
+            <li>استخدم من عتبة إلى ست عتبات تنازلية بين صفر وواحد. عند <code>0.7, 0.35</code> راقب الزعيم عند 70٪ و35٪ من الصحة. تثبّت بذرة الساحة ترتيب الأعمدة، وتركها فارغة يولّد ترتيبًا عشوائيًا.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · جرّب بشخصية ضعيفة. تحقق من دخول الاحتياط مع سقوط الأعداء وظهور الزعيم مرة واحدة. في الزنزانة المرسومة للزعيم نقطة خاصة بعد نقطة الحفظ.</p>
+        </section>
+      </article>
+      <article id="roaming">
+        <section lang="en" dir="ltr">
+          <h2>Roaming Gates and guide fares</h2>
+          <p class="path">Waves → rank → Dungeon entrance → Roaming Gate</p>
+          <ol>
+            <li>Start with a working dungeon, an enabled encounter and Closed set to 0. Prepare alternate Scene spawns on combat maps. Keep entrances away from doors and more than four units apart.</li>
+            <li>Click <strong>+ Replacement</strong>. Select a different map/spawn or a new point on the same map. Enter weights from 1 to 100. For two eligible destinations, weights 3 and 1 give the first three times the chance. Set a delay after a clear.</li>
+            <li>The first roaming pool switches the campaign to physical admission for all ranks. Prepare reachable entrances for every required rank. Test with a fresh save before adopting that rule.</li>
+            <li>For E–A, create an interactive Main City NPC, select it as Main City guide, check Offer ride and choose Silver or Gold. Try 20 Silver for E. Keep Guide landing at the Gate or within two clear units. Choose Walking only to remove the guide.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Compare the quoted fare with the deduction. The ride takes you to the entrance. Admission checks keys separately. Finish, return to the old marker and find the next location after the delay.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>البوابات المتنقلة وأجرة الدليل</h2>
+          <p class="path">الموجات ← الرتبة ← مدخل الزنزانة ← بوابة متنقلة</p>
+          <ol>
+            <li>ابدأ بزنزانة تعمل ومواجهة مفعّلة ومدة إغلاق صفر. ضع نقاطًا بديلة في خرائط تسمح بالقتال. أبعد المداخل عن أبواب السفر واجعل المسافة بينها أكبر من أربع وحدات.</li>
+            <li>اضغط <strong>+ موقع بديل</strong>. اختر نقطة في خريطة أخرى أو موقعًا جديدًا في الخريطة نفسها. أدخل أوزانًا من 1 إلى 100. إذا توفر موقعان بوزنين 3 و1 ففرصة الأول ثلاثة أمثال الثاني. حدّد مهلة الانتظار بعد الاجتياز.</li>
+            <li>تفعيل أول مجموعة بدائل يحوّل الدخول إلى دخول ميداني لكل الرتب. جهّز مدخلًا يمكن الوصول إليه لكل رتبة مطلوبة. جرّب بحفظ جديد قبل اعتماد القاعدة.</li>
+            <li>للرتب من E إلى A أنشئ شخصية تفاعلية في المدينة الرئيسية واخترها دليلًا للمدينة. فعّل إتاحة الرحلة واختر الفضة أو الذهب. جرّب 20 فضة للرتبة E. اجعل الوصول عند البوابة أو ضمن وحدتين على طريق سالك. اختر سيرًا فقط لإلغاء الدليل.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · قارن السعر المعروض بالمبلغ المخصوم. تنقلك الرحلة إلى المدخل، ويُفحص مفتاح الدخول بشكل مستقل. أنهِ الزنزانة وعُد إلى العلامة السابقة ثم ابحث عن الموقع الجديد بعد المهلة.</p>
+        </section>
+      </article>
+      <article id="tower">
+        <section lang="en" dir="ltr">
+          <h2>Design Tower floors</h2>
+          <p class="path">Waves → Abyss Tower → + Add floor band · Android 18+</p>
+          <ol>
+            <li>Choose first and last floors, for example 1–5, and a combat rank. Keep bands separate. An empty last floor extends through floor 1,000,000. Shorten that band before adding another.</li>
+            <li>Use Generated for a pillar layout, or Scene arena for a dungeon map. Reserve <code>start</code> for the player. Assign 1–12 different enemy spawns and a separate boss spawn. Keep paths clear.</li>
+            <li>Set healing between waves, hazards, the floor where difficulty stops rising, gear odds and the reward ceiling. Choose fixed Gold, Silver, crystals or shards where needed. To reuse authored enemies, select the rank and enable Use on Tower floors of this rank.</li>
+            <li>Enter 5 in Test floor and select Override this floor. Choose a harder rank for floor 5. Compare floors 4, 5 and 6 in preview. Delete rule removes the exception and restores inheritance.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Clear one floor, continue to the next and retreat. Compare best floor, payout, gear and return position. Tower progress uses its own counters.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>تصميم طوابق البرج</h2>
+          <p class="path">الموجات ← برج الهاوية ← + نطاق طوابق · أندرويد 18 فأحدث</p>
+          <ol>
+            <li>اختر أول طابق وآخر طابق، مثل 1 إلى 5، وحدد رتبة القتال. افصل النطاقات. ترك آخر طابق فارغًا يمد النطاق حتى الطابق مليون. قصّر النطاق قبل إضافة نطاق آخر.</li>
+            <li>اختر التوليد التلقائي لساحة أعمدة أو ساحة من المشهد لاستخدام خريطة زنزانة. احجز <code>start</code> للاعب وحدد من نقطة إلى 12 نقطة مختلفة للأعداء ونقطة مستقلة للزعيم. اترك المسارات سالكة.</li>
+            <li>اضبط العلاج بين الموجات والمخاطر وطابق تثبيت الصعوبة واحتمالات العتاد وسقف المكافآت. ثبّت مبالغ الذهب والفضة والبلورات والشظايا عند الحاجة. لإعادة استخدام الأعداء المخصصين اختر الرتبة وفعّل استخدامها في طوابق البرج.</li>
+            <li>أدخل 5 في اختبار الطابق واختر تخصيص هذا الطابق. حدّد رتبة أصعب للطابق الخامس. قارن معاينة الطوابق 4 و5 و6. احذف قاعدة الاستثناء لإعادة تطبيق إعدادات النطاق.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · أكمل طابقًا واصعد إلى التالي ثم انسحب. قارن أفضل طابق والغنائم والعتاد ومكان العودة. للبرج عدادات تقدم مستقلة.</p>
+        </section>
+      </article>
+      <article id="scene">
+        <section lang="en" dir="ltr">
+          <h2>Maps, props and positions</h2>
+          <p class="path">Map → Scene → Map</p>
+          <ol>
+            <li>Select a starting outdoor map. Click <strong>+ New map</strong> and use a unique ID such as <code>pine_valley</code> (3–29 lowercase letters, digits or underscores, starting with a letter). The new region gets a return connection. Use + Dungeon map for an isolated instance.</li>
+            <li>Use Rename map to enter both labels. Save draft, then Review text to check the locale file. Duplicate map copies the layout. Check gates, background and positions in the copy. Relink references before deleting a map.</li>
+            <li>Choose Add object, select a prop and drag its ground point. Use the grid, Snap and zoom for accuracy. Adjust scale, X tilt, Y turn and Z roll in the inspector. Use Open object slot in Assets to change the linked picture.</li>
+            <li>Use + Add spawn to mark a position. Select it from Spawn points when it overlaps artwork. Add a minimap landmark at the selection and give it both names. Set the discovery radius under Map rules. Undo and Redo apply to map history.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Export and reopen a copy with Open map. Check the ID and walk around the object from both sides. Landmarks use the development delivery path.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>الخرائط والعناصر والمواضع</h2>
+          <p class="path">الخريطة ← المشهد ← الخريطة</p>
+          <ol>
+            <li>اختر خريطة خارجية واضغط <strong>+ خريطة جديدة</strong>. استخدم معرّفًا فريدًا مثل <code>pine_valley</code> من 3 إلى 29 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة سفلية، يبدأ بحرف. تحصل المنطقة على رابط عودة. اختر خريطة زنزانة للمواجهات المنفصلة.</li>
+            <li>استخدم تغيير الاسم لكتابة الاسمين. احفظ المسودة ثم راجع الترجمة. تنسخ ميزة نسخ الخريطة التخطيط. افحص البوابات والخلفية والنقاط في النسخة. غيّر الروابط قبل حذف أي خريطة.</li>
+            <li>اختر إضافة عنصر ثم اسحب نقطة ملامسته للأرض. استخدم الشبكة والمحاذاة والتكبير للدقة. عدّل الحجم والميل حول X والالتفاف حول Y والدوران حول Z. افتح خانة العنصر في الأصول لتغيير الصورة المرتبطة.</li>
+            <li>أضف نقطة وصول لتحديد موقع. اخترها من قائمة نقاط الوصول إذا تداخلت مع صورة. أضف معلمًا للخريطة المصغرة عند التحديد واكتب اسميه واضبط مدى الاكتشاف في قواعد الخريطة. يعمل التراجع والإعادة على سجل الخريطة.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · صدّر الخريطة وافتح نسخة منها عبر فتح ملف. راجع المعرّف وجرّب المشي حول العنصر من الجهتين. تتطلب المعالم مسار تسليم التطوير.</p>
+        </section>
+      </article>
+      <article id="travel">
+        <section lang="en" dir="ltr">
+          <h2>Link travel portals</h2>
+          <p class="path">Scene → Travel gates & spawns → Door linker</p>
+          <ol>
+            <li>Create a spawn at the destination first. Return to the starting map, use + Add gate and drag the portal to the departure point.</li>
+            <li>Expand Door linker. Choose the destination map and the exact arrival spawn. For a shortcut across one map, choose the same map. Check Show arrival and move the destination clear of solids and other triggers.</li>
+            <li>Add a second gate and a different spawn for the return. Each gate has one destination. Additional routes need additional gates. An ordinary arch prop supplies scenery only.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Walk through both directions and check for immediate loops. Use Waves → Dungeon entrance for a ranked fight.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>ربط بوابات السفر</h2>
+          <p class="path">المشهد ← بوابات السفر ونقاط الوصول ← ربط الأبواب</p>
+          <ol>
+            <li>أنشئ نقطة وصول في الوجهة أولًا. عُد إلى خريطة البداية واضغط + بوابة واسحبها إلى موضع الانطلاق.</li>
+            <li>افتح ربط الأبواب وحدد خريطة الوجهة ونقطة الوصول بدقة. للاختصار داخل الخريطة اختر الخريطة نفسها. اعرض موضع الوصول وأبعده عن العوائق والمحفزات الأخرى.</li>
+            <li>أضف بوابة ثانية ونقطة مختلفة لرحلة العودة. لكل بوابة وجهة واحدة. أضف بوابات أخرى لمسارات إضافية. القوس الزخرفي العادي عنصر بصري فقط.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · جرّب السفر في الاتجاهين وتأكد من عدم العودة الفورية. استخدم الموجات ثم مدخل الزنزانة للدخول إلى قتال برتبة.</p>
+        </section>
+      </article>
+      <article id="collision">
+        <section lang="en" dir="ltr">
+          <h2>Collision, terrain and triggers</h2>
+          <p class="path">Map → Collision → select a shape</p>
+          <ol>
+            <li>Draw a circle or box around a building’s footprint. Use Chain Line for a wall or Pen for an irregular border. Select the shape to adjust Radius X/Y or wall width. Choose filled or hollow, and block the interior or exterior.</li>
+            <li>Choose Attach to for a moving prop. Share hitbox lets matching placements use the same shape. Detach a placement before changing it independently. Lock finished shapes to avoid accidental moves.</li>
+            <li>For a closed ground area choose Terrain mask. Mud moves at ×0.55, ice at ×1.35 and grass at ×1. For enabled dialogue or NPC spawn zones, use the exact interactive NPC prefab ID as the zone name. Check the role and enable setting.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Use Test walk and drag or press arrow keys. Check corners, doors and arrival points. Stop with Esc. Terrain masks require schema 6 delivery. Verify dashes and NPC behavior in the Android build.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>التصادم والتضاريس والمحفزات</h2>
+          <p class="path">الخريطة ← التصادم ← اختيار الشكل</p>
+          <ol>
+            <li>ارسم دائرة أو مستطيلًا حول قاعدة المبنى. استخدم العقد المتصلة للجدار والقلم للحدود غير المنتظمة. اختر الشكل لضبط نصفي القطر أو عرض الجدار. اختر تعبئة أو إطارًا مجوفًا ثم حدّد جهة المنع في الداخل أو الخارج.</li>
+            <li>اربط الشكل بالعنصر ليتحرك معه. تتيح مشاركة التصادم استخدام الشكل نفسه في مواضع متشابهة. افصل الموضع قبل تعديله بشكل مستقل. اقفل الأشكال المكتملة لتفادي تحريكها بالخطأ.</li>
+            <li>لمنطقة أرضية مغلقة اختر قناع التضاريس. سرعة الطين ×0.55 والجليد ×1.35 والعشب ×1. لمناطق الحوار أو ظهور الشخصيات استخدم معرّف قالب الشخصية التفاعلية نفسه اسمًا للمنطقة. راجع الدور والتفعيل.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · اختر تجربة المشي واسحب أو استخدم الأسهم. افحص الزوايا والأبواب ونقاط الوصول واخرج بمفتاح Esc. تتطلب أقنعة التضاريس المخطط 6. اختبر الاندفاع وسلوك الشخصيات في أندرويد.</p>
+        </section>
+      </article>
+      <article id="rules">
+        <section lang="en" dir="ltr">
+          <h2>Map rules and discovery</h2>
+          <p class="path">Map → Map rules</p>
+          <ol>
+            <li>Choose the map before editing. Turn Combat controls on for camps. Keep a peaceful hub available for dialogue and services.</li>
+            <li>Start at Move speed × 1. Try 0.85 for a slower road. Values from 0.1 to 5 affect walking and dashing. Keep the rest of the world open while measuring one route.</li>
+            <li>Set Door interaction radius to 2 and test the approach. Set Landmark discovery radius to 5 for clues. Zero prevents discovery and can invalidate clue-based camps. Review terrain and weather for the selected map.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Compare the same journey before and after the change. Test the neighboring map to confirm the change is local.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>قواعد الخريطة والاكتشاف</h2>
+          <p class="path">الخريطة ← قواعد الخريطة</p>
+          <ol>
+            <li>اختر الخريطة أولًا. فعّل القتال للمعسكرات واترك منطقة آمنة للحوار والخدمات.</li>
+            <li>ابدأ بمضاعف سرعة 1 وجرّب 0.85 لطريق أبطأ. تؤثر القيم من 0.1 إلى 5 في المشي والاندفاع. غيّر عاملًا واحدًا أثناء قياس نفس الطريق.</li>
+            <li>جرّب مدى التفاعل مع الأبواب 2 وراقب الاقتراب. اضبط مدى اكتشاف المعالم على 5 للأدلة. يمنع الصفر الاكتشاف وقد يعطّل معسكرات الأدلة. راجع التضاريس والطقس للخريطة المختارة.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · قارن الرحلة نفسها قبل التغيير وبعده. اختبر خريطة مجاورة للتأكد من أن التغيير محلي.</p>
+        </section>
+      </article>
+      <article id="assets">
+        <section lang="en" dir="ltr">
+          <h2>Assets, variants and animation</h2>
+          <p class="path">Game content → Assets → + Add asset</p>
+          <ol>
+            <li>Choose the type first. Maps supply backgrounds, Props supply placed scenery, Monsters include bosses, Characters include hunter outfits, Shadows use summon slots, VFX & FX supply effects, HUD supplies interface artwork and Audio supplies sound cues.</li>
+            <li>Choose <strong>Use for</strong> and a compatible game slot. A library preview can hold artwork for later. My categories organizes cards. Changing a category affects organization only. Edit changes a label, Duplicate creates a copy and Delete stages removal. Check linked placements before publishing a removal.</li>
+            <li>For a map background use Scene → Map background in Assets. For a tree use Open object slot in Assets. Choose file, set Anchor X to 0.5 and move Anchor Y toward the feet. Adjust scale and return to Scene to verify ground contact and the collision footprint.</li>
+            <li>For a character sheet set the cell size, frame count and playback speed. Open Map Master Sheet Cells, choose an action and Facing view, then assign the cells for Down/front, Up/back, Left and Right. Apply the mapping. Repeat for each supported action. Front and back views need their own artwork.</li>
+            <li>Use a supported outfit slot such as <code>armor_rare</code> for the matching equipment. For Audio select a cue, stage its WAV and listen. Review any Preview only label and format error before using Publish. Keep a copy of each staged media file alongside the manifest.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Preview movement in all four directions, check the anchor on uneven ground and listen after a cold launch. Test replacement on a second placement using the same slot.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>الأصول والنسخ والحركة</h2>
+          <p class="path">محتوى اللعبة ← الأصول ← + إضافة أصل</p>
+          <ol>
+            <li>اختر النوع أولًا. الخرائط للخلفيات، والعناصر والمباني للمشهد، والوحوش تشمل الزعماء، والشخصيات تشمل أزياء الصياد، والظلال للاستدعاء، والتأثيرات للمؤثرات البصرية، والواجهة لصور الأزرار، والأصوات للمقاطع الصوتية.</li>
+            <li>حدّد الاستخدام وخانة متوافقة مع اللعبة. تحفظ معاينة المكتبة صورة لاستخدامها لاحقًا. تنظّم فئاتي البطاقات فقط. استخدم تعديل لتغيير الاسم ونسخ لإنشاء نسخة وحذف لتجهيز الإزالة. راجع المواضع المرتبطة قبل نشر الحذف.</li>
+            <li>لخلفية الخريطة اختر المشهد ثم خلفية الخريطة في الأصول. للشجرة افتح خانة العنصر في الأصول. اختر الملف واضبط <code>Anchor X</code> على 0.5 وانقل <code>Anchor Y</code> نحو القدمين. عدّل الحجم وعُد إلى المشهد لتفحص ملامسة الأرض وحدود التصادم.</li>
+            <li>للوحة الشخصية اضبط حجم الخلية وعدد الإطارات وسرعة العرض. افتح مقسّم لوحة الحركات وحدد الحركة واتجاه العرض، ثم عيّن خلايا الأسفل للوجه والأعلى للظهر واليسار واليمين. طبّق التوزيع وكرره لكل حركة مدعومة. يحتاج الوجه والظهر إلى رسومات مخصصة.</li>
+            <li>استخدم خانة زي مدعومة مثل <code>armor_rare</code> للعتاد المطابق. للصوت اختر المقطع وجهّز ملف WAV واستمع إليه. راجع أي إشارة للمعاينة فقط وأخطاء التنسيق قبل النشر. احتفظ بنسخة من ملفات الوسائط مع ملف الفهرس.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · عاين الاتجاهات الأربعة وموضع الارتكاز على الأرض واستمع للصوت بعد إعادة التشغيل الكامل. اختبر الاستبدال على عنصر ثانٍ يستخدم الخانة نفسها.</p>
+        </section>
+      </article>
+      <article id="messages">
+        <section lang="en" dir="ltr">
+          <h2>NPC dialogue, events and achievements</h2>
+          <p class="path">Story → System Messages → + New Message</p>
+          <ol>
+            <li>Give a scout the title “The ridge is watched” and the message “Silence the bell before you attack.” Fill both languages, switch languages to check the preview and note the message ID.</li>
+            <li>Place a spawn in Scene. In Prefabs &amp; combat → Prefabs → + New Prefab, choose Kind <code>npc</code>. Set Map and Scene spawn, select your message in Dialogue, set Talk radius to 2 and enable Show NPC. Walk close to the scout to read the warning once. For a mission, follow <a href="#story">Connect a camp to a quest</a>.</li>
+            <li>For a separate arrival bonus, create a second message. Under <strong>One-time event</strong> choose Visit a map → Northern Wilderness. Try 10 Gold and 1 key. For a level, Gate or crafting milestone choose the matching counter and Target instead.</li>
+            <li>For a bestiary note, create a message and check <strong>Show in Codex</strong>. For a challenge, use <strong>Use as achievement</strong> → Enemies slain → Target 10. Set the prize to 2 crystals and 1 shard. Check the settings on a duplicated message before using it.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Return to the same map and check the key count after reloading. The arrival bonus pays once per save. Check the Codex entry and achievement progress. Unlink dialogue, quests and rescue references before deleting a message.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>حوارات الشخصيات والأحداث والإنجازات</h2>
+          <p class="path">القصة ← رسائل النظام ← + رسالة جديدة</p>
+          <ol>
+            <li>اكتب للكشّاف عنوان «التلال تحت المراقبة» ونص «عطّل الجرس قبل الهجوم». املأ النص باللغتين وبدّل اللغة لمراجعة المعاينة ثم دوّن معرّف الرسالة.</li>
+            <li>ضع نقطة وصول في المشهد. في القوالب والقتال ← القوالب ← + قالب جديد، اختر النوع <code>npc</code>. حدّد الخريطة ونقطة الظهور واختر رسالتك في الحوار. اضبط مدى الحوار على 2 وفعّل إظهار الشخصية. اقترب من الكشّاف لقراءة التحذير مرة واحدة. لإضافة مهمة اتبع خطوات <a href="#story">ربط المعسكر بمهمة</a>.</li>
+            <li>أنشئ رسالة ثانية لمكافأة الوصول. في <strong>حدث لمرة واحدة</strong> اختر زيارة خريطة ثم البرية الشمالية. جرّب 10 قطع ذهبية ومفتاحًا واحدًا. لربط الحدث بالمستوى أو البوابات أو صنع العتاد اختر العدّاد المناسب وحدّد الهدف.</li>
+            <li>لإضافة معلومة عن وحش، أنشئ رسالة وفعّل <strong>عرض في الموسوعة</strong>. للتحدّي اختر <strong>استخدام كإنجاز</strong> ثم الأعداء المهزومون وحدّد الهدف 10. خصّص بلورتين وشظية واحدة للمكافأة. راجع الخيارات عند نسخ رسالة قبل استخدامها.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · عُد إلى الخريطة وتحقق من عدد المفاتيح بعد إعادة التحميل. تُمنح مكافأة الوصول مرة واحدة لكل ملف حفظ. راجع الموسوعة وتقدّم الإنجاز. افصل روابط الحوار والمهام والإنقاذ قبل حذف رسالة.</p>
+        </section>
+      </article>
+      <article id="story">
+        <section lang="en" dir="ltr">
+          <h2>Connect a camp to a quest</h2>
+          <p class="path">Story → System Messages → Quests</p>
+          <ol>
+            <li>Write a System Message with a title and body in both languages. Example: “The silent bell” and “The captain carried the patrol seal.” Note its ID for dialogue and quest results.</li>
+            <li>For a quest giver, add a prefab, set Kind to <code>npc</code>, choose the world map, Scene spawn and Dialogue. Set Talk radius to 2 and enable Show NPC. Assign this NPC as Quest giver in the camp, or keep Available immediately.</li>
+            <li>In Scene add two named landmarks such as a torn flag and an abandoned cart. In Waves select the camp, check both Quest clues and enable it. A camp accepts up to eight landmarks. Each unique clue counts once.</li>
+            <li>In Story choose Quests → + New Quest. Set Count to <strong>Camp clues and captain</strong>. Select the camp, write both titles and objectives, then set a reward such as 18 Gold, zero keys and zero shards. Select Message on claim and Enable in Quest Book.</li>
+            <li>For a follow-up use After quest. To offer mutually exclusive outcomes give the two quests the same Choice group. Reveal shortcut on claim can unlock a travel gate. Keep another route home. For a Codex entry, achievement or one-time event, use its controls on the System Message.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Check that the preview shows three objectives for two clues and one captain. Test exploration before meeting the NPC. Claim once, reload and check the reward and any shortcut.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>ربط المعسكر بمهمة</h2>
+          <p class="path">القصة ← رسائل النظام ← المهام</p>
+          <ol>
+            <li>أنشئ رسالة نظام بعنوان ونص باللغتين. مثال: «الجرس الصامت» و«كان قائد المعسكر يحمل ختم الدورية». دوّن معرّفها للحوار ونتيجة المهمة.</li>
+            <li>لإنشاء مانح مهمة أضف قالبًا من نوع <code>npc</code>. اختر خريطة العالم ونقطة الظهور والحوار. حدّد مدى الحوار بوحدتين وفعّل إظهار الشخصية. اخترها مانحة للمهمة في المعسكر أو اترك المهمة متاحة فورًا.</li>
+            <li>أضف معلمين مسمّيين في المشهد مثل راية ممزقة وعربة مهجورة. في الموجات اختر المعسكر وحدّد المعلمين ضمن أدلة المهمة وفعّله. يستوعب المعسكر ثمانية معالم، ويُحتسب كل دليل مرة واحدة.</li>
+            <li>اختر القصة ثم المهام ثم مهمة جديدة. حدّد <strong>أدلة المعسكر وقائده</strong> في عداد التقدم واختر المعسكر. اكتب العنوان والهدف باللغتين. جرّب 18 ذهبًا وصفرًا للمفاتيح والشظايا. اختر رسالة عند الاستلام وفعّل المهمة في السجل.</li>
+            <li>استخدم بعد مهمة للمتابعة. لنتيجتين متعارضتين عيّن مجموعة خيارات واحدة للمهمتين. يمكن فتح اختصار عند الاستلام مع إبقاء طريق آخر للعودة. لإضافة سجل موسوعي أو إنجاز أو حدث لمرة واحدة استخدم خيارات رسالة النظام.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · تأكد من أن المعاينة تعرض ثلاثة أهداف لدليلين وقائد. جرّب الاستكشاف قبل لقاء الشخصية ثم استلم المكافأة وأعد التحميل وراجع المكافأة والاختصار.</p>
+        </section>
+      </article>
+      <article id="trials">
+        <section lang="en" dir="ltr">
+          <h2>Rescues and rank trials</h2>
+          <p class="path">Waves → Dungeon map → Optional rescue / Field trial</p>
+          <ol>
+            <li>Select the detour spawn in Optional rescue. Link an interactive scout in Report to and a different NPC in Survivor NPC. Create a second message for the Rescue outcome. Keep the detour reachable from the checkpoint.</li>
+            <li>In Story create a quest using Report dungeon to scout. Select the same rank and a default Message on claim. Enable it. Test one save that rescues the survivor and another that skips the detour.</li>
+            <li>For ranks E through S, choose an enabled camp as Field trial, a matching report quest as Story report, or both. Set a One-time XP limit. Example: exit E and clear the camp with all clues to satisfy the D trial.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · On build 18+ check the Journal. Both alternatives share one XP award. Existing level, class and specialization checks still apply. Remove trial links before deleting a referenced camp or quest.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>الإنقاذ واختبارات الرتب</h2>
+          <p class="path">الموجات ← خريطة الزنزانة ← الإنقاذ الاختياري أو الاختبار الميداني</p>
+          <ol>
+            <li>اختر نقطة المسار الجانبي للإنقاذ الاختياري. اربط كشّافًا تفاعليًا لاستلام التقرير وشخصية أخرى للناجي. أنشئ رسالة ثانية لنتيجة الإنقاذ. تأكد من إمكانية الوصول من نقطة الحفظ.</li>
+            <li>أنشئ مهمة في القصة واختر إبلاغ الكشّاف بعد الزنزانة. حدّد الرتبة نفسها ورسالة الاستلام الافتراضية وفعّل المهمة. جرّب حفظًا تنقذ فيه الناجي وآخر تتجاوز فيه المسار الجانبي.</li>
+            <li>للرتب من E إلى S اختر معسكرًا مفعّلًا للاختبار الميداني أو مهمة تقرير للرتبة نفسها أو كليهما. اضبط حد الخبرة لمرة واحدة. مثال: اخرج من E وأنهِ المعسكر بكل أدلته لاستيفاء اختبار D.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · راجع السجل في البناء 18 فأحدث. يشترك المساران في مكافأة خبرة واحدة. تظل شروط المستوى والفئة والتخصص مطبّقة. افصل روابط الاختبار قبل حذف المعسكر أو المهمة المرتبطة.</p>
+        </section>
+      </article>
+      <article id="balance">
+        <section lang="en" dir="ltr">
+          <h2>Progression, loot and equipment</h2>
+          <p class="path">Game content → Balance & text</p>
+          <ol>
+            <li><strong>Gates</strong> sets Unlock Lv, Prev Clears and generated wave count per rank. A custom enabled encounter supplies its own lineup. <strong>Monsters</strong> changes the shared HP, damage and speed. Archetype is descriptive metadata. Set combat behavior on a prefab.</li>
+            <li><strong>Loot & Forge</strong> sets six rarity percentages per rank. Example: 60, 25, 10, 4, 1, 0 totals 100%. Change the Gold and shard costs per rarity, optional slot and quality. The Shop price buys five keys. Test crafting and salvage on the target build.</li>
+            <li><strong>Classes & gear</strong> creates class choices based on an existing class, set bonuses and named Forge designs. Try an armor and a cloak in the same set. Equip both, then remove one piece to check the defense bonus.</li>
+            <li><strong>Skill tree</strong> sets the shared cap from 1 to 50, class overrides, per-rank values and prerequisites. A blank class cap uses the shared one. Lowering a cap preserves earned ranks.</li>
+            <li><strong>AR / EN</strong> edits translations. Keep identifiers and placeholders consistent. Check map labels after Rename map. Export <code>strings.json</code> separately from <code>catalog.json</code>.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Compare a fresh character with an existing save. Check one Gate unlock, a shop purchase, a named craft and the label in both languages.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>التقدم والغنائم والعتاد</h2>
+          <p class="path">محتوى اللعبة ← التوازن والنصوص</p>
+          <ol>
+            <li>تضبط <strong>البوابات</strong> مستوى الفتح وعدد الاجتيازات السابقة والموجات التلقائية لكل رتبة. تستخدم المواجهة المخصصة المفعّلة مجموعاتها الخاصة. يغيّر جدول <strong>الوحوش</strong> الصحة والضرر والسرعة المشتركة. النوع وصف للعرض. اضبط سلوك القتال في القالب.</li>
+            <li>في <strong>الغنائم والحدادة</strong> حدّد نسب الندرة الست لكل رتبة. مثال: مجموع <code>60, 25, 10, 4, 1, 0</code> هو 100٪. عدّل تكاليف الذهب والشظايا والخانة والجودة لكل ندرة. سعر المتجر يشتري خمسة مفاتيح. اختبر الصنع والتفكيك في البناء المستهدف.</li>
+            <li>في <strong>الفئات والعتاد</strong> أنشئ فئة مبنية على فئة موجودة وطقمًا وقطع حدادة مسمّاة. جرّب درعًا وعباءة من الطقم نفسه. ارتدِ القطعتين ثم انزع إحداهما لفحص مكافأة الدفاع.</li>
+            <li>تضبط <strong>شجرة المهارات</strong> الحد العام من 1 إلى 50 وحدّ الفئة وقيمة كل رتبة والمتطلبات السابقة. يأخذ الحقل الفارغ الحد العام. يظل تقدم الرتب المكتسبة محفوظًا عند خفض الحد.</li>
+            <li>في <strong>الترجمة</strong> عدّل النصوص مع الحفاظ على المعرّفات والمتغيرات. راجع الأسماء بعد تغيير اسم الخريطة. صدّر <code>strings.json</code> بشكل مستقل عن <code>catalog.json</code>.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · قارن شخصية جديدة بحفظ قديم. تحقق من فتح بوابة وشراء مفاتيح وصنع قطعة مسمّاة وظهور الاسم باللغتين.</p>
+        </section>
+      </article>
+      <article id="skills">
+        <section lang="en" dir="ltr">
+          <h2>Combat skills and HUD</h2>
+          <p class="path">Prefabs & combat → Combat skills / HUD</p>
+          <ol>
+            <li>Choose + New Skill, name it in both languages and bind it to an action. Use one skill per binding. Choose a pattern such as a frontal strike, volley, burst or self heal. Dash is movement only.</li>
+            <li>Try a frontal strike with a three-second cooldown, range 3.5 and 120% damage. Select animation, VFX and sound. Use Combat preview and Restart to compare values.</li>
+            <li>Open HUD. Set button order, theme, quick menu and larger labels. Drag controls, then compare 844 × 390 with 1280 × 720. Reset positions if controls overlap. The game can fall back to its default arrangement.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Check the same attack on Android with Arabic and English labels. Test the joystick and attack simultaneously and inspect cooldown feedback.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>المهارات القتالية وواجهة التحكم</h2>
+          <p class="path">القوالب والقتال ← المهارات القتالية أو واجهة التحكم</p>
+          <ol>
+            <li>اختر مهارة جديدة وسمّها باللغتين واربطها بزر. استخدم مهارة واحدة لكل ربط. اختر نمط ضربة أمامية أو مقذوفات أو انفجار أو علاج ذاتي. الاندفاع للحركة فقط.</li>
+            <li>جرّب ضربة أمامية بمهلة ثلاث ثوانٍ ومدى 3.5 وضرر 120٪. حدّد الحركة والتأثير والصوت. استخدم معاينة القتال وإعادة الجولة للمقارنة.</li>
+            <li>افتح واجهة التحكم واضبط ترتيب الأزرار والسمة والقائمة السريعة والعناوين الأكبر. اسحب الأزرار وقارن <code>844 × 390</code> مع <code>1280 × 720</code>. أعد ضبط المواضع عند وجود تداخل. قد تعتمد اللعبة المواضع الافتراضية عند التعارض.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · اختبر الهجوم على أندرويد بالعربية والإنجليزية. استخدم عصا الحركة والهجوم معًا وراقب إشارة إعادة الشحن.</p>
+        </section>
+      </article>
+      <article id="delivery">
+        <section lang="en" dir="ltr">
+          <h2>Save, export and publish</h2>
+          <p class="path">Active tab → Export → Content revisions</p>
+          <ol>
+            <li>Keep Auto-publish off while learning. Map edits and Studio edits have separate recovery copies. To resume, open the relevant tab, select a saved draft and choose Restore copy. Check its base revision. Keep staged media files available.</li>
+            <li>Scene, Collision and Map rules export <code>world.json</code>. Prefabs, Waves and Story export <code>engine.json</code>. Assets has <code>manifest.json</code> plus media. Balance uses <code>catalog.json</code>. AR / EN uses <code>strings.json</code>. Review all related documents together.</li>
+            <li>For ordinary supported maps, use Publish map on the hosted Builder after checking links. Publish referenced map positions before their engine settings. Assets publishes the chosen media with its manifest. Publishing engine.json includes all edits across its three tabs.</li>
+            <li>Dungeons, terrain masks and landmarks require schema 6. Use Export map and Export engine.json. For a private test, keep their files in a separate development content set under <code>content/maps/world.json</code> and <code>content/gameplay/engine.json</code> with the compatible manifest, media, catalog and translations.</li>
+            <li>Use the project development bundle workflow for those files. A developer can validate a separate checkout with <code>dart tool/validate_content.dart &lt;checkout&gt;</code> and package it with <code>dart tool/package_dev_bundle.dart &lt;checkout&gt; &lt;output&gt; &lt;revision&gt; 18</code> for the current pilot. Increase the revision for each change. Android debug map import previews the map alone. A complete test needs the corresponding engine bundle and compatible reader.</li>
+            <li>If another author changed a file, export your work, review each conflict and confirm the merged version. Recheck upload status after a connection failure. The project owner runs <code>publish_github.bat</code> for Builder source and APK releases.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · Use Content revisions → Check GitHub. Paste the active Android debug report from Settings. Compare build, bundle, world and manifest after a cold restart. Reopen offline to check the cached version.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>الحفظ والتصدير والنشر</h2>
+          <p class="path">التبويب الحالي ← التصدير ← إصدارات المحتوى</p>
+          <ol>
+            <li>أوقف النشر التلقائي أثناء التعلم. للخريطة وأقسام المحرر نسخ استعادة مستقلة. افتح التبويب المطلوب واختر مسودة محفوظة ثم استعادة نسخة. راجع إصدار الأساس واحتفظ بملفات الوسائط المجهّزة.</li>
+            <li>تصدّر المشهد والتصادم وقواعد الخريطة ملف <code>world.json</code>. تصدّر القوالب والموجات والقصة <code>engine.json</code>. للأصول <code>manifest.json</code> والوسائط. للتوازن <code>catalog.json</code> وللترجمة <code>strings.json</code>. راجع الملفات المرتبطة معًا.</li>
+            <li>للخرائط العادية المدعومة استخدم نشر الخريطة في المنشئ المنشور بعد فحص الروابط. انشر نقاط الخريطة قبل إعدادات المحرك التي تعتمد عليها. تنشر الأصول الملف المختار مع الفهرس. يشمل نشر ملف المحرك تعديلات تبويباته الثلاثة.</li>
+            <li>تتطلب الزنازين وأقنعة التضاريس والمعالم المخطط 6. صدّر الخريطة وملف المحرك. للاختبار الخاص ضع الملفين في نسخة تطوير منفصلة في <code>content/maps/world.json</code> و<code>content/gameplay/engine.json</code> مع الفهرس والوسائط والتوازن والترجمة المتوافقة.</li>
+            <li>استخدم مسار حزمة التطوير في المشروع. يستطيع المطوّر فحص نسخة مستقلة بالأمر <code>dart tool/validate_content.dart &lt;checkout&gt;</code> وتجهيزها بالأمر <code>dart tool/package_dev_bundle.dart &lt;checkout&gt; &lt;output&gt; &lt;revision&gt; 18</code> للتجربة الحالية. ارفع رقم الإصدار لكل تعديل. يستورد أندرويد الخريطة وحدها للمعاينة. يحتاج الاختبار الكامل إلى حزمة المحرك المقابلة وقارئ متوافق.</li>
+            <li>عند تعديل مشارك آخر للملف، صدّر عملك وراجع كل تعارض ثم أكّد النسخة المدمجة. بعد انقطاع الاتصال تحقق من حالة الرفع قبل الإعادة. يستخدم مالك المشروع <code>publish_github.bat</code> لنشر مصدر المنشئ وإصدار التطبيق.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · اختر إصدارات المحتوى ثم تحقق من GitHub. الصق تقرير أندرويد النشط من إعدادات التطوير. قارن البناء والحزمة والعالم والفهرس بعد إعادة التشغيل الكامل. افتح اللعبة دون اتصال لاختبار النسخة المخزّنة.</p>
+        </section>
+      </article>
+      <article id="trouble">
+        <section lang="en" dir="ltr">
+          <h2>Troubleshooting</h2>
+          <p class="path">Start with the first warning in the preview or status bar</p>
+          <ol>
+            <li><strong>Publish map is disabled.</strong> Check for unpublished edits, a valid GitHub base, completed loading and valid return links. A schema 6 map uses the <a href="#delivery">development bundle path</a>.</li>
+            <li><strong>The camp is invisible.</strong> Check Enable camp, Combat controls and the captain position. Move points off doors and solids and inside the camp radius. Leave the area and wait for the reset timer after a clear.</li>
+            <li><strong>The dungeon opens as an arena.</strong> Check Use encounter in game, the entrance, the selected dungeon and the active engine revision. Enter through the physical marker. An empty room needs an enemy group.</li>
+            <li><strong>The route is blocked.</strong> Give each step a different point. Check the direct line between consecutive points and the checkpoint-to-rescue path. Move a wall or the marker, then review the route.</li>
+            <li><strong>The wrong monster appears.</strong> Match the exact prefab ID, Kind and Combat behavior. Check parent overrides, the selected asset slot and any Preview only label.</li>
+            <li><strong>A quest will not pay.</strong> Check the prerequisite, enabled camp, clues, captain, report NPC, selected choice and wallet capacity. A claimed ID pays once. Try a separate test profile to check a second branch.</li>
+          </ol>
+          <p class="check"><strong>Check your work</strong> · After correcting one issue, export again and recheck the preview. Record the steps, rank, map ID and active revisions if the problem persists.</p>
+        </section>
+        <section lang="ar" dir="rtl">
+          <h2>حل المشكلات</h2>
+          <p class="path">ابدأ بأول تحذير في المعاينة أو شريط الحالة</p>
+          <ol>
+            <li><strong>زر نشر الخريطة معطّل.</strong> تأكد من وجود تعديل محلي واكتمال التحميل وصلاحية إصدار GitHub وروابط العودة. تحتاج خريطة المخطط 6 إلى <a href="#delivery">حزمة تطوير</a>.</li>
+            <li><strong>المعسكر لا يظهر.</strong> افحص تفعيل المعسكر والقتال وموقع القائد. أبعد النقاط عن الأبواب والعوائق وأبقها ضمن نصف قطر المعسكر. بعد الاجتياز غادر المنطقة وانتظر مهلة العودة.</li>
+            <li><strong>تفتح الزنزانة كساحة.</strong> راجع تفعيل المواجهة والمدخل والخريطة المختارة وإصدار المحرك النشط. ادخل عبر العلامة الميدانية. تحتاج الغرفة الفارغة إلى مجموعة أعداء.</li>
+            <li><strong>المسار مسدود.</strong> خصص نقطة مختلفة لكل خطوة. افحص الخط المباشر بين النقاط المتتالية والطريق من الحفظ إلى الإنقاذ. حرّك الجدار أو العلامة ثم راجع المسار.</li>
+            <li><strong>يظهر وحش مختلف.</strong> طابق معرّف القالب والنوع وسلوك القتال. افحص القيم الموروثة وخانة الصورة وأي وسم للمعاينة فقط.</li>
+            <li><strong>لم تُصرف مكافأة المهمة.</strong> راجع المتطلبات وتفعيل المعسكر والأدلة والقائد وشخصية التقرير والخيار المختار وسعة المحفظة. يُصرف العائد مرة لكل معرّف. استخدم ملف اختبار مستقلًا للمسار الثاني.</li>
+          </ol>
+          <p class="check"><strong>تحقّق من النتيجة</strong> · صحّح مشكلة واحدة ثم أعد التصدير والمعاينة. إذا استمر الخلل دوّن الخطوات والرتبة ومعرّف الخريطة والإصدارات النشطة.</p>
+        </section>
+      </article>
+    </main>
+  </div>
+  <script>
+    const sections = [...document.querySelectorAll('article')];
+    const contents = document.querySelector('#contents');
+    const search = document.querySelector('#search');
+    const language = document.querySelector('#language');
+    const printButton = document.querySelector('#print');
+    const matches = document.querySelector('#matches');
+    const copies = document.querySelectorAll('main [lang]');
+    let arabic = new URLSearchParams(location.search).get('lang') === 'ar';
+    const normalize = value => value.toLowerCase().normalize('NFD')
+      .replace(/\p{M}|ـ/gu, '').replace(/\s+/g, ' ').trim();
+    const index = sections.map(section => normalize(section.textContent));
+
+    function filterChapters() {
+      const terms = normalize(search.value).split(' ');
+      let count = 0;
+      sections.forEach((section, i) => {
+        const visible = terms.every(term => index[i].includes(term));
+        section.hidden = !visible;
+        contents.children[i].hidden = !visible;
+        if (visible) count++;
+      });
+      matches.textContent = !terms[0] ? '' : count
+        ? (arabic ? 'الأقسام المطابقة ' : 'Matching sections ') + count
+        : (arabic ? 'جرّب كلمة أخرى مثل معسكر أو بوابة.' : 'Try a different term, such as camp or Gate.');
+    }
+
+    function markChapter() {
+      for (const link of contents.children) {
+        if (link.hash === location.hash) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      }
+    }
+
+    function renderLanguage() {
+      const lang = arabic ? 'ar' : 'en';
+      document.documentElement.lang = lang;
+      document.documentElement.dir = arabic ? 'rtl' : 'ltr';
+      language.lang = arabic ? 'en' : 'ar';
+      language.textContent = arabic ? 'English' : 'العربية';
+      printButton.textContent = arabic ? 'طباعة / PDF' : 'Print / PDF';
+      search.placeholder = arabic ? 'ابحث في الدليل' : 'Search the manual';
+      search.setAttribute('aria-label', search.placeholder);
+      contents.setAttribute('aria-label', arabic ? 'الفهرس' : 'Contents');
+      for (const copy of copies) copy.hidden = copy.lang !== lang;
+      contents.replaceChildren();
+      for (const section of sections) {
+        const link = document.createElement('a');
+        link.href = '#' + section.id;
+        link.textContent = section.querySelector('[lang="' + lang + '"] h2').textContent;
+        contents.append(link);
+      }
+      filterChapters();
+      markChapter();
+    }
+
+    function followLink() {
+      const chapter = document.getElementById(location.hash.slice(1));
+      if (!sections.includes(chapter)) return;
+      if (chapter.hidden) {
+        search.value = '';
+        filterChapters();
+      }
+      markChapter();
+      chapter.scrollIntoView();
+    }
+
+    search.oninput = filterChapters;
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a[href^="#"]');
+      if (link && search.value) {
+        search.value = '';
+        filterChapters();
+      }
+    });
+    language.onclick = () => {
+      const header = document.querySelector('header').getBoundingClientRect().bottom;
+      const current = sections.find(section => !section.hidden && section.getBoundingClientRect().bottom > header);
+      const offset = current?.getBoundingClientRect().top;
+      arabic = !arabic;
+      renderLanguage();
+      if (current && offset <= header + 24) current.scrollIntoView();
+    };
+    printButton.onclick = () => window.print();
+    window.addEventListener('hashchange', followLink);
+    renderLanguage();
+    followLink();
+  </script>
+</body>
+</html>

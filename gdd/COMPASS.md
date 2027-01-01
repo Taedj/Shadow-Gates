@@ -44,15 +44,17 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Active Platform Focus** · Android mobile only. See `AGENTS.md`.
 >
-> **Development roadmap** · Public build 18 and the hosted Builder were verified at `fab50c0`. Device acceptance is `Pending`. [Roadmap](../task.md#builder-completion-roadmap)
+> **Builder onboarding** · `Unit-Tested` locally. 20/20 chapters have English and Arabic instructions. Encounter examples and named monster and boss selectors use existing fields. Hosted and device checks are `Pending`. [Manual](../tool/world_editor/manual.html) · [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#builder-manual-and-encounter-examples)
 >
-> **Solo campaign** · 6/7 pilot milestones (86%). Free exploration and both caravan choices reach Red without the Tower. P6 offline startup, checkpoint resume, interrupted update and rollback passed locally. Hardware acceptance and tuning are `Pending`. [Game and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) · [Campaigns, exploration and balance](SOLO_CAMPAIGNS_AND_PROGRESSION.md)
+> **Development roadmap** · Public build 19 and the hosted Builder were verified at `26bebb7`. Device acceptance is `Pending`. [Roadmap](../task.md#builder-completion-roadmap)
+>
+> **Solo campaign** · 6/7 pilot milestones (86%). P6 private builds 18 and 19 are `Build-Verified`. Checkpoint recovery, upgrade, rollback and reward limits passed locally. Hardware acceptance and tuning are `Pending`. [Game and Builder roadmap](SOLO_CAMPAIGN_ROADMAP.md) · [Pacing and loot measurements](SOLO_CAMPAIGNS_AND_PROGRESSION.md#pilot-measurements)
 >
 > **Release workflow** · Work on `main`. The user runs [publish_github.bat](../publish_github.bat) to commit and publish game source, update Pages and release the Android debug APK. [Single branch checks](../audit/GITHUB_DELIVERY.md#single-branch-publisher)
 >
 > **Current stage** · M2.5 complete. M2.6 [map travel and Game Builder](WORLD_MAP_CONTRACT.md#game-builder-exchange-v4) `Implemented`. M2.2 WAV recovery is `Unit-Tested` locally. M2.3 dev revision 1 and Builder are deployed and `Source-Verified`, with exact payload byte checks and passing Actions. GitHub main has no protection rule. M2.4 Android acceptance is `Pending`. Timed dungeon entrances are `Unit-Tested` locally.
 >
-> **Builder verification** · GitHub `main` at `fab50c0`. World 92, manifest 69, catalog 1 and engine 11 validate locally. All 11 hosted files matched that revision and both Actions passed. On-device checks are `Pending`. [Pipeline evidence](../audit/GITHUB_DELIVERY.md#android-build-18-and-hosted-builder)
+> **Builder verification** · GitHub `main` at `26bebb7`. World 92, manifest 69, catalog 1 and engine 11 validate locally. The publisher verified the hosted Builder and both Actions passed. Local Forge help targets the next standard build. [Pipeline evidence](../audit/GITHUB_DELIVERY.md#android-build-19-and-hosted-builder)
 >
 > **M2.2–M2.3 delivery** · `Unit-Tested` locally and hosted bytes `Source-Verified`. Dev revision 1 serves world 68, manifest 51 and eight images; all ten payload files match their GitHub digests. Content validation and Pages Actions passed. GitHub main has no protection rule. Android playback, offline restart and A → B → A are `Pending`. [Handoff](../task.md#handoff-between-models)
 >
@@ -60,7 +62,7 @@ Every agent working on this repository **MUST** follow these rules without excep
 >
 > **Local orientation work** · `Unit-Tested` · Scene supports X tilt, Y turn and Z roll. Master sheets support four actor views. Directional art and Android verification are `Pending`. [Orientation review](../audit/BUILDER_ASSET_REVIEW.md#three-axis-props-and-four-way-actors--2026-12-28)
 >
-> **Delivery baseline** · [v1.0.17](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.17) matches the local standard APK's package, build 18, byte count, digest and signer. Phone checks are `Pending`. [Delivery history](../audit/GITHUB_DELIVERY.md#android-build-18-and-hosted-builder)
+> **Delivery baseline** · [v1.0.18](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.18) matches the local standard APK's package, build 19, byte count and digest. Phone checks are `Pending`. [Delivery history](../audit/GITHUB_DELIVERY.md#android-build-19-and-hosted-builder)
 >
 > **Evidence labels:** `Implemented` (code exists) • `Source-Verified` (inspected/analyzed, not executed on target) • `Unit-Tested` (automated tests with mocks/unit/widget harnesses) • `Build-Verified` (build artifact produced) • `Device-Verified` (real target device run) • `Browser-Verified` (browser run) • `Production-Ready` (release-hardened) • `Blocked` (requires an unapproved decision/redesign) • `Pending` (not yet executed). `Planned` marks unstarted backlog items.
 >
@@ -72,11 +74,11 @@ Every agent working on this repository **MUST** follow these rules without excep
 
 | Track | Status | Progress | Notes |
 | :--- | :---: | :---: | :--- |
-| **Synchronized Game Engine** | `Unit-Tested` locally | 19/26 tasks (73%) · 2/10 milestones | Hosted release verified at `fab50c0`. Device acceptance and protected promotion remain open. [Handoff](../task.md#handoff-between-models) |
+| **Synchronized Game Engine** | `Unit-Tested` locally | 19/26 tasks (73%) · 2/10 milestones | Hosted release verified at `26bebb7`. Device acceptance and protected promotion remain open. [Handoff](../task.md#handoff-between-models) |
 | **Core Simulation & Math** | `Unit-Tested` | █████████░ `90%` | `_rollRarity()` boundary-hardened (`R-03`), DST-safe calendar `dailyStreak` reset (`R-15`), `debugForceEpicDrop` fixed; P1 modular split pending |
 | **World / Story / Codex / Quests** | `Unit-Tested` | ████████░░ `80%` | `Q0.1–Q3.1`, Daily Trial, 7 Achievements, 8 Codex entries, 4 Story cards. Both maps support editable objects, solid zones, movement and combat rules, travel, discovery and Gate/Tower returns. |
 | **Classes / Skills / Shadow Army** | `Unit-Tested` | █████████░ `85%` | 4 Classes, 6 Sub-Evos, 6 Skill Nodes, Respec, 4-tier Shadow evolution |
-| **Items / Forge / Economy** | `Unit-Tested` | █████████░ `90%` | Multiplicative drop odds (`R-03`) with non-finite bonus guards + positive-probability fallback; persisted `_serial` (`R-06`) |
+| **Items / Forge / Economy** | `Unit-Tested` | █████████░ `90%` | Drop odds (`R-03`), persisted `_serial` (`R-06`), saved Forge prices, loot reservations and wallet limits (`R-23`). Human balance checks are `Pending`. |
 | **Rendering / Animation / Camera** | `Source-Verified` + `Unit-Tested` | ███████░░░ `70%` | Step 5 uses the camera snapshot for all scenes, draws visible region props by ground depth, and caches AR/EN extraction labels. Android verification `Pending`. |
 | **Audio & Haptics** | `Unit-Tested` locally | ████░░░░░░ `40%` | Haptics, persisted settings and six SoundPool cues are wired. Debug WAV staging and recovery passed local tests. Playback, duration and latency checks on Android are `Pending` (`R-11`). |
 | **Save / Persistence** | `Device-Verified` *(Android debug)* + `Browser-Verified` *(Chrome 159 headless)* + `Unit-Tested` | █████████░ `96%` | `SharedPreferences` (`R-01`), serialized latest-wins saves, bounded retry/backoff, error sequencing, validated atomic import, legacy migration with non-destructive marker (`R-06`); realme RMX3850 Android 16 debug APK verified controlled progress→force-stop→relaunch (byte-identical prefs), corrupt-save preservation, and induced save-failure logging; Web localStorage verified launch, progress, reload, close/reopen, corrupt preservation; save-failure/corrupt recovery UI (`R-17`) and release build pending |
@@ -91,6 +93,7 @@ Every agent working on this repository **MUST** follow these rules without excep
 Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Tested` • `Build-Verified` • `Device-Verified` • `Browser-Verified` • `Production-Ready` • `Blocked` • `Pending`
 
 ### P0 — Critical Blockers (Milestone 1 / 1.2 / 1.3)
+- [~] **`R-23`** `Unit-Tested` · Save the Forge cost, reserve inventory before entry and protect reward claims at capacity. Private campaign 19 is `Build-Verified`. Standard rollout and phone checks are `Pending`.
 - [x] **`R-19`** `Unit-Tested` · Save and restore earned ranks through 50. Apply current caps to the panel, gameplay and cooldowns. Android debug build 11 is `Build-Verified`. Device checks are `Pending`.
 - [x] **`R-20`** `Unit-Tested` · Simulated GitHub checks cover stale map and Studio drafts, explicit conflict choices, interrupted uploads, retries, concurrent commits and remote styled-object round-trips; master-sheet animation edits publish to the base slot. Media and manifest use one fast-forward update. Hosted rollout of the local fixes `Build-Verified` and pushed to GitHub Pages (`origin/3.1` at `770171a`).
 - [x] **`R-01`** **`[Device-Verified]` *(Android debug)* + `[Browser-Verified]` *(Chrome 159 headless)* + `[Unit-Tested]`** `SaveStore` migrated to `shared_preferences: 2.5.6` with serialized latest-wins writes, bounded retry/backoff, `SaveStatus`/`hasPendingSave`/`lastError`, controlled completion for every save request, and hermetic test hooks. Realme RMX3850 (Android 16 debug APK hash-matched) verified: fresh state → gate progress (`level 2`, `serial 50`) → force-stop → relaunch restored exact stats with byte-identical prefs; corrupt saves preserved with auto-save blocked; induced write failure logged repeatedly without modifying prefs. Chrome 159 headless verified: launch, progress (`level 2`, `serial 42`), reload, close/reopen, localStorage hash match, corrupt localStorage preserved on fresh fallback. Remaining gaps: user-visible save-failure/recovery UI (`R-17`), release build, broader device/browser coverage, process-death mid-write.
@@ -136,6 +139,10 @@ Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Teste
 ---
 
 ## 5. Change Log (Newest First)
+
+**2027-01-01 · Builder manual and encounter examples** · `Unit-Tested` · 71 Builder tests, three publisher tests and 60 focused gameplay tests passed. The Inspector check, main and private data and a temporary combined camp and dungeon export passed validation. The release package includes the searchable Arabic and English manual. Engine progress stays at 19/26 (73%) with hosted and Android acceptance `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#builder-manual-and-encounter-examples)
+
+**2027-01-01 · P6 upgrade and economy** · `Build-Verified` · User-run public v1.0.18 and subsequent private campaign 19. `Unit-Tested` · Clean Flutter analysis, 550 tests, 21 focused cases in offline campaign mode and 68 Builder cases. The same-route upgrade preserved the checkpoint, the changed route refunded once and a rollback retained receipts. Fixed the crafted-gear profit loop, admission capacity and wallet overflow. Sixty accelerated runs cleared Red and 14,000 seeded payouts respected rank guarantees. ADB listed zero devices. Hardware acceptance and pacing are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance)
 
 **2027-01-01 · Solo P6** · `Build-Verified` · Separate offline campaign APK 18 with five verified documents. The standard APK matched GitHub v1.0.17 after the build. `Unit-Tested` · 536 Flutter tests, four targeted campaign cases with the build flag, 68 Builder cases and 84 delivery parity cases. Arabic and English title, interruption, checkpoint, single refund and rollback passed. ADB listed zero devices. Hardware acceptance and tuning are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance)
 

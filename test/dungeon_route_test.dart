@@ -157,6 +157,34 @@ void main() {
     expect(jsonDecode(SaveStore.load()!)['dungeonRun'], isNull);
   });
 
+  test('an older full backpack can free space at the exit without replaying the boss', () {
+    final sim = start().sim;
+    for (final id in ['collapsed_tunnel', 'guard_room', 'firepit', 'warchief']) {
+      final point = sim.sceneMap.spawnPoints[id]!;
+      sim.playerX = point.x;
+      sim.playerY = point.y;
+      sim.tick(0.05);
+      sim.debugClearWave();
+      sim.tick(0.05);
+    }
+    final exit = sim.sceneMap.spawnPoints['exit']!;
+    expect(sim.routeTarget, exit);
+    sim.inventory.addAll(List.filled(99999, sim.equipped.values.first));
+    sim.playerX = exit.x;
+    sim.playerY = exit.y;
+    sim.tick(0.05);
+    expect(sim.phase, GamePhase.inDungeon);
+    expect(sim.seenStoryIds, isNot(contains('exit.ridge_hollow')));
+    expect(sim.economy.totalGatesCleared, 0);
+    expect(sim.lastRunLoot, isEmpty);
+    sim.inventory.removeLast();
+    sim.tick(0.05);
+    expect(sim.phase, GamePhase.hub);
+    expect(sim.inventory.length, 100000);
+    expect(sim.economy.totalGatesCleared, 1);
+    expect(sim.lastRunLoot, hasLength(2));
+  });
+
   for (final change in ['world', 'engine', 'missing origin']) {
     test('paid patrol refunds once after changing $change', () async {
       start();
