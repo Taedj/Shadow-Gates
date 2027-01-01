@@ -351,14 +351,20 @@ class CapabilityRegistry {
     CapabilityField(
       id: 'encounter.camps', path: 'camps.<id>', type: 'encounter',
       defaultValue: {}, support: CapabilitySupport.live, minBuild: '1.0.16+17',
-      helpEn: 'Bind packs and a captain to Scene spawns. Link a camp to a quest to track clues and first clear.',
-      helpAr: 'اربط المجموعات والقائد بنقاط ظهور المشهد. اربط المعسكر بمهمة لتتبع الأدلة وأول انتصار.',
+      helpEn: 'Bind packs and the camp center to Scene spawns. Link a quest to track clues and first clear.',
+      helpAr: 'اربط المجموعات ومركز المعسكر بنقاط المشهد. اربط مهمة لتتبع الأدلة وأول انتصار.',
+    ),
+    CapabilityField(
+      id: 'camp.captainEnabled', path: 'camps.<id>.captainEnabled', type: 'boolean',
+      defaultValue: true, support: CapabilitySupport.live, minBuild: '1.0.20+21',
+      helpEn: 'Choose No captain to clear the camp after the final pack and reinforcements.',
+      helpAr: 'اختر بلا قائد لتطهير المعسكر بعد هزيمة آخر مجموعة والتعزيزات.',
     ),
     CapabilityField(
       id: 'quest.campId', path: 'quests[].campId', type: 'string',
       defaultValue: '', support: CapabilitySupport.live, minBuild: '1.0.16+17',
-      helpEn: 'Choose an active camp. The quest counts unique clues and the captain, even before meeting the scout.',
-      helpAr: 'اختر معسكرًا نشطًا. تُحتسب الأدلة المختلفة والقائد حتى قبل لقاء الكشاف.',
+      helpEn: 'Choose an active camp. The quest counts unique clues and clearing the camp, even before meeting the scout.',
+      helpAr: 'اختر معسكرًا نشطًا. تُحتسب الأدلة المختلفة وتطهير المعسكر حتى قبل لقاء الكشاف.',
     ),
     CapabilityField(
       id: 'quest.gateRank', path: 'quests[].gateRank', type: 'enum',

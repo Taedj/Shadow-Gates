@@ -11,7 +11,21 @@ class _CampRun {
   bool engaged = false;
   bool alarmSilenced = false;
   bool alarmRaised = false;
+  bool cleared = false;
   EnemyEntity? captain;
+  final wanderTargets = <String, Vec2>{};
+  final idleTimers = <String, double>{};
+  final formationOffsets = <String, Vec2>{};
+
+  int get reinforcements => pack == 0 && alarmRaised ? def.reinforcements : 0;
+
+  bool isLastGuard(int spawned) {
+    final encounter = def.encounter;
+    if (encounter.bossId != null || pack != encounter.waves.length - 1) {
+      return false;
+    }
+    return spawned == encounter.waves[pack].guardCount + reinforcements;
+  }
 }
 
 extension _CampCombat on GameSimulation {
@@ -74,12 +88,14 @@ extension _CampCombat on GameSimulation {
   }
 
   void _recordCampClear(_CampRun run) {
+    run.cleared = true;
     final camp = run.def;
     _waitForExit.add(camp.id);
     _campRespawns[camp.id] =
         (_clock().millisecondsSinceEpoch / 1000).ceil() + camp.respawnSeconds;
     final first = seenStoryIds.add('camp.${camp.id}');
-    _banner(AppLocale.t(first ? 'camp_badge' : 'camp_cleared'));
+    final defeatedCaptain = run.captain != null;
+    _banner(AppLocale.t(first && defeatedCaptain ? 'camp_badge' : 'camp_cleared'));
   }
 
   void _checkCampSites(EngineConfig config) {
@@ -157,7 +173,7 @@ extension _CampCombat on GameSimulation {
     if (shadows.isNotEmpty) _updateShadows(dt);
     if (_camp?.engaged == true) _updateEnemies(dt);
     _updateProjectiles(dt);
-    if (_camp?.captain != null && enemies.isEmpty) {
+    if (_camp?.cleared == true && enemies.isEmpty) {
       _endCamp();
     }
     if (playerHp <= 0) {
@@ -178,7 +194,7 @@ extension _CampCombat on GameSimulation {
   void _advanceCamp(_CampRun run, double dt) {
     final camp = run.def;
     final spawns = _overworldMap.spawnPoints;
-    if (run.captain != null && enemies.isEmpty) {
+    if (run.cleared && enemies.isEmpty) {
       _endCamp();
       return;
     }
@@ -191,9 +207,17 @@ extension _CampCombat on GameSimulation {
     }
     _fillAuthoredWave();
     if (enemies.isEmpty) {
+      // A removed actor without a kill must never grant a clear.
+      if (run.pack == camp.encounter.waves.length - 1) {
+        _endCamp();
+        return;
+      }
       run.pack++;
       run.engaged = false;
       run.returning = false;
+      run.wanderTargets.clear();
+      run.idleTimers.clear();
+      run.formationOffsets.clear();
       if (autoBattleEnabled && !_manualMoveHeld) _stopMovement();
       _spawnCursor = 0;
       _fillAuthoredWave();
@@ -208,19 +232,74 @@ extension _CampCombat on GameSimulation {
       _fillAuthoredWave();
       return;
     }
+    final campCenter = spawns[camp.spawnId]!;
     final patrol = camp.patrols[run.pack];
-    if (patrol == null || run.captain != null) return;
-    final destination =
-        spawns[run.returning ? camp.packSpawns[run.pack] : patrol]!;
-    for (final e in enemies) {
-      final distance = _dist(e.x, e.y, destination.x, destination.y);
-      if (distance < 0.35) {
-        run.returning = !run.returning;
-        break;
+    if (patrol != null && run.captain == null) {
+      final destination =
+          spawns[run.returning ? camp.packSpawns[run.pack] : patrol]!;
+      var reached = false;
+      for (final e in enemies) {
+        final offset = run.formationOffsets[e.id] ?? const Vec2(0, 0);
+        final tx = destination.x + offset.x;
+        final ty = destination.y + offset.y;
+        final distance = _dist(e.x, e.y, tx, ty);
+        if (distance < 0.45) {
+          reached = true;
+          e.isMoving = false;
+          continue;
+        }
+        e.facingX = (tx - e.x) / distance;
+        e.facingY = (ty - e.y) / distance;
+        final step = min(distance, e.speed * dt);
+        final next = _resolveActor(
+          e.x,
+          e.y,
+          e.x + step * e.facingX,
+          e.y + step * e.facingY,
+          e.radius,
+        );
+        e.x = next.x;
+        e.y = next.y;
+        e.isMoving = true;
+        e.animPhase += dt * 6.4;
       }
-      e.facingX = (destination.x - e.x) / distance;
-      e.facingY = (destination.y - e.y) / distance;
-      final step = min(distance, e.speed * dt);
+      if (reached) run.returning = !run.returning;
+      _separateUnengagedCampEnemies();
+      return;
+    }
+    _wanderCampEnemies(run, Vec2(campCenter.x, campCenter.y), dt);
+    _separateUnengagedCampEnemies();
+  }
+
+  void _wanderCampEnemies(_CampRun run, Vec2 campCenter, double dt) {
+    final wanderRadius = max(1.8, run.def.radius * 0.85);
+    for (final e in enemies) {
+      final idle = run.idleTimers[e.id] ?? 0;
+      if (idle > 0) {
+        run.idleTimers[e.id] = idle - dt;
+        e.isMoving = false;
+        e.animPhase += dt * 1.4;
+        continue;
+      }
+      var target = run.wanderTargets[e.id];
+      if (target == null || _dist(e.x, e.y, target.x, target.y) < 0.35) {
+        target = _pickCampWanderPoint(campCenter, wanderRadius, e.x, e.y);
+        run.wanderTargets[e.id] = target;
+        // Pause briefly before starting the next stroll so packs feel alive.
+        if (idle < 0) {
+          run.idleTimers[e.id] = 0.0;
+        }
+      }
+      final distance = _dist(e.x, e.y, target.x, target.y);
+      if (distance < 0.35) {
+        e.isMoving = false;
+        run.wanderTargets.remove(e.id);
+        run.idleTimers[e.id] = 1.0 + _rng.nextDouble() * 2.2;
+        continue;
+      }
+      e.facingX = (target.x - e.x) / distance;
+      e.facingY = (target.y - e.y) / distance;
+      final step = min(distance, e.speed * 0.55 * dt);
       final next = _resolveActor(
         e.x,
         e.y,
@@ -228,10 +307,62 @@ extension _CampCombat on GameSimulation {
         e.y + step * e.facingY,
         e.radius,
       );
-      e.x = next.x;
-      e.y = next.y;
-      e.isMoving = true;
-      e.animPhase += dt * 6.4;
+      if (_dist(next.x, next.y, e.x, e.y) < step * 0.25) {
+        // Blocked by terrain/edge: pause and pick a new wander point next.
+        e.isMoving = false;
+        run.wanderTargets.remove(e.id);
+        run.idleTimers[e.id] = 0.8 + _rng.nextDouble() * 1.4;
+      } else {
+        e.x = next.x;
+        e.y = next.y;
+        e.isMoving = true;
+        e.animPhase += dt * 4.2;
+      }
+    }
+  }
+
+  Vec2 _pickCampWanderPoint(
+    Vec2 center,
+    double maxRadius,
+    double fromX,
+    double fromY,
+  ) {
+    for (var attempt = 0; attempt < 10; attempt++) {
+      final angle = _rng.nextDouble() * pi * 2;
+      final dist = maxRadius * (0.2 + 0.8 * sqrt(_rng.nextDouble()));
+      final cx = center.x + cos(angle) * dist;
+      final cy = center.y + sin(angle) * dist;
+      if (_clearShot(fromX, fromY, cx, cy)) return Vec2(cx, cy);
+    }
+    return center;
+  }
+
+  void _separateUnengagedCampEnemies() {
+    for (var i = 0; i < enemies.length; i++) {
+      final a = enemies[i];
+      for (var j = i + 1; j < enemies.length; j++) {
+        final b = enemies[j];
+        var dx = b.x - a.x;
+        var dy = b.y - a.y;
+        var d = sqrt(dx * dx + dy * dy);
+        final minDist = max(1.15, (a.radius + b.radius) * 1.35);
+        if (d >= minDist) continue;
+        if (d < 0.001) {
+          final angle = (i * 2.39996 + j * 0.7) % (pi * 2);
+          dx = cos(angle);
+          dy = sin(angle);
+          d = 1.0;
+        }
+        final push = (minDist - d) * 0.5;
+        final nx = dx / d;
+        final ny = dy / d;
+        final nextA = _resolveActor(a.x, a.y, a.x - nx * push, a.y - ny * push, a.radius);
+        final nextB = _resolveActor(b.x, b.y, b.x + nx * push, b.y + ny * push, b.radius);
+        a.x = nextA.x;
+        a.y = nextA.y;
+        b.x = nextB.x;
+        b.y = nextB.y;
+      }
     }
   }
 
@@ -243,18 +374,50 @@ extension _CampCombat on GameSimulation {
     required bool captain,
   }) {
     final camp = run.def;
-    final spawn = _overworldMap
-        .spawnPoints[captain ? camp.spawnId : camp.packSpawns[run.pack]]!;
+    final spawns = _overworldMap.spawnPoints;
+    final center = spawns[camp.spawnId]!;
+    final anchor = spawns[captain ? camp.spawnId : camp.packSpawns[run.pack]]!;
+    var sx = anchor.x;
+    var sy = anchor.y;
+    final hasOtherPackEnemy = !captain && enemies.isNotEmpty;
+    if (hasOtherPackEnemy) {
+      final spreadRadius = min(max(1.4, camp.radius * 0.45), 4.5);
+      for (var attempt = 0; attempt < 12; attempt++) {
+        final angle = _rng.nextDouble() * pi * 2;
+        final dist = spreadRadius * (0.25 + 0.75 * sqrt(_rng.nextDouble()));
+        final cx = anchor.x + cos(angle) * dist;
+        final cy = anchor.y + sin(angle) * dist;
+        if (_dist(cx, cy, center.x, center.y) > camp.radius * 0.9) continue;
+        if (!_clearShot(anchor.x, anchor.y, cx, cy)) continue;
+        if (enemies.any((e) => _dist(e.x, e.y, cx, cy) < 1.25)) continue;
+        sx = cx;
+        sy = cy;
+        break;
+      }
+    }
     _spawnEnemy(
       kind,
-      spawn.x,
-      spawn.y,
+      sx,
+      sy,
       camp.rank.difficulty,
       tier: tier,
       prefab: prefab,
     );
+    final spawned = enemies.last;
+    if (!captain) {
+      // Only offset patrol formation when multiple guards share the route.
+      // Use deterministic per-enemy hashing so combat RNG stays untouched.
+      final seed = spawned.id.hashCode & 0x7fffffff;
+      if (hasOtherPackEnemy) {
+        final fAngle = (seed % 360) * pi / 180;
+        final fDist = 0.6 + ((seed >> 9) % 100) / 100 * 1.1;
+        run.formationOffsets[spawned.id] =
+            Vec2(cos(fAngle) * fDist, sin(fAngle) * fDist);
+      }
+      run.idleTimers[spawned.id] = ((seed >> 16) % 180) / 100;
+    }
     if (captain) {
-      run.captain = enemies.last;
+      run.captain = spawned;
       _banner(AppLocale.t('camp_captain'));
     }
   }

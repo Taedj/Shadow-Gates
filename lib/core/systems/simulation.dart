@@ -1459,16 +1459,17 @@ class GameSimulation {
     final wave = encounter.waves[waveIndex];
     final regular = wave.enemyIds.length;
     final mini = wave.miniBossId;
-    final last = !inMappedGate && waveIndex == encounter.waves.length - 1;
-    final reinforcements = camp != null && camp.pack == 0 && camp.alarmRaised
-        ? camp.def.reinforcements : 0;
-    final guards = regular + (mini == null ? 0 : 1) + reinforcements;
-    final count = guards + (last ? 1 : 0);
+    final addsBoss = encounter.bossId != null &&
+        !inMappedGate &&
+        waveIndex == encounter.waves.length - 1;
+    final reinforcements = camp?.reinforcements ?? 0;
+    final guards = wave.guardCount + reinforcements;
+    final count = guards + (addsBoss ? 1 : 0);
     while (enemies.length < wave.maxAlive && _spawnCursor < count) {
       if (camp != null && _spawnCursor == guards && enemies.isNotEmpty) return;
       final i = _spawnCursor++;
       if (_route?.save.defeated.contains(i) == true) continue;
-      final boss = last && i == count - 1;
+      final boss = addsBoss && i == count - 1;
       final String id;
       final EnemyTier tier;
       if (boss) {
@@ -2354,7 +2355,11 @@ class GameSimulation {
         ),
       );
     }
-    if (_camp?.captain == e) _recordCampClear(_camp!);
+    final camp = _camp;
+    if (camp != null &&
+        (camp.captain == e || (enemies.isEmpty && camp.isLastGuard(_spawnCursor)))) {
+      _recordCampClear(camp);
+    }
   }
 
   void _tryArise() {

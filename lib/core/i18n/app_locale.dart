@@ -69,7 +69,7 @@ class AppLocale {
     'app_title': 'SHADOW GATES',
     'app_subtitle': 'Awaken. Conquer. Arise.',
     'tap_to_awaken': 'TAP TO AWAKEN',
-    'alpha_badge': 'v1.0.19 Alpha • Android',
+    'alpha_badge': 'v1.0.20 Alpha • Android',
     'server_badge': 'Server: Local (Future Online Ready)',
     'debug_tip': 'Tap the Debug icon in-game to inspect hitboxes and test encounters',
 
@@ -609,7 +609,7 @@ class AppLocale {
     'app_title': 'بوابات الظل',
     'app_subtitle': 'استيقظ. اهزم. انهض.',
     'tap_to_awaken': 'اضغط للاستيقاظ',
-    'alpha_badge': 'نسخة 1.0.19 • أندرويد',
+    'alpha_badge': 'نسخة 1.0.20 • أندرويد',
     'server_badge': 'الخادم: محلي (جاهز للأونلاين)',
     'debug_tip': 'اضغط أيقونة المطور داخل اللعبة لفتح أدوات الاختبار ومعاينة الضربات',
 

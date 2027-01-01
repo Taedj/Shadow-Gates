@@ -13,6 +13,8 @@ class EncounterWaveDef {
   final int eliteCount;
   final String? miniBossId;
 
+  int get guardCount => enemyIds.length + (miniBossId == null ? 0 : 1);
+
   void validate(String encounterId, int waveIndex) {
     if (enemyIds.isEmpty) {
       throw FormatException('$encounterId wave $waveIndex has no enemies.');

@@ -151,6 +151,10 @@ let selectedWaveGate = 'e';
 let selectedTowerBand = null;
 let towerPreviewFloor = 1;
 let selectedCampId = null;
+let guidedEncounterOpen = false;
+let guidedEncounterType = 'camp'; // 'camp' | 'dungeon'
+let guidedEncounterPreset = '0'; // '' (blank) | index in encounterExamples
+let guidedEncounterReturn = null; // {type, id, rank, mapId}
 let selectedStoryTab = 'messages'; // 'messages' | 'quests'
 let selectedMessageIdx = 0;
 let selectedQuestIdx = 0;
@@ -274,7 +278,7 @@ function effectivePrefab(prefabs, id) {
 }
 const questMetrics = {
   reportDungeon: ['Report dungeon to scout · 17+', 'إبلاغ الكشّاف بعد الزنزانة · 17+'],
-  clearCamp: ['Camp clues and captain · 17+', 'أدلة المعسكر وقائده · 17+'],
+  clearCamp: ['Camp clues and clear · 17+', 'أدلة المعسكر وتطهيره · 17+'],
   clearGateRank: ['Clear Gates by rank · 17+', 'إنهاء بوابات حسب الرتبة · 17+'],
   gatherNodes: ['Gather nodes', 'جمع الموارد'], slayEnemies: ['Defeat enemies', 'هزيمة الأعداء'],
   clearGates: ['Clear Gates', 'إنهاء البوابات'], spendStats: ['Spend stat points', 'إنفاق نقاط السمات'],
@@ -625,6 +629,7 @@ function validateEngineDraft(data, scenes = typeof maps === 'undefined' ? null :
     const extra = camp.reinforcements ?? 2;
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > 86400 ||
         !Number.isInteger(extra) || extra < 1 || extra > 6 ||
+        (Object.hasOwn(camp, 'captainEnabled') && typeof camp.captainEnabled !== 'boolean') ||
         (camp.scoutId != null && !npcs.some(([npc]) => npc === camp.scoutId))) {
       throw Error(tr('Check camp settings · ', 'راجع إعدادات المعسكر · ') + id);
     }
@@ -696,6 +701,7 @@ function refreshEngineStudio() {
   qPanel.hidden = mode !== 'quests';
   eTree.hidden = !active;
   $('play-sim-btn').hidden = mode !== 'prefabs';
+  renderEncounterReturnBar();
 
   if (!active) return;
   renderEngineSidebar();
@@ -1057,7 +1063,7 @@ function campControls(camp) {
     </div><div class="eng-grid">
     <label>${tr('Combat map', 'خريطة القتال')}<select data-camp="mapId">
       ${campOptions(Object.keys(maps).filter(id => !maps[id].dungeon), camp.mapId, tr('Choose map', 'اختر خريطة'))}</select></label>
-    <label>${tr('Captain spawn', 'نقطة القائد')}<select data-camp="spawnId">
+    <label>${camp.captainEnabled === false ? tr('Camp center', 'مركز المعسكر') : tr('Captain spawn', 'نقطة القائد')}<select data-camp="spawnId">
       ${campOptions(spawns, camp.spawnId, tr('Choose spawn', 'اختر نقطة'))}</select></label>
     <label>${tr('Rank', 'الرتبة')}<select data-camp="rank">
       ${campOptions(Object.keys(DEFAULT_CATALOG.gates), camp.rank ?? 'e')}</select></label>
@@ -1088,9 +1094,9 @@ function previewCamp(id, camp) {
   });
   $('camp-preview').textContent = [
     tr('Route preview', 'معاينة المسار'), error,
-    packs.concat(camp.bossId ?? 'boss').join(' → '),
+    packs.concat(camp.captainEnabled === false ? tr('Camp clear', 'تطهير المعسكر') : camp.bossId ?? 'boss').join(' → '),
     camp.alarmId && tr('Alarm +', 'الإنذار +') + (camp.reinforcements ?? 2) + tr(' / silent +0', ' / صامت +0'),
-    (camp.clues?.length ?? 0) + tr(' clues + captain', ' أدلة + القائد')
+    (camp.clues?.length ?? 0) + tr(' clues + camp clear', ' أدلة + تطهير المعسكر')
   ].filter(Boolean).join(' · ');
 }
 
@@ -1574,14 +1580,269 @@ function encounterOptions(choices, selected) {
     `<option value="${htmlText(id)}" ${id === selected ? 'selected' : ''}>${htmlText(label)}</option>`).join('');
 }
 
+function renderEncounterReturnBar() {
+  const bar = $('encounter-return-bar');
+  if (!bar) return;
+  if (!guidedEncounterReturn || mode !== 'scene') {
+    bar.hidden = true;
+    return;
+  }
+  const ret = guidedEncounterReturn;
+  const label = ret.type === 'camp'
+    ? tr('Camp · ', 'معسكر · ') + ret.id
+    : tr('Dungeon · Gate ', 'زنزانة · البوابة ') + ret.rank.toUpperCase();
+  const hint = ret.type === 'camp'
+    ? tr('Place a camp center and optional pack, patrol and alarm points.',
+      'ضع مركز المعسكر وأضف نقاط المجموعة والدورية والجرس عند الحاجة.')
+    : tr('Place clear spawns for entrance, room_1+, checkpoint, boss and exit.',
+      'ضع نقاطًا سالكة للمدخل والغرف ونقطة الحفظ والزعيم والمخرج.');
+  bar.hidden = false;
+  bar.innerHTML = `<span class="mono-note"><strong>${htmlText(label)}</strong> · ${htmlText(hint)}</span>
+    <button type="button" id="encounter-return-btn" class="primary">${tr('← Return to encounter', '← العودة للمواجهة')}</button>
+    <button type="button" id="encounter-dismiss-btn">${tr('Dismiss', 'إخفاء')}</button>`;
+  $('encounter-return-btn').onclick = () => {
+    if (ret.type === 'camp' && engineData.camps?.[ret.id]) {
+      selectedCampId = ret.id;
+    } else {
+      selectedCampId = null;
+      selectedWaveGate = ret.rank;
+    }
+    guidedEncounterOpen = true;
+    mode = 'waves';
+    if (typeof refresh === 'function') refresh();
+    else refreshEngineStudio();
+  };
+  $('encounter-dismiss-btn').onclick = () => {
+    guidedEncounterReturn = null;
+    renderEncounterReturnBar();
+  };
+}
+
+function goToSceneForEncounter(type, targetMapId) {
+  if (!targetMapId || !maps[targetMapId]) {
+    return studioMessage(tr('Choose or create a map first.', 'اختر أو أنشئ خريطة أولًا.'), true);
+  }
+  guidedEncounterReturn = {
+    type,
+    id: type === 'camp' ? selectedCampId : selectedWaveGate,
+    rank: selectedWaveGate,
+    mapId: targetMapId
+  };
+  mapId = targetMapId;
+  selected = Object.keys(maps[targetMapId].spawns ?? {})[0] ?? Object.keys(maps[targetMapId].objects ?? {})[0];
+  mode = 'scene';
+  if (typeof resetView === 'function') resetView();
+  if (typeof refresh === 'function') refresh();
+  else refreshEngineStudio();
+}
+
+function renderGuidedEncounter(host, camp, gate) {
+  if (!host) return;
+  host.replaceChildren();
+  const isCamp = guidedEncounterType === 'camp';
+  const activeCamp = camp || null;
+  const noCaptain = activeCamp?.captainEnabled === false;
+  const activeDungeon = !camp && gate?.dungeon ? gate : null;
+  const targetRank = camp ? (camp.rank ?? 'e') : selectedWaveGate;
+  const selectedMapId = camp ? camp.mapId : (gate?.dungeon?.mapId || '');
+  const enabledFlag = camp ? camp.enabled === true : gate?.enabled === true;
+
+  const panel = document.createElement('details');
+  panel.className = 'eng-card guided-panel';
+  panel.open = guidedEncounterOpen;
+  panel.ontoggle = () => { guidedEncounterOpen = panel.open; };
+
+  const presetOptions = [
+    `<option value="" ${guidedEncounterPreset === '' ? 'selected' : ''}>${tr('Blank starting draft', 'مسودة فارغة')}</option>`,
+    ...encounterExamples.map((ex, i) =>
+      `<option value="${i}" ${guidedEncounterPreset === String(i) ? 'selected' : ''}>${htmlText(tr(...ex.name))}</option>`)
+  ].join('');
+
+  const presetObj = guidedEncounterPreset === '' ? null : encounterExamples[Number(guidedEncounterPreset)];
+  const presetPreview = presetObj
+    ? tr(...presetObj.help) + ' · ' + presetObj.enemies.map(e => `${e.id} ×${e.count}`).join(' · ') +
+      ' · ' + tr('Max Alive ', 'الحد الأقصى ') + presetObj.maxAlive
+    : tr('Start with an empty encounter draft and add enemies manually below.',
+      'ابدأ بمسودة مواجهة فارغة وأضف الأعداء يدويًا بالأسفل.');
+
+  const checks = [];
+  let nextAction = '';
+  let validationError = '';
+  if (isCamp) {
+    if (!activeCamp) {
+      checks.push(['todo', tr('Create or select a camp draft.', 'أنشئ أو اختر مسودة معسكر.')]);
+      nextAction = tr('Click "Create camp draft" in Step 1.', 'اضغط "إنشاء مسودة معسكر" في الخطوة 1.');
+    } else {
+      const m = maps[activeCamp.mapId];
+      const sp = m?.spawns ?? {};
+      checks.push([m && !m.dungeon ? 'ok' : 'todo', tr('Combat map: ', 'خريطة القتال: ') + (activeCamp.mapId || '—')]);
+      const centerLabel = noCaptain ? tr('Camp center: ', 'مركز المعسكر: ') : tr('Captain spawn: ', 'نقطة القائد: ');
+      checks.push([sp[activeCamp.spawnId] ? 'ok' : 'todo', centerLabel + (activeCamp.spawnId || tr('missing', 'غير محددة'))]);
+      const packCount = (activeCamp.waves ?? []).length;
+      const hasPatrol = (activeCamp.waves ?? []).some(w => w.patrolId && sp[w.patrolId]);
+      checks.push([packCount ? 'ok' : 'todo', tr('Enemy packs: ', 'مجموعات الأعداء: ') + packCount]);
+      checks.push([hasPatrol ? 'ok' : 'opt', tr('Optional patrol & alarm: ', 'الدورية والإنذار (اختياري): ') +
+        (hasPatrol ? tr('patrol set', 'دورية محددة') : tr('none', 'لا يوجد')) + ' · ' +
+        (activeCamp.alarmId && sp[activeCamp.alarmId] ? tr('alarm set', 'إنذار محدد') : tr('no alarm', 'بلا إنذار'))]);
+      validationError = campLocationError({[selectedCampId]: {...activeCamp, enabled: true}}, maps);
+      if (!m || m.dungeon) nextAction = tr('Pick a non-dungeon combat map.', 'اختر خريطة قتال غير زنزانة.');
+      else if (!sp[activeCamp.spawnId]) nextAction = noCaptain
+        ? tr('Place and pick the Camp center.', 'ضع واختر مركز المعسكر.')
+        : tr('Place and pick the Captain spawn.', 'ضع واختر نقطة القائد.');
+      else if (!packCount) nextAction = tr('Add at least one enemy pack below.', 'أضف مجموعة أعداء واحدة على الأقل بالأسفل.');
+      else if (validationError) nextAction = validationError;
+      else nextAction = tr('Review the packs and camp settings, then enable or export.', 'راجع المجموعات وإعدادات المعسكر ثم فعّل أو صدّر.');
+    }
+  } else {
+    const d = gate?.dungeon;
+    const m = d ? maps[d.mapId] : null;
+    const sp = m?.spawns ?? {};
+    const ent = gate?.entrance;
+    const entOk = !!(ent && maps[ent.mapId]?.spawns?.[ent.spawnId]);
+    checks.push([entOk ? 'ok' : 'todo', tr('Outdoor entrance: ', 'المدخل الخارجي: ') +
+      (ent ? `${ent.mapId}/${ent.spawnId}` : tr('missing', 'غير محدد'))]);
+    checks.push([m && m.dungeon ? 'ok' : 'todo', tr('Dungeon map: ', 'خريطة الزنزانة: ') + (d?.mapId || tr('not linked', 'غير مرتبطة'))]);
+    const roomIds = (gate?.waves ?? []).map(w => w.spawnId).filter(id => id && sp[id]);
+    const distinctRooms = new Set(roomIds).size;
+    checks.push([distinctRooms && distinctRooms === (gate?.waves ?? []).length ? 'ok' : 'todo',
+      tr('Distinct room spawns: ', 'نقاط الغرف المميزة: ') + distinctRooms + '/' + (gate?.waves?.length ?? 0)]);
+    checks.push([d && sp[d.checkpointId] ? 'ok' : 'todo', tr('Checkpoint: ', 'نقطة الحفظ: ') + (d?.checkpointId || '—')]);
+    checks.push([d && sp[d.bossSpawnId] ? 'ok' : 'todo', tr('Boss spawn: ', 'نقطة الزعيم: ') + (d?.bossSpawnId || '—')]);
+    checks.push([d && sp[d.exitId] ? 'ok' : 'todo', tr('Exit: ', 'المخرج: ') + (d?.exitId || '—')]);
+    if (d) {
+      validationError = dungeonError({...engineData, waves: {...engineData.waves,
+        [selectedWaveGate]: {...gate, enabled: true}}}, maps);
+    }
+    if (!entOk) nextAction = tr('Choose an outdoor entrance spawn (#wave-entrance).', 'اختر نقطة مدخل خارجي (#wave-entrance).');
+    else if (!d || !m?.dungeon) nextAction = tr('Link a dungeon map (#dungeon-map) or create one in Scene.', 'اربط خريطة زنزانة (#dungeon-map) أو أنشئ واحدة في المشهد.');
+    else if (!sp[d.checkpointId] || !sp[d.bossSpawnId] || !sp[d.exitId]) nextAction = tr('Set checkpoint, boss, and exit spawns.', 'حدد نقاط الحفظ والزعيم والمخرج.');
+    else if (!(gate?.waves?.length)) nextAction = tr('Add at least one room wave below.', 'أضف موجة غرفة واحدة على الأقل بالأسفل.');
+    else if (validationError) nextAction = validationError;
+    else nextAction = tr('Ready: validate matching world + engine bundle before enabling.', 'جاهز: تحقق من حزمة العالم والمحرك قبل التفعيل.');
+  }
+
+  panel.innerHTML = `
+    <summary>${tr('Guided encounter authoring · Camp & Walkable dungeon', 'الإعداد الموجّه للمواجهة · معسكر أو زنزانة')}</summary>
+    <div class="guided-steps">
+      <div class="guided-step">
+        <h4>1. ${tr('Choose encounter', 'اختيار المواجهة')}</h4>
+        <div class="guided-row">
+          <button type="button" id="guided-type-camp" aria-pressed="${isCamp}">${tr('Camp', 'معسكر')}</button>
+          <button type="button" id="guided-type-dungeon" aria-pressed="${!isCamp}">${tr('Walkable dungeon', 'زنزانة قابلة للمشي')}</button>
+        </div>
+        <label>${tr('Starting preset', 'نموذج البداية')}
+          <select id="guided-preset">${presetOptions}</select>
+        </label>
+        <p class="mono-note" id="guided-preset-preview">${htmlText(presetPreview)}</p>
+        <div class="guided-row">
+          <button type="button" id="guided-shuffle">${tr('Preview random example', 'معاينة مثال عشوائي')}</button>
+          <button type="button" id="guided-create" class="primary">${isCamp
+            ? tr('Create camp draft', 'إنشاء مسودة معسكر')
+            : tr('Apply preset to Gate', 'تطبيق النموذج على البوابة')}</button>
+        </div>
+        <div class="guided-row">
+          <span class="guided-badge">${tr('Map', 'الخريطة')}: ${htmlText(selectedMapId || '—')}</span>
+          <span class="guided-badge">${tr('Rank', 'الرتبة')}: ${htmlText(String(targetRank).toUpperCase())}</span>
+          <span class="guided-badge ${enabledFlag ? 'on' : 'off'}">${enabledFlag ? tr('Enabled', 'مفعّل') : tr('Disabled draft', 'مسودة غير مفعّلة')}</span>
+        </div>
+      </div>
+      <div class="guided-step">
+        <h4>2. ${tr('Place positions in Scene', 'تحديد المواضع في المشهد')}</h4>
+        <ul class="guided-checklist">
+          ${checks.map(([cls, text]) => `<li class="${cls}">${cls === 'ok' ? '✓' : cls === 'opt' ? '·' : '○'} ${htmlText(text)}</li>`).join('')}
+        </ul>
+        <div class="guided-row">
+          <button type="button" id="guided-open-scene" ${selectedMapId && maps[selectedMapId] ? '' : 'disabled'}>${isCamp
+            ? tr('Open map in Scene', 'فتح الخريطة في المشهد')
+            : tr('Open dungeon in Scene', 'فتح الزنزانة في المشهد')}</button>
+          ${!isCamp && gate?.entrance?.mapId && maps[gate.entrance.mapId]
+            ? `<button type="button" id="guided-open-entrance">${tr('Open entrance map', 'فتح خريطة المدخل')}</button>` : ''}
+        </div>
+      </div>
+      <div class="guided-step">
+        <h4>3. ${tr('Choose enemies & boss', 'اختيار الأعداء والزعيم')}</h4>
+        <p class="mono-note">${tr('Boss / Captain:', 'الزعيم / القائد:')} <strong>${noCaptain ? tr('No captain', 'بلا قائد') : htmlText(gate?.bossId ?? (isCamp ? 'boss' : 'enemy.boss'))}</strong> ·
+          ${tr('Waves / Packs:', 'الموجات / المجموعات:')} <strong>${gate?.waves?.length ?? 0}</strong></p>
+        <p>${noCaptain ? tr('Clear every pack to finish this camp.', 'اهزم كل المجموعات لتطهير المعسكر.')
+          : tr('Use the Boss/Captain and Monster selectors below. Preview shuffle never edits your draft.',
+            'استخدم قوائم الزعيم والوحوش بالأسفل. معاينة المثال العشوائي لا تعدّل مسودتك.')}</p>
+        <p class="mono-note"><strong>${tr('Next:', 'التالي:')}</strong> ${htmlText(nextAction)}</p>
+      </div>
+      <div class="guided-step">
+        <h4>4. ${tr('Preview & validate', 'المعاينة والتحقق')}</h4>
+        <p class="${validationError ? 'guided-error' : 'guided-ok'}">${validationError
+          ? htmlText(validationError)
+          : tr('No location conflicts detected. Review route preview below before enabling or exporting.',
+            'لا توجد تعارضات في المواقع. راجع معاينة المسار بالأسفل قبل التفعيل أو التصدير.')}</p>
+        <p class="mono-note">${noCaptain ? tr('No captain requires Android build 21+.', 'يتطلب خيار بلا قائد بناء أندرويد 21 فأحدث.')
+          : tr('Minimum target: Build 17+ (18+ for field trials). Publishing remains an explicit action.',
+            'الحد الأدنى للهدف: البناء 17+ (18+ للاختبارات الميدانية). يبقى النشر إجراءً يدويًا صريحًا.')}</p>
+      </div>
+    </div>`;
+
+  host.append(panel);
+
+  $('guided-type-camp').onclick = () => {
+    guidedEncounterType = 'camp';
+    guidedEncounterOpen = true;
+    renderWavesStudio();
+  };
+  $('guided-type-dungeon').onclick = () => {
+    guidedEncounterType = 'dungeon';
+    guidedEncounterOpen = true;
+    if (selectedCampId) selectedCampId = null;
+    renderWavesStudio();
+  };
+  $('guided-preset').onchange = e => {
+    guidedEncounterPreset = e.target.value;
+    renderWavesStudio();
+  };
+  $('guided-shuffle').onclick = () => {
+    const idx = Math.floor(Math.random() * encounterExamples.length);
+    guidedEncounterPreset = String(idx);
+    renderWavesStudio();
+  };
+  $('guided-create').onclick = () => {
+    const chosen = guidedEncounterPreset === '' ? null : encounterExamples[Number(guidedEncounterPreset)];
+    guidedEncounterOpen = true;
+    if (isCamp) {
+      createCamp(null, chosen);
+      studioMessage(tr('Camp draft created (disabled). Next: place Captain spawn in Scene.',
+        'أُنشئت مسودة معسكر (غير مفعّلة). التالي: ضع نقطة القائد في المشهد.'));
+    } else {
+      const next = structuredClone(engineData.waves[selectedWaveGate] ?? {bossId: 'enemy.boss', bossPhases: [0.5], waves: []});
+      next.enabled = false;
+      if (chosen) next.waves = [...(next.waves ?? []), exampleWave(chosen)];
+      engineData.waves[selectedWaveGate] = next;
+      refreshEngineStudio();
+      studioMessage(chosen
+        ? tr('Preset appended to Gate draft (disabled). Assign a distinct Room spawn before enabling.',
+          'أُضيف النموذج إلى مسودة البوابة (غير مفعّلة). عيّن نقطة غرفة مميزة قبل التفعيل.')
+        : tr('Blank Gate draft ready (disabled). Link an entrance and dungeon map.',
+          'مسودة البوابة الفارغة جاهزة (غير مفعّلة). اربط المدخل وخريطة الزنزانة.'));
+    }
+  };
+  if ($('guided-open-scene')) {
+    $('guided-open-scene').onclick = () => goToSceneForEncounter(isCamp ? 'camp' : 'dungeon', selectedMapId);
+  }
+  if ($('guided-open-entrance')) {
+    $('guided-open-entrance').onclick = () => goToSceneForEncounter('dungeon', gate.entrance.mapId);
+  }
+}
+
 function renderWavesStudio() {
   const wrap = $('waves-editor');
   if (!wrap) return;
   wrap.replaceChildren();
   $('camp-examples').replaceChildren();
   const camp = selectedCampId && engineData.camps?.[selectedCampId];
-  if (!camp && selectedWaveGate === 'tower') return renderTowerStudio(wrap);
+  if (!camp && selectedWaveGate === 'tower') {
+    if ($('guided-encounter')) $('guided-encounter').replaceChildren();
+    return renderTowerStudio(wrap);
+  }
   const gate = camp || engineData.waves[selectedWaveGate] || {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
+  const noCaptain = camp?.captainEnabled === false;
+  renderGuidedEncounter($('guided-encounter'), camp, gate);
   renderExamples($('camp-examples'), ['Camp examples', 'أمثلة المعسكرات'],
     ['Create a disabled camp. Choose a combat map, a captain spawn and optional pack, patrol and bell points. Check Route preview before enabling.',
       'أنشئ معسكرًا غير مفعّل. اختر خريطة قتال ونقطة للقائد، وأضف نقاط المجموعة والدورية والجرس عند الحاجة. راجع معاينة المسار قبل التفعيل.'],
@@ -1599,7 +1860,9 @@ function renderWavesStudio() {
       <h3>${camp ? tr('Camp · ', 'معسكر · ') + htmlText(selectedCampId) :
         tr(`Gate ${selectedWaveGate.toUpperCase()} Encounter`, `مواجهة البوابة ${selectedWaveGate.toUpperCase()}`)}</h3>
       <label><input type="checkbox" id="wave-enabled" ${gate.enabled === true ? 'checked' : ''}>
-        ${camp ? tr('Enable camp · 17+', 'تفعيل المعسكر · 17+') : tr('Use encounter in game · Build 16+', 'تفعيل المواجهة في اللعبة · البناء 16 فأحدث')}</label>
+        ${camp ? tr('Enable camp', 'تفعيل المعسكر') + (noCaptain ? ' · 21+' : ' · 17+') : tr('Use encounter in game · Build 16+', 'تفعيل المواجهة في اللعبة · البناء 16 فأحدث')}</label>
+      ${camp ? `<label><input type="checkbox" id="camp-no-captain" ${noCaptain ? 'checked' : ''}>
+        ${tr('No captain · Android build 21+', 'بلا قائد · بناء أندرويد 21 فأحدث')}</label>` : ''}
       ${!camp ? `<label><input type="checkbox" id="wave-tower" ${gate.tower ? 'checked' : ''}>
         ${tr('Use on Tower floors of this rank', 'استخدام في طوابق البرج من هذه الرتبة')}</label>` : ''}
       ${camp ? campControls(camp) : `<label>${tr('Arena seed · blank for random', 'بذرة الساحة · اتركها فارغة للعشوائية')}
@@ -1615,13 +1878,22 @@ function renderWavesStudio() {
         <output id="wave-cycle"></output>
         <p>${tr('Use a clear spawn away from travel doors. The timer runs while exploring. Set closed to 0 to keep it open.',
           'اختر نقطة خالية بعيدة عن أبواب السفر. يعمل المؤقت أثناء الاستكشاف. أدخل صفرًا للإغلاق ليبقى المدخل مفتوحًا.')}</p>` : ''}`}
+      ${noCaptain ? `<p>${tr('The camp clears after the last pack. Leave Mini-Boss ID empty in each pack for regular monsters only.',
+        'يُطهَّر المعسكر بعد آخر مجموعة. اترك حقل معرّف الزعيم المصغّر فارغًا في كل مجموعة لتضم الوحوش العادية فقط.')}</p>` : `
       <label>${camp ? tr('Captain prefab', 'قالب القائد') : tr('Boss Prefab', 'زعيم البوابة')}
         <select id="wave-boss-id">${encounterOptions(encounterChoices('boss'), gate.bossId ?? (camp ? 'boss' : 'enemy.boss'))}</select></label>
       <label>${tr('Phase HP Ratios', 'عتبات غضب الزعيم')}<input type="text" id="wave-boss-phases" value="${htmlText((gate.bossPhases ?? [0.5]).join(', '))}"></label>
+      `}
     </div>`;
   wrap.append(head);
-  if (camp) bindCamp(camp);
-  else {
+  if (camp) {
+    bindCamp(camp);
+    $('camp-no-captain').onchange = e => {
+      if (e.target.checked) camp.captainEnabled = false;
+      else delete camp.captainEnabled;
+      renderWavesStudio();
+    };
+  } else {
     bindGateOptions(gate);
     renderDungeonControls(wrap, gate);
     renderGateTravel(wrap, gate);
@@ -1630,20 +1902,23 @@ function renderWavesStudio() {
     gate.enabled = e.target.checked;
     saveEncounter();
   };
-  $('wave-boss-id').oninput = e => {
-    gate.bossId = e.target.value;
-    saveEncounter();
-  };
-  $('wave-boss-phases').onchange = e => {
-    const nums = e.target.value.split(',').map(v => Number(v.trim()));
-    if (nums.length > 6 || nums.some((n, i) => !Number.isFinite(n) || n <= 0 || n >= (i ? nums[i - 1] : 1))) {
-      e.target.value = (gate.bossPhases ?? [0.5]).join(', ');
-      return studioMessage(tr('Use 1–6 decreasing ratios between 0 and 1.', 'أدخل من 1 إلى 6 نسب تنازلية بين 0 و1.'), true);
-    }
-    gate.bossPhases = nums;
-    saveEncounter();
-    e.target.value = gate.bossPhases.join(', ');
-  };
+  if (!noCaptain) {
+    $('wave-boss-id').oninput = e => {
+      gate.bossId = e.target.value;
+      saveEncounter();
+      renderGuidedEncounter($('guided-encounter'), camp, gate);
+    };
+    $('wave-boss-phases').onchange = e => {
+      const nums = e.target.value.split(',').map(v => Number(v.trim()));
+      if (nums.length > 6 || nums.some((n, i) => !Number.isFinite(n) || n <= 0 || n >= (i ? nums[i - 1] : 1))) {
+        e.target.value = (gate.bossPhases ?? [0.5]).join(', ');
+        return studioMessage(tr('Use 1–6 decreasing ratios between 0 and 1.', 'أدخل من 1 إلى 6 نسب تنازلية بين 0 و1.'), true);
+      }
+      gate.bossPhases = nums;
+      saveEncounter();
+      e.target.value = gate.bossPhases.join(', ');
+    };
+  }
   if (gate.dungeon && !gate.waves?.length && !gate.enabled && !gate.tower) {
     const points = maps[gate.dungeon.mapId]?.spawns;
     const used = new Set([...dungeonPath(gate), gate.dungeon.rescueId]);
@@ -1757,7 +2032,7 @@ function renderWaveCards(wrap, gate, camp) {
         ${gate.dungeon ? `<label>${tr('Room spawn', 'نقطة الغرفة')}<select data-wi="${idx}" data-wf="spawnId">
           ${campOptions(spawns.filter(id => id !== 'start'), w.spawnId, tr('Choose spawn', 'اختر نقطة'))}</select></label>` : ''}
         ${camp ? `<label>${tr('Pack spawn', 'نقطة المجموعة')}<select data-wi="${idx}" data-wf="spawnId">
-          ${campOptions(spawns, w.spawnId, tr('At captain', 'عند القائد'))}</select></label>
+          ${campOptions(spawns, w.spawnId, tr('At camp center', 'عند مركز المعسكر'))}</select></label>
           <label>${tr('Patrol to', 'وجهة الدورية')}<select data-wi="${idx}" data-wf="patrolId">
           ${campOptions(spawns, w.patrolId, tr('Stand guard', 'حراسة ثابتة'))}</select></label>` : ''}
         <label>${tr('Max Alive', 'الحد الأقصى')}<input type="number" min="1" max="40" data-wi="${idx}" data-wf="maxAlive" value="${htmlText(w.maxAlive ?? 8)}"></label>
@@ -1951,8 +2226,8 @@ function renderQuestsStudio() {
           <option value="">${tr('Choose a counter', 'اختر عداداً')}</option>${engineOptions(questMetrics, q.metric)}</select></label>
         ${q.metric === 'clearCamp' ? `<label>${tr('Camp', 'المعسكر')}
           <select data-qf="campId">${campOptions(Object.keys(engineData.camps ?? {}), q.campId, tr('Choose camp', 'اختر معسكرًا'))}</select>
-          <small>${tr('All clues and one captain. Earlier exploration counts. Enable the camp in Waves.',
-            'كل الأدلة والقائد مرة واحدة. يُحتسب الاستكشاف السابق. فعّل المعسكر في الموجات.')}</small></label>` : ''}
+          <small>${tr('Collect all clues and clear the camp once. Earlier exploration counts. Enable the camp in Waves.',
+            'اجمع كل الأدلة وطهّر المعسكر مرة واحدة. يُحتسب الاستكشاف السابق. فعّل المعسكر في الموجات.')}</small></label>` : ''}
         ${['clearGateRank', 'reportDungeon'].includes(q.metric) ? `
           <label>${tr('Gate rank', 'رتبة البوابة')}
             <select data-qf="gateRank">

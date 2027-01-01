@@ -216,6 +216,14 @@ void verify(String root) {
   final patrol = jsonDecode(File('$patrolRoot/$engine').readAsStringSync());
   content(engine).writeAsStringSync(jsonEncode(patrol));
   check('camp patrol, clues, scout and captain');
+  final noCaptain = jsonDecode(jsonEncode(patrol));
+  noCaptain['camps']['bell_camp']['captainEnabled'] = false;
+  content(engine).writeAsStringSync(jsonEncode(noCaptain));
+  check('camp with no captain');
+  noCaptain['camps']['bell_camp']['captainEnabled'] = 'false';
+  content(engine).writeAsStringSync(jsonEncode(noCaptain));
+  check('invalid camp captain toggle', error: engine);
+  content(engine).writeAsStringSync(jsonEncode(patrol));
   for (final (field, value) in [
     ('first', 15), ('last', 1000001), ('difficultyCap', 0), ('rewardCap', 2.5),
     ('gold', -1), ('healPercent', 101), ('lootRank', 'other'), ('hazards', 'no'),

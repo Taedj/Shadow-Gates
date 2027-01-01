@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadow_gates/core/i18n/app_locale.dart';
 import 'package:shadow_gates/core/models/commands.dart';
 import 'package:shadow_gates/core/models/engine_config.dart';
 import 'package:shadow_gates/core/models/enums.dart';
@@ -49,7 +50,7 @@ void main() {
     sim.tick(0.05);
     expect(sim.activeStoryTitle, isNotNull);
     sim.dismissStory();
-    expect(sim.availableQuests, contains(quest));
+    expect(sim.availableQuests.map((q) => q.id), contains(quest.id));
   }
 
   void travelNorth() {
@@ -68,6 +69,58 @@ void main() {
     sim.playerY = y;
     sim.tick(0.05);
   }
+
+  for (final singlePack in [true, false]) {
+    test('camp without captain clears after queued guards (single pack: $singlePack)', () {
+      final draft = jsonDecode(engine);
+      final camp = draft['camps']['bell_camp'];
+      camp['captainEnabled'] = false;
+      if (singlePack) camp['waves'] = [camp['waves'][0]];
+      camp['waves'].last['maxAlive'] = 1;
+      final custom = EngineConfig.parse(jsonEncode(draft));
+      custom.checkWorld(patch.maps);
+      EngineConfig.apply(custom);
+      expect(custom.camps['bell_camp']!.encounter.bossId, isNull);
+      expect(custom.encounters[GateRank.e]!.bossId, isNotNull);
+      scout();
+      travelNorth();
+      walk(0, 26);
+      walk(10, 22);
+      expect(sim.activeCampId, 'bell_camp');
+      expect(sim.questProgress(quest), 3);
+      sim.autoBattleEnabled = true;
+      for (var i = 0; i < 1800 && sim.activeCampId != null; i++) {
+        expect(sim.activeBoss, isNull);
+        sim.tick(0.05);
+      }
+      expect(sim.activeCampId, isNull);
+      expect(sim.enemiesSlain, singlePack ? 3 : 7);
+      expect(sim.statusBanner, AppLocale.t('camp_cleared'));
+      expect(sim.questProgress(quest), quest.target);
+      final gold = sim.economy.gold;
+      sim.applyCommand(claim);
+      sim.dismissStory();
+      expect(sim.economy.gold, gold + 18);
+      final save = sim.exportSaveJson();
+      sim = GameSimulation(clock: () => now)..applyMapPatch(patch);
+      expect(sim.importSaveJson(save), isTrue);
+      sim.applyCommand(claim);
+      expect(sim.economy.gold, gold + 18);
+      travelNorth();
+      at(10, 22);
+      expect(sim.activeCampId, isNull);
+      now = now.add(const Duration(seconds: 120));
+      at(10, 22);
+      expect(sim.activeCampId, 'bell_camp');
+    });
+  }
+
+  test('camp captain is enabled by default and needs a boolean override', () {
+    expect(config.camps['bell_camp']!.encounter.bossId, isNotNull);
+    final draft = jsonDecode(engine);
+    draft['camps']['bell_camp']['captainEnabled'] = 'false';
+    expect(() => EngineConfig.parse(jsonEncode(draft)), throwsFormatException);
+  });
 
   for (final silent in [true, false]) {
     test(
@@ -323,6 +376,56 @@ void main() {
         () => EngineConfig.parse(jsonEncode(draft)),
         throwsFormatException,
       );
+    },
+  );
+
+  test(
+    'unengaged camp monsters spawn spread apart and wander/idle within radius',
+    () {
+      final draft = jsonDecode(engine);
+      final camp = draft['camps']['bell_camp'];
+      camp['waves'][0]['maxAlive'] = 3;
+      camp['waves'][0]['enemies'] = [
+        {'id': 'goblin', 'count': 3},
+      ];
+      camp['waves'][0].remove('patrolId');
+      final custom = EngineConfig.parse(jsonEncode(draft));
+      custom.checkWorld(patch.maps);
+      EngineConfig.apply(custom);
+
+      travelNorth();
+      final bellCamp = custom.camps['bell_camp']!;
+      final center = patch.maps['wilderness_north']!.spawnPoints[bellCamp.spawnId]!;
+      // Enter camp edge far enough (> 5 units from center/pack) so enemies stay unengaged.
+      sim.playerX = center.x - 8.5;
+      sim.playerY = center.y;
+      sim.tick(0.05);
+      expect(sim.activeCampId, 'bell_camp');
+      expect(sim.enemies.length, greaterThanOrEqualTo(2));
+
+      // Verify enemies did not spawn stacked on the exact same pixel.
+      final initial = sim.enemies.map((e) => (e.x, e.y)).toList();
+      final pairDist = sqrt(
+        pow(initial[1].$1 - initial[0].$1, 2) +
+            pow(initial[1].$2 - initial[0].$2, 2),
+      );
+      expect(pairDist, greaterThan(0.5));
+
+      // Advance simulation while unengaged: monsters should move inside camp radius.
+      for (var i = 0; i < 80; i++) {
+        sim.tick(0.05);
+        for (final e in sim.enemies) {
+          final fromCenter = sqrt(
+            pow(e.x - center.x, 2) + pow(e.y - center.y, 2),
+          );
+          expect(fromCenter, lessThanOrEqualTo(custom.camps['bell_camp']!.radius + 3));
+        }
+      }
+      final moved = sim.enemies.asMap().entries.any((entry) {
+        final (ox, oy) = initial[entry.key];
+        return sqrt(pow(entry.value.x - ox, 2) + pow(entry.value.y - oy, 2)) > 0.2;
+      });
+      expect(moved, isTrue);
     },
   );
 }

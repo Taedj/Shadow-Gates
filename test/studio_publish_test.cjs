@@ -1668,7 +1668,7 @@ test('previewing and shuffling presets is read-only, editable copies survive eng
   assert.equal(ui.run('engineData.camps[selectedCampId].enabled'), false);
   ui.run('refreshWorkspaceActions()');
   assert.equal(ui.element('workspace-manual').href, 'manual.html?lang=ar#camps');
-  assert.match(ui.element('workspace-guide').textContent, /نقطة القائد/);
+  assert.match(ui.element('workspace-guide').textContent, /بلا قائد/);
   const [settings, , firstWave] = ui.element('waves-editor').children;
   assert.match(settings.markup, /قائد الحجر/);
   assert.ok(!settings.markup.includes(archer));
@@ -1715,6 +1715,41 @@ test('an empty mapped rank can start with two rooms without overwriting authored
   ui.run('validateEngineDraft(engineData)');
   assert.equal(ui.run('guideTopic()'), 'dungeons');
   assert.equal(ui.run('JSON.parse(packageText(2)).schemaVersion'), 6);
+});
+
+test('No captain round-trips with the camp center, quest and saved boss settings', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const engine = read('engine');
+  const git = fakeGit({world: read('world'), engine});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; mode = "waves"; selectedCampId = "bell_camp"; refreshEngineStudio()');
+  const markup = () => ui.element('waves-editor').children[0].markup;
+  assert.match(markup(), /Captain prefab/);
+  ui.element('camp-no-captain').onchange({target: {checked: true}});
+  assert.match(markup(), /Camp center/);
+  assert.doesNotMatch(markup(), /wave-boss-id|wave-boss-phases/);
+  assert.match(ui.element('camp-preview').textContent, /Camp clear/);
+  assert.doesNotMatch(ui.element('camp-preview').textContent, /patrol.captain/);
+  assert.throws(() => ui.run(`{
+    const bad = structuredClone(engineData);
+    bad.camps.bell_camp.captainEnabled = "false";
+    validateEngineDraft(bad);
+  }`), /camp settings/);
+  await ui.run('commitStudioDocument("engine", studioBases.get("engine"))');
+  const saved = git.read('engine');
+  assert.deepEqual(saved.camps.bell_camp, {...engine.camps.bell_camp, captainEnabled: false});
+  assert.deepEqual(saved.quests, engine.quests);
+  assert.deepEqual(saved.waves, engine.waves);
+  const reopened = editor(git, {world: true});
+  reopened.wire();
+  await reopened.run('loadStudioDocuments()');
+  reopened.run('arabic = true; mode = "waves"; selectedCampId = "bell_camp"; refreshEngineStudio()');
+  assert.match(reopened.element('waves-editor').children[0].markup, /بلا قائد/);
+  reopened.element('camp-no-captain').onchange({target: {checked: false}});
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(engineData.camps.bell_camp)')), engine.camps.bell_camp);
 });
 
 test('camp creation, pack controls, clues and quest survive a published round trip', async () => {
@@ -2565,4 +2600,57 @@ test('a branch race cannot replace a concurrent commit and sign-in resumes the S
   assert.ok(git.files().has('content/maps/world.json'));
   assert.equal(ui.run('catalogData.gates.d.waves'), 6);
   assert.equal(ui.run('studioPublishing'), false);
+});
+
+test('guided encounter authoring supports camp and dungeon drafts, preview-only shuffle, Scene return and AR/EN switch', async () => {
+  const read = kind => JSON.parse(fs.readFileSync('test/fixtures/solo_campaign/' + paths[kind], 'utf8'));
+  const git = fakeGit({world: read('world'), engine: read('engine')});
+  const ui = editor(git, {world: true});
+  ui.wire();
+  await ui.run('githubToken = "fake-token"; loadPublishedWorld()');
+  await ui.run('loadStudioDocuments()');
+  ui.run('arabic = false; mode = "waves"; selectedCampId = null; selectedWaveGate = "e"; refreshEngineStudio();');
+  assert.ok(ui.element('guided-encounter'), 'guided encounter container exists');
+  assert.ok(ui.element('guided-type-camp'));
+  assert.ok(ui.element('guided-type-dungeon'));
+  assert.ok(ui.element('guided-shuffle'));
+  assert.ok(ui.element('guided-create'));
+
+  // Preview-only shuffle must not mutate engineData.
+  const before = JSON.stringify(ui.run('engineData'));
+  ui.run('guidedEncounterOpen = true; $("guided-shuffle").onclick()');
+  assert.equal(JSON.stringify(ui.run('engineData')), before);
+
+  // Explicit Camp draft creation stays disabled and uses existing createCamp() flow.
+  ui.run('guidedEncounterType = "camp"; guidedEncounterPreset = "0"; renderWavesStudio(); $("guided-create").onclick()');
+  const campId = ui.run('selectedCampId');
+  assert.ok(campId && campId.startsWith('camp_'));
+  assert.equal(ui.run(`engineData.camps["${campId}"].enabled`), false);
+  assert.ok(ui.run(`engineData.camps["${campId}"].waves.length >= 1`));
+
+  // Language switch preserves selected draft and open panel.
+  ui.run('arabic = true; refreshEngineStudio()');
+  assert.equal(ui.run('selectedCampId'), campId);
+  assert.equal(ui.run('guidedEncounterOpen'), true);
+  assert.equal(ui.run('arabic'), true);
+  ui.run('arabic = false; refreshEngineStudio()');
+  assert.equal(ui.run('arabic'), false);
+
+  // Jumping to Scene displays the return bar and returns to the same draft.
+  ui.run('engineData.camps[selectedCampId].mapId = "wilderness_north"; renderWavesStudio(); $("guided-open-scene").onclick()');
+  assert.equal(ui.run('mode'), 'scene');
+  assert.equal(ui.run('mapId'), 'wilderness_north');
+  assert.equal(ui.element('encounter-return-bar').hidden, false);
+  ui.run('$("encounter-return-btn").onclick()');
+  assert.equal(ui.run('mode'), 'waves');
+  assert.equal(ui.run('selectedCampId'), campId);
+
+  // Walkable dungeon guided workflow stays disabled and appends preset only on explicit click.
+  ui.run('$("guided-type-dungeon").onclick()');
+  assert.equal(ui.run('selectedCampId'), null);
+  const waveCountBefore = ui.run('engineData.waves.e.waves.length');
+  ui.run('guidedEncounterPreset = "1"; renderWavesStudio(); $("guided-create").onclick()');
+  assert.equal(ui.run('engineData.waves.e.enabled'), false);
+  assert.equal(ui.run('engineData.waves.e.waves.length'), waveCountBefore + 1);
+  assert.equal(ui.run('engineData.waves.e.waves.at(-1).enemies[0].id'), 'spider');
 });

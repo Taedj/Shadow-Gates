@@ -872,8 +872,9 @@ class EngineConfig {
   static EncounterDef _encounter(
     String id,
     Map<String, dynamic> gate,
-    Map<String, EnginePrefabDef> prefabs,
-  ) {
+    Map<String, EnginePrefabDef> prefabs, {
+    bool hasCaptain = true,
+  }) {
     Never invalid() => throw FormatException('Invalid active encounter: $id');
     String enemy(Object? raw, {bool? boss}) {
       if (raw is! String || raw.isEmpty) invalid();
@@ -917,12 +918,13 @@ class EngineConfig {
     if (layout == null) invalid();
     final seed = gate['layoutSeed'];
     if (seed != null && (seed is! int || seed < 0 || seed > 2147483647)) invalid();
+    final boss = enemy(gate['bossId'] ?? 'boss', boss: true);
     final encounter = EncounterDef(
       id: id,
       layoutSeed: seed as int?,
       layout: layout,
       waves: List.unmodifiable(waves),
-      bossId: enemy(gate['bossId'] ?? 'boss', boss: true),
+      bossId: hasCaptain ? boss : null,
       bossPhaseThresholds: List.unmodifiable(phases.cast<num>().map((v) => v.toDouble())),
     );
     encounter.validate();
@@ -1342,9 +1344,12 @@ class EngineConfig {
       final seconds = row['respawnSeconds'] ?? 120;
       final extra = row['reinforcements'] ?? 2;
       final scout = row['scoutId'];
+      final hasCaptain =
+          row.containsKey('captainEnabled') ? row['captainEnabled'] : true;
       if (extra is! int ||
           extra < 1 ||
           extra > 6 ||
+          hasCaptain is! bool ||
           (scout != null && !npcs.any((npc) => npc.prefab.id == scout))) {
         invalid();
       }
@@ -1363,7 +1368,7 @@ class EngineConfig {
           )) {
         invalid();
       }
-      final encounter = _encounter(id, row, prefabs);
+      final encounter = _encounter(id, row, prefabs, hasCaptain: hasCaptain);
       final waves = row['waves'] as List;
       final center = location(row['spawnId']);
       result[id] = CampDef(
