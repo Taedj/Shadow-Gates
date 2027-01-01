@@ -163,6 +163,8 @@ Run [publish_github.bat](../publish_github.bat) from the game project. It uses [
 3. The batch commits tracked project changes and recognized new project files, generates and verifies the 13-file Pages package including [manual.html](../tool/world_editor/manual.html) and builds the debug APK. It verifies the original signing certificate, version and file digests. After uploading the APK and `update.json` to a draft, it checks GitHub again, pushes only `main`, promotes the draft and checks the public updater and hosted Builder.
 4. After an interruption, double-click the same file. The recorded source fingerprint and APK digest allow a matching staged build to resume. A completed release with the same source skips the build. Staging and verification state live under `build/github-publish/`. If source edits changed a pending build, the batch keeps the older draft and chooses a higher version.
 
+If an older publisher pauses at Git's `(END)` screen, press **q** in that terminal to continue. The updated publisher prints the staged Builder summary directly. Keep source files stable during the run so the source check before pushing can pass.
+
 The batch checks the published `content/`, `channels/` and `bundles/` against GitHub before pushing. Use the hosted Builder to publish map, media and Studio drafts. A failure after a push can leave the editor ahead of the APK. For rollback, restore prior source in a new commit and issue a corrected APK with a higher build number.
 
 **Verification** · Local dry run and simulated retry checks passed. Public one-click publication and Android installer checks are `Pending`. [Evidence](../audit/GITHUB_DELIVERY.md#single-branch-publisher)

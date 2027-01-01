@@ -268,7 +268,7 @@ def stage_builder(checkout):
     run("git", "add", "--", *files, "validation", ".github/workflows/validate.yml", cwd=checkout)
     verify_staged_builder(checkout, files)
     run("git", "diff", "--cached", "--check", cwd=checkout)
-    run("git", "diff", "--cached", "--stat", cwd=checkout)
+    run("git", "--no-pager", "diff", "--cached", "--stat", cwd=checkout)
     return bool(run("git", "diff", "--cached", "--name-only", cwd=checkout, capture=True))
 
 

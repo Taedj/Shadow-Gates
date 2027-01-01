@@ -140,6 +140,8 @@ Status legend: `Planned` • `Implemented` • `Source-Verified` • `Unit-Teste
 
 ## 5. Change Log (Newest First)
 
+**2027-01-01 · Publisher console** · `Implemented` · The staged Builder diff summary prints with the Git pager disabled. The user's v1.0.19 run stopped for input at `(END)` after verifying the 13-file Pages package. APK and hosted rollout from that run are `Pending`. [Release retry](GITHUB_CONTENT_DELIVERY_PLAN.md#publish-the-apk-and-builder-together)
+
 **2027-01-01 · Builder manual and encounter examples** · `Unit-Tested` · 71 Builder tests, three publisher tests and 60 focused gameplay tests passed. The Inspector check, main and private data and a temporary combined camp and dungeon export passed validation. The release package includes the searchable Arabic and English manual. Engine progress stays at 19/26 (73%) with hosted and Android acceptance `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#builder-manual-and-encounter-examples)
 
 **2027-01-01 · P6 upgrade and economy** · `Build-Verified` · User-run public v1.0.18 and subsequent private campaign 19. `Unit-Tested` · Clean Flutter analysis, 550 tests, 21 focused cases in offline campaign mode and 68 Builder cases. The same-route upgrade preserved the checkpoint, the changed route refunded once and a rollback retained receipts. Fixed the crafted-gear profit loop, admission capacity and wallet overflow. Sixty accelerated runs cleared Red and 14,000 seeded payouts respected rank guarantees. ADB listed zero devices. Hardware acceptance and pacing are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance)
