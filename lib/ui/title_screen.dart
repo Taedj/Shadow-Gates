@@ -9,8 +9,9 @@ import 'design_system.dart';
 import 'apk_update_button.dart';
 
 class TitleScreen extends StatefulWidget {
-  const TitleScreen({super.key, required this.onAwaken});
-  final VoidCallback onAwaken;
+  const TitleScreen({super.key, required this.onAwaken, this.offlineCampaign = false});
+  final VoidCallback? onAwaken;
+  final bool offlineCampaign;
 
   @override
   State<TitleScreen> createState() => _TitleScreenState();
@@ -69,7 +70,8 @@ class _TitleScreenState extends State<TitleScreen>
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                          if (kDebugMode && !kIsWeb && !widget.offlineCampaign &&
+                              defaultTargetPlatform == TargetPlatform.android)
                             const ApkUpdateButton(),
                           OutlinedButton.icon(
                             onPressed: AppLocale.toggle,
@@ -89,7 +91,7 @@ class _TitleScreenState extends State<TitleScreen>
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: SystemTheme.systemBox(accent: SystemTheme.violet, radius: 16),
                             child: Text(
-                              AppLocale.t('server_badge'),
+                              AppLocale.t(widget.offlineCampaign ? 'campaign_badge' : 'server_badge'),
                               style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
                             ),
                           ),
@@ -147,9 +149,9 @@ class _TitleScreenState extends State<TitleScreen>
                   if (kDebugMode) ...[
                     const SizedBox(height: 12),
                     Text(
-                      AppLocale.t('debug_tip'),
+                      AppLocale.t(widget.onAwaken == null ? 'campaign_load_failed' : 'debug_tip'),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white38, fontSize: 11),
+                      style: TextStyle(color: widget.onAwaken == null ? Colors.amber : Colors.white38, fontSize: 11),
                     ),
                   ],
                   const Spacer(),

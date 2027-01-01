@@ -2,7 +2,7 @@
 
 **Build 16 · Standard media cache** · Android debug startup restores the last complete manifest from preferences and verifies its private media files before a network refresh. Files with published digests can be reused across attempts. A failed replacement keeps the complete set available. Successful refreshes retire unused images and sound overrides. Independent world, strings, catalog and engine updates can still arrive at different times. The isolated dev channel pins all documents together.
 
-Standard Android builds use five content loaders and an APK updater. The local [Builder](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) uses loaded GitHub revisions, explicit conflict review and one commit per media upload with its manifest. Settings offers **Apply** for a queued map in the standard path. [Development bundle mode](#development-bundle-mode) stages a complete update for the next launch. On 29 December 2026, GitHub main `e1680d7` deployed Builder cache key `studio.js?v=19`; dev revision 1 and standard Android debug build `1.0.11+12` are published. Main has no branch protection. [Observed rollout](../audit/BUILDER_PIPELINE_REVIEW.md#hosted-rollout-and-standard-apk--29-december-2026)
+Standard Android builds use five content loaders and an APK updater. The [Builder](GAME_ENGINE_MASTER_PLAN.md#current-controls-and-limits) uses loaded GitHub revisions, explicit conflict review and one commit per media upload with its manifest. Settings offers **Apply** for a queued map in the standard path. [Development bundle mode](#development-bundle-mode) stages a complete update for the next launch. On 31 December 2026 the hosted Builder matched `fab50c0` and the standard debug APK was `1.0.17+18`. Public dev revision 1 and the private campaign have independent revision sequences. Main has no branch protection. [Observed rollout](../audit/GITHUB_DELIVERY.md#android-build-18-and-hosted-builder)
 
 ## Goal
 
@@ -85,6 +85,10 @@ GitHub credentials stay outside the APK. Keep the same manifest contract if larg
 - Keep manual editor import for unpublished work. A session preview overrides the published map data until restored or the game closes. It cannot replace the published cache. Preview packages and downloaded content stay separate from player saves.
 
 ### Development bundle mode
+
+**Offline Android campaign** · Run `python -B tool/build_campaign_apk.py` from the game root after local checks. The [helper](../tool/build_campaign_apk.py) stages the pilot in a temporary copy under `build/campaign/`, enables `SG_OFFLINE_CAMPAIGN=true` and runs `build_apk.bat --no-pause`. It verifies package, version, launcher activity, signer and embedded bytes before replacing `build/campaign/shadow-gates-campaign.apk`. This internal test path isolates the campaign save and keeps refreshes inside the APK. It uses the same authored documents and requires Android build 18+.
+
+The private bundle revision defaults to the APK build code. For a changed fixture or a rollback at the same build code, supply `--revision N` with a value higher than the installed campaign bundle. Reissue the complete earlier fixture for rollback. A different payload with the same revision is rejected. The standard publisher builds the ordinary game. [Acceptance steps](SOLO_CAMPAIGN_ROADMAP.md#offline-android-campaign)
 
 The [local Android debug build 12](../audit/GITHUB_DELIVERY.md#local-android-development-build-12--2026-12-29) enables `SG_DEV_BUNDLES=true`. It selects the last verified compatible snapshot from private storage at launch, falling back to built-in data. It then checks `channels/dev.json` on delivery `main` in the background. Repeated refreshes protect the slot that opened at launch. Settings shows the active bundle and map, a refresh action and any revision queued for the next launch. Omit the define to return to the separate feed readers.
 

@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show AssetBundle, MethodChannel;
 
 import '../core/i18n/app_locale.dart';
 import '../core/models/asset_manifest.dart';
@@ -24,21 +24,53 @@ import 'world_map_sync.dart';
 /// selected bundle, including when starting offline with built-in content.
 class DevBundleSync {
   static const _host = MethodChannel('shadow_gates/maps');
+  static const offlineCampaign =
+      kDebugMode && bool.fromEnvironment('SG_OFFLINE_CAMPAIGN');
 
-  static Future<WorldMapSync> openAndroid() async {
+  static Future<WorldMapSync> openAndroid({AssetBundle? embedded}) async {
     final info = await _host.invokeMapMethod<String, Object?>('bundleStorage');
     if (info == null) throw const FormatException('Missing Android storage.');
-    return open(
+    if (embedded != null &&
+        info['packageId'] != 'com.shadowgates.shadow_gates.campaign') {
+      throw StateError('The offline campaign requires its own Android app.');
+    }
+    Future<WorldMapSync> restore() => open(
       directory: Directory(info['directory'] as String),
       appBuildCode: info['versionCode'] as int,
+      embedded: embedded,
     );
+    if (embedded == null) return restore();
+
+    // Stage the APK's assets before creating a controller or importing a save.
+    // Once play starts, the same session pinning rules as a dev update apply.
+    var sync = await restore();
+    await sync.refresh();
+    if (sync.queuedBundleRevision != null) {
+      sync.dispose();
+      sync = await restore();
+    }
+    if (sync.activeBundleRevision == null) {
+      sync.dispose();
+      throw const FormatException('No verified campaign snapshot.');
+    }
+    return sync;
   }
 
   static Future<WorldMapSync> open({
     required Directory directory,
     required int appBuildCode,
     Future<Uint8List> Function(Uri, int) download = AssetSync.downloadBytes,
+    AssetBundle? embedded,
   }) async {
+    Future<Uint8List> fetch(String path, int limit) async {
+      if (embedded == null) return download(AssetSync.fileUrl(path), limit);
+      final data = await embedded.load('campaign/$path');
+      if (data.lengthInBytes > limit) {
+        throw const FormatException('Oversized campaign asset.');
+      }
+      return Uint8List.sublistView(data);
+    }
+
     _PreparedContent? active;
     final store = await ContentSnapshotStore.open(
       directory,
@@ -76,10 +108,7 @@ class DevBundleSync {
               'manifestRevision': active!.manifestRevision,
             }),
       checkBundle: () async {
-        final raw = await download(
-          AssetSync.fileUrl('channels/dev.json'),
-          ContentBundle.maxBytes,
-        );
+        final raw = await fetch('channels/dev.json', ContentBundle.maxBytes);
         final candidate = ContentBundle.parse(utf8.decode(raw));
         final previous = store.snapshot;
         if (candidate.bundleId == '.' ||
@@ -106,10 +135,7 @@ class DevBundleSync {
                   sha256.convert(cached).toString() == entry.sha256) {
                 return cached;
               }
-              return download(
-                AssetSync.fileUrl('bundles/${candidate.bundleId}/$path'),
-                entry.bytes,
-              );
+              return fetch('bundles/${candidate.bundleId}/$path', entry.bytes);
             },
             computeSha256: (bytes) => sha256.convert(bytes).toString(),
             persistSnapshot: (snapshot) async {

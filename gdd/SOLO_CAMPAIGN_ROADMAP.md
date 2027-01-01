@@ -1,6 +1,6 @@
 # Shadow Gates solo campaign and Builder roadmap
 
-**P0–P5 · Unit-Tested locally** · 31 December 2026. The [private world](../test/fixtures/solo_campaign/content/maps/world.json) contains five overworld regions, seven walkable Gate dungeons and one Tower arena. Three fresh profiles cleared Red with zero Tower floors, including one through exploration with zero quest claims. The private package requires build 18+. Hosted rollout and P6 hardware acceptance are `Pending`. [Evidence](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect)
+**P0–P5 · Unit-Tested locally** · The [private world](../test/fixtures/solo_campaign/content/maps/world.json) contains five overworld regions, seven walkable Gate dungeons and one Tower arena. Three fresh profiles cleared Red with zero Tower floors, including one through exploration with zero quest claims. The standard build 18 and hosted Builder were verified at `fab50c0`. The campaign requires build 18+. P6 hardware acceptance is `Pending`. [Campaign evidence](../audit/BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) · [Public release](../audit/GITHUB_DELIVERY.md#android-build-18-and-hosted-builder)
 
 This roadmap covers the opening Fracture saga. The [long-form plan](SOLO_CAMPAIGNS_AND_PROGRESSION.md) expands it to 12 central and 24 regional campaigns, progression through free exploration and a shared difficulty and loot budget.
 
@@ -147,7 +147,16 @@ P0–P2 form the first playable chapter in a private test world. P3 depends on a
 | **P3 · Gate discovery and guide** | `Unit-Tested` · Journal, one persisted Gate per configured rank, weighted rotation, delayed replacement, guide fares and physical entry. | Same-map and cross-map clears, blocked landings, stale quotes, locked ranks, insufficient funds and recovery passed. [Results](../audit/BUILDER_PIPELINE_REVIEW.md#roaming-gates-and-shadow-forest) |
 | **P4 · Regional campaign** | `Unit-Tested` · Forest crossings, Sahara wells, beacons, B and A routes, optional Glassmaker, field trials and Caravan Guard gear. | Fresh free exploration and both caravan choices reached A. Repeated clears, rollback and guide travel passed. Duration and long-term balance are `Pending`. [Results](../audit/BUILDER_PIPELINE_REVIEW.md#the-buried-road) |
 | **P5 · Tower authoring and endgame** | `Unit-Tested` · Three bands, single-floor exceptions, Scene arenas, separate difficulty and reward limits, S and Red dungeons, two memorial choices and seven physical Gates. | Builder arena creation and reopen, floor 1,000, defeat, retreat, payouts, blocked menu requests and both ways to Red passed locally. [Evidence and remaining controls](../audit/BUILDER_PIPELINE_REVIEW.md#abyss-tower-and-the-architect) |
-| **P6 · Android campaign acceptance** | Polish touch UX, navigation, pacing and drops. Profile populated maps and large sheets on authorized hardware. | Upgrade over a saved game, play the campaign, check Arabic RTL and English LTR at 844×390 and 1280×720, interrupt a download, load offline, resume a dungeon, roll back content and retain progress. |
+| **P6 · Android campaign acceptance** | `Unit-Tested` · Private offline startup, bilingual title layouts, interrupted update, saved dungeon resume and A → B → A. | `Pending` · Existing-save upgrade, touch navigation, device recovery, profiling populated maps and large sheets, pacing and drops. |
+
+## Offline Android campaign
+
+The campaign APK should appear as **Shadow Gates Campaign** in Android. Its package `com.shadowgates.shadow_gates.campaign` keeps a separate character and content cache. It opens the embedded pilot on the first launch in airplane mode. Open **Settings → Copy active revisions for Game Builder** after Awakening and record build 18, private bundle 18, world 7 and manifest 1. [Build helper and revision rules](GITHUB_CONTENT_DELIVERY_PLAN.md#development-bundle-mode)
+
+1. On authorized Android hardware, open the campaign in airplane mode and check Arabic RTL and English LTR on phone and tablet layouts. Use the joystick to walk out of Main City, find Bell Camp and enter Ridge Hollow through the physical E Gate.
+2. Follow the story and free-exploration routes through Red. Check that cleared Gates relocate, the guild guide charges the quoted currency, and each memorial choice opens its own arch. Check Scene Tower floor 30 and its return. Record active revisions, progress, drops and performance.
+3. Save at the Webbed Cellar hearth, force-stop and relaunch offline. Compare the checkpoint, inventory and keys. For an upgrade rehearsal use a higher private bundle revision with a changed route and then restore the original definition at a still higher revision. Verify safe return, one refund and retained receipts. Rehearse a real interrupted download separately with the networked development reader.
+4. Verify standard APK upgrade over a saved profile independently. Record the installed package and active delivery revisions.
 
 ## Save, offline and publishing contract
 

@@ -1,5 +1,13 @@
 # GitHub delivery · 2026-12-27
 
+## Android build 18 and hosted Builder
+
+**31 December 2026 · Source-Verified** · The public release comes from `939eeb9`. The Pages update at `fab50c0` matched local `main`. All 11 served Builder files matched the publisher's normalized source and image bytes at that commit. Both Actions runs passed. [Content validation](https://github.com/Taedj/Shadow-Gates/actions/runs/53043081867) · [Pages deployment](https://github.com/Taedj/Shadow-Gates/actions/runs/53043080168)
+
+**Build-Verified** · [v1.0.17](https://github.com/Taedj/Shadow-Gates/releases/tag/v1.0.17) is Android debug `1.0.17+18`, package `com.shadowgates.shadow_gates`. The local standard APK matched the release asset's 158,055,692 bytes and SHA-256 `e061ae0b6475a69dbfb35ce368cc347caa86171161b392ba08b27d3abbb3ddee`. Its v2 signer matched the publisher. The live update index agreed with the release and a range request returned the APK's ZIP header. Active revisions on a phone are `Pending`.
+
+The published game reads the standard feeds. The [P6 campaign build](BUILDER_PIPELINE_REVIEW.md#offline-campaign-acceptance) uses its own package ID, output and content. The standard publisher accepts only the standard app ID.
+
 ## Single branch publisher
 
 **30 December 2026 · `Unit-Tested`** · The offline publisher staged 12 Builder files, validated world 92 and manifest 67, and checked 46 cases with both validator copies. Three simulations exercised retries, including new untracked validator dependencies after the interrupted source commit `36ba23f`. New generated files enter the source commit only after allowlist and content verification. The isolated promotion fixture passed source pinning, stale job rejection and retry.

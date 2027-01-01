@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
                     @Suppress("DEPRECATION")
                     val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
                     result.success(mapOf(
+                        "packageId" to packageName,
                         "directory" to java.io.File(noBackupFilesDir, "dev-bundles").absolutePath,
                         "versionCode" to code,
                     ))

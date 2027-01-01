@@ -1,5 +1,7 @@
 # 05 — Quests, Achievements, UI Screens & Controls
 
+**Solo P6 · Unit-Tested** · The private Android title reads **حملة دون اتصال** or **Offline campaign**. A missing or invalid first package disables Awaken and shows a translated recovery message. The language toggle stays available. The campaign hides the standard APK updater. Both title layouts passed at 844×390 and 1280×720. [Campaign tests](../test/campaign_acceptance_test.dart)
+
 **Solo P5 · Unit-Tested** · The Gate Journal lists a linked story report alongside the field trial. The city keeper receives the final report after the Red exit. Choose the fate of the passage in the Quest Book. One choice opens a memorial arch and excludes the other choice on reload. The Journal and the Tower floor 30 victory → 31 transition passed Arabic and English widget checks at 844×390 and 1280×720. [HUD tests](../test/hud_design_system_test.dart)
 
 **Solo P4 · Unit-Tested** · Open the Gate Journal to see either the repeat-clear requirement or the previous exit and field evidence needed at the marked camp. The caravan repair choice opens one shortcut per profile. The optional kiln and Nura’s report have independent rewards. The two mobile layouts cover the locked trial and A guide purchase in Arabic and English. [HUD checks](../test/hud_design_system_test.dart)

@@ -27,7 +27,13 @@ Future<void> main() async {
   WorldMapSync? worldSync;
   AssetSync? assetSync;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    if (kDebugMode && const bool.fromEnvironment('SG_DEV_BUNDLES')) {
+    if (DevBundleSync.offlineCampaign) {
+      try {
+        worldSync = await DevBundleSync.openAndroid(embedded: rootBundle);
+      } catch (error) {
+        debugPrint('Offline campaign startup failed: $error');
+      }
+    } else if (kDebugMode && const bool.fromEnvironment('SG_DEV_BUNDLES')) {
       try {
         worldSync = await DevBundleSync.openAndroid();
         unawaited(worldSync.refresh());
@@ -51,9 +57,15 @@ Future<void> main() async {
 }
 
 class ShadowGatesApp extends StatefulWidget {
-  const ShadowGatesApp({super.key, this.worldSync, this.assetSync});
+  const ShadowGatesApp({
+    super.key,
+    this.worldSync,
+    this.assetSync,
+    this.offlineCampaign = DevBundleSync.offlineCampaign,
+  });
   final WorldMapSync? worldSync;
   final AssetSync? assetSync;
+  final bool offlineCampaign;
 
   @override
   State<ShadowGatesApp> createState() => _ShadowGatesAppState();
@@ -89,7 +101,14 @@ class _ShadowGatesAppState extends State<ShadowGatesApp> {
                   worldSync: widget.worldSync,
                   assetSync: widget.assetSync,
                 )
-              : TitleScreen(onAwaken: () => setState(() => _awakened = true)),
+              : TitleScreen(
+                  offlineCampaign: widget.offlineCampaign,
+                  // Never load a campaign save against the built-in world.
+                  onAwaken: widget.offlineCampaign &&
+                          widget.worldSync?.activeBundleRevision == null
+                      ? null
+                      : () => setState(() => _awakened = true),
+                ),
         );
       },
     );

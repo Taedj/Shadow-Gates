@@ -18,7 +18,7 @@ The current [Game Builder](https://taedj.github.io/Shadow-Gates/) is the startin
 
 ## Current controls and limits
 
-The public Android debug baseline is `1.0.14+15`. GitHub main `75d56c3` contains world 92 and manifest 67. Local authoring extensions target debug build 16. A separate opt-in development build 12 is `Build-Verified` locally. The dev channel remains at revision 1 with world 68 and manifest 51. Main has no protection rule. Active revisions and playback on Android are `Pending`. [Pipeline review](../audit/BUILDER_PIPELINE_REVIEW.md)
+The public Android debug baseline is `1.0.17+18`. GitHub main `fab50c0` contains world 92, manifest 69, catalog 1 and engine 11. The private campaign uses world 7 and engine 7 with build 18+. The public dev channel remains at revision 1 with world 68 and manifest 51. Main has no protection rule. Active revisions and playback on Android are `Pending`. [Delivery evidence](../audit/GITHUB_DELIVERY.md#android-build-18-and-hosted-builder) · [Private campaign](SOLO_CAMPAIGN_ROADMAP.md#delivery-sequence)
 
 ### Quick guide for the current Builder
 
