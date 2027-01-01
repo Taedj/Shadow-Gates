@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 19,
+  "revision": 20,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -232,17 +232,7 @@
           "maxAlive": 3,
           "spawnId": "room_2"
         }
-      ],
-      "entrance": {
-        "mapId": "wilderness_north",
-        "spawnId": "wilderness_north_spawn_2"
-      },
-      "dungeon": {
-        "mapId": "dungeon_e",
-        "checkpointId": "checkpoint",
-        "bossSpawnId": "boss",
-        "exitId": "exit"
-      }
+      ]
     }
   },
   "systemMessages": [
@@ -338,17 +328,7 @@
           "maxAlive": 3,
           "spawnId": "room_2"
         }
-      ],
-      "entrance": {
-        "mapId": "wilderness_north",
-        "spawnId": "wilderness_north_spawn_2"
-      },
-      "dungeon": {
-        "mapId": "dungeon_e",
-        "checkpointId": "checkpoint",
-        "bossSpawnId": "boss",
-        "exitId": "exit"
-      }
+      ]
     }
   }
 }
