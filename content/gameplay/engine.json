@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 12,
+  "revision": 13,
   "prefabs": {
     "char.hunter.novice": {
       "kind": "hunter",
@@ -220,7 +220,7 @@
   "largeActionLabels": false,
   "camps": {
     "camp_9060adb5": {
-      "enabled": false,
+      "enabled": true,
       "mapId": "wilderness_north",
       "spawnId": "wilderness_north_spawn_1",
       "radius": 10,
@@ -240,6 +240,19 @@
             }
           ],
           "maxAlive": 2
+        },
+        {
+          "enemies": [
+            {
+              "id": "goblin",
+              "count": 2
+            },
+            {
+              "id": "archer",
+              "count": 1
+            }
+          ],
+          "maxAlive": 3
         }
       ]
     }
