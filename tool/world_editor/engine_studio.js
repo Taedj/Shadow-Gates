@@ -151,6 +151,7 @@ let selectedWaveGate = 'e';
 let selectedTowerBand = null;
 let towerPreviewFloor = 1;
 let selectedCampId = null;
+let selectedDungeonSiteId = null;
 let guidedEncounterOpen = false;
 let guidedEncounterType = 'camp'; // 'camp' | 'dungeon'
 let guidedEncounterPreset = '0'; // '' (blank) | index in encounterExamples
@@ -740,6 +741,7 @@ function renderEngineSidebar() {
     }
   } else if (mode === 'waves') {
     if (!Object.hasOwn(engineData.camps ?? {}, selectedCampId)) selectedCampId = null;
+    if (!Object.hasOwn(engineData.dungeonSites ?? {}, selectedDungeonSiteId)) selectedDungeonSiteId = null;
     addBtn.textContent = selectedCampId ? tr('+ Add pack', '+ مجموعة جديدة') :
       selectedWaveGate === 'tower' ? tr('+ Add floor band', '+ نطاق طوابق') : tr('+ Add Wave', '+ موجة جديدة');
     const gatesLabel = document.createElement('h2');
@@ -748,11 +750,12 @@ function renderEngineSidebar() {
     for (const gate of ['e', 'd', 'c', 'b', 'a', 's', 'red']) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.setAttribute('aria-pressed', !selectedCampId && gate === selectedWaveGate);
+      btn.setAttribute('aria-pressed', !selectedCampId && !selectedDungeonSiteId && gate === selectedWaveGate);
       const count = (engineData.waves[gate]?.waves ?? []).length;
       btn.textContent = `${gate.toUpperCase()} (${count})`;
       btn.onclick = () => {
         selectedCampId = null;
+        selectedDungeonSiteId = null;
         selectedWaveGate = gate;
         renderEngineSidebar();
         renderWavesStudio();
@@ -762,9 +765,10 @@ function renderEngineSidebar() {
     const tower = document.createElement('button');
     tower.type = 'button';
     tower.textContent = tr('Abyss Tower · 18+', 'برج الهاوية · 18+');
-    tower.setAttribute('aria-pressed', !selectedCampId && selectedWaveGate === 'tower');
+    tower.setAttribute('aria-pressed', !selectedCampId && !selectedDungeonSiteId && selectedWaveGate === 'tower');
     tower.onclick = () => {
       selectedCampId = null;
+      selectedDungeonSiteId = null;
       selectedWaveGate = 'tower';
       refreshEngineStudio();
     };
@@ -784,6 +788,28 @@ function renderEngineSidebar() {
       btn.textContent = id;
       btn.onclick = () => {
         selectedCampId = id;
+        selectedDungeonSiteId = null;
+        refreshEngineStudio();
+      };
+      list.append(btn);
+    }
+    const sitesLabel = document.createElement('h2');
+    sitesLabel.textContent = tr('Extra dungeons', 'زنازين إضافية');
+    list.append(sitesLabel);
+    const createSite = document.createElement('button');
+    createSite.type = 'button';
+    createSite.textContent = tr('+ New dungeon site', '+ زنزانة إضافية');
+    createSite.onclick = () => createDungeonSite();
+    list.append(createSite);
+    for (const [id, site] of Object.entries(engineData.dungeonSites ?? {})) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', id === selectedDungeonSiteId);
+      btn.textContent = `${String(site.rank ?? 'c').toUpperCase()} · ${id}`;
+      btn.onclick = () => {
+        selectedCampId = null;
+        selectedDungeonSiteId = id;
+        selectedWaveGate = site.rank ?? 'c';
         refreshEngineStudio();
       };
       list.append(btn);
@@ -1022,6 +1048,24 @@ function sceneChoices(selected, spawns = false) {
   }
   if (selected && !Object.hasOwn(options, selected)) options[selected] = [selected, selected];
   return engineOptions(options, selected);
+}
+
+function createDungeonSite(source) {
+  const sites = engineData.dungeonSites ??= {};
+  if (Object.keys(sites).length >= 64) return studioMessage(tr('Limit 64 dungeon sites.', 'الحد 64 زنزانة إضافية.'), true);
+  const rank = source?.rank ?? (selectedWaveGate === 'tower' ? 'c' : selectedWaveGate);
+  const id = 'site_' + crypto.randomUUID().slice(0, 8);
+  sites[id] = source ? {...structuredClone(source), enabled: false} : {
+    enabled: false,
+    rank,
+    bossId: 'enemy.boss',
+    bossPhases: [0.5],
+    waves: [{enemies: [{id: 'goblin', count: 2}], maxAlive: 4}]
+  };
+  selectedCampId = null;
+  selectedDungeonSiteId = id;
+  selectedWaveGate = rank;
+  refreshEngineStudio();
 }
 
 function createCamp(source, example) {
@@ -1836,11 +1880,12 @@ function renderWavesStudio() {
   wrap.replaceChildren();
   $('camp-examples').replaceChildren();
   const camp = selectedCampId && engineData.camps?.[selectedCampId];
-  if (!camp && selectedWaveGate === 'tower') {
+  const site = !camp && selectedDungeonSiteId && engineData.dungeonSites?.[selectedDungeonSiteId];
+  if (!camp && !site && selectedWaveGate === 'tower') {
     if ($('guided-encounter')) $('guided-encounter').replaceChildren();
     return renderTowerStudio(wrap);
   }
-  const gate = camp || engineData.waves[selectedWaveGate] || {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
+  const gate = camp || site || engineData.waves[selectedWaveGate] || {bossId: 'enemy.boss', bossPhases: [0.5], waves: []};
   const noCaptain = camp?.captainEnabled === false;
   renderGuidedEncounter($('guided-encounter'), camp, gate);
   renderExamples($('camp-examples'), ['Camp examples', 'أمثلة المعسكرات'],
@@ -1850,6 +1895,7 @@ function renderWavesStudio() {
     example => createCamp(null, example));
   function saveEncounter() {
     if (camp) previewCamp(selectedCampId, camp);
+    else if (site) engineData.dungeonSites[selectedDungeonSiteId] = site;
     else engineData.waves[selectedWaveGate] = gate;
   }
 
@@ -1858,12 +1904,19 @@ function renderWavesStudio() {
   head.innerHTML = `
     <div class="eng-card-head">
       <h3>${camp ? tr('Camp · ', 'معسكر · ') + htmlText(selectedCampId) :
+        site ? tr('Dungeon site · ', 'زنزانة إضافية · ') + htmlText(selectedDungeonSiteId) :
         tr(`Gate ${selectedWaveGate.toUpperCase()} Encounter`, `مواجهة البوابة ${selectedWaveGate.toUpperCase()}`)}</h3>
+      ${site ? `<label>${tr('Rank', 'الرتبة')}<select id="site-rank">
+        ${campOptions(Object.keys(DEFAULT_CATALOG.gates), site.rank ?? 'c')}</select></label>
+        <button type="button" id="site-copy">${tr('Duplicate', 'نسخ')}</button>
+        <button type="button" class="danger" id="site-delete">${tr('Delete', 'حذف')}</button>` : ''}
       <label><input type="checkbox" id="wave-enabled" ${gate.enabled === true ? 'checked' : ''}>
-        ${camp ? tr('Enable camp', 'تفعيل المعسكر') + (noCaptain ? ' · 21+' : ' · 17+') : tr('Use encounter in game · Build 16+', 'تفعيل المواجهة في اللعبة · البناء 16 فأحدث')}</label>
+        ${camp ? tr('Enable camp', 'تفعيل المعسكر') + (noCaptain ? ' · 21+' : ' · 17+') :
+          site ? tr('Enable dungeon site', 'تفعيل الزنزانة الإضافية') :
+          tr('Use encounter in game · Build 16+', 'تفعيل المواجهة في اللعبة · البناء 16 فأحدث')}</label>
       ${camp ? `<label><input type="checkbox" id="camp-no-captain" ${noCaptain ? 'checked' : ''}>
         ${tr('No captain · Android build 21+', 'بلا قائد · بناء أندرويد 21 فأحدث')}</label>` : ''}
-      ${!camp ? `<label><input type="checkbox" id="wave-tower" ${gate.tower ? 'checked' : ''}>
+      ${!camp && !site ? `<label><input type="checkbox" id="wave-tower" ${gate.tower ? 'checked' : ''}>
         ${tr('Use on Tower floors of this rank', 'استخدام في طوابق البرج من هذه الرتبة')}</label>` : ''}
       ${camp ? campControls(camp) : `<label>${tr('Arena seed · blank for random', 'بذرة الساحة · اتركها فارغة للعشوائية')}
         <input type="number" id="wave-seed" min="0" max="2147483647" value="${htmlText(gate.layoutSeed ?? '')}"></label>
@@ -1894,9 +1947,22 @@ function renderWavesStudio() {
       renderWavesStudio();
     };
   } else {
+    if (site) {
+      $('site-rank').onchange = e => {
+        site.rank = e.target.value;
+        selectedWaveGate = site.rank;
+        renderEngineSidebar();
+      };
+      $('site-copy').onclick = () => createDungeonSite(site);
+      $('site-delete').onclick = () => {
+        delete engineData.dungeonSites[selectedDungeonSiteId];
+        selectedDungeonSiteId = null;
+        refreshEngineStudio();
+      };
+    }
     bindGateOptions(gate);
     renderDungeonControls(wrap, gate);
-    renderGateTravel(wrap, gate);
+    if (!site) renderGateTravel(wrap, gate);
   }
   $('wave-enabled').onchange = e => {
     gate.enabled = e.target.checked;

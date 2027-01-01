@@ -181,9 +181,18 @@ class GameSimulation {
 
   Iterable<({TimedEntrance gate, WorldPosition point})> get visibleEntrances sync* {
     if (phase != GamePhase.hub) return;
-    for (final definition in EngineConfig.active?.entrances ?? const <TimedEntrance>[]) {
+    final config = EngineConfig.active;
+    for (final definition in config?.entrances ?? const <TimedEntrance>[]) {
       final gate = _placedEntrance(definition);
       if (gate == null) continue;
+      if (gate.map != _overworldMapId || !gate.visible(_explorationTime)) continue;
+      final point = _overworldMap.spawnPoints[gate.spawn];
+      if (point != null && _overworldMap.canPlaceEntrance(point)) {
+        yield (gate: gate, point: point);
+      }
+    }
+    for (final site in config?.dungeonSites.values ?? const <DungeonSiteDef>[]) {
+      final gate = site.entrance;
       if (gate.map != _overworldMapId || !gate.visible(_explorationTime)) continue;
       final point = _overworldMap.spawnPoints[gate.spawn];
       if (point != null && _overworldMap.canPlaceEntrance(point)) {
@@ -489,10 +498,11 @@ class GameSimulation {
   int _bossPatternIndex = 0;
   bool _bossEnragedBannerShown = false;
   EngineConfig? _gateConfig;
+  DungeonSiteDef? _activeSite;
   EncounterDef? get _encounter => switch (playArea) {
     PlayArea.overworld => _camp?.def.encounter,
     PlayArea.tower => _gateConfig?.towerEncounters[currentRank],
-    PlayArea.gate => _gateConfig?.encounters[currentRank],
+    PlayArea.gate => _activeSite?.encounter ?? _gateConfig?.encounters[currentRank],
   };
   int _spawnCursor = 0;
 
@@ -653,6 +663,7 @@ class GameSimulation {
   // Runtime flags (Phase A: Pause + Debug + Settings)
   bool paused = false;
   bool showDebugHitboxes = false;
+  bool devModeEnabled = false;
   bool autoAimEnabled = true;
   bool hapticsEnabled = true;
   bool sfxEnabled = true;
@@ -1317,8 +1328,15 @@ class GameSimulation {
       return;
     }
     final config = EngineConfig.active;
-    final route = config?.dungeons[rank];
-    if (doorId != null || route != null || hasGateJournal) {
+    final DungeonSiteDef? site = (doorId != null && doorId.startsWith('site.'))
+        ? config?.dungeonSites[doorId.substring(5)]
+        : null;
+    final route = site?.dungeon ?? config?.dungeons[rank];
+    if (site != null) {
+      if (site.rank != rank) return;
+      final gate = nearbyEntrance;
+      if (gate == null || gate.id != doorId || gate.rank != rank) return;
+    } else if (doorId != null || route != null || hasGateJournal) {
       final gate = nearbyEntrance;
       if (gate == null || gate.id != doorId || gate.rank != rank) return;
     }
@@ -1337,12 +1355,14 @@ class GameSimulation {
       _route = _DungeonRun(route, map, _DungeonSave(
         rank: rank, mapId: map.id, world: _mapPatch!.revision,
         engine: config!.revision, origin: overworldRegionId,
-        x: playerX, y: playerY, seed: config.encounters[rank]!.layoutSeed ??
+        x: playerX, y: playerY,
+        seed: (site?.encounter ?? config.encounters[rank]!).layoutSeed ??
             _rng.nextInt(0x7fffffff),
       ));
     }
     economy.gateKeys -= rank.keyCost;
     _gateConfig = config;
+    _activeSite = site;
     _beginGate(rank);
   }
 

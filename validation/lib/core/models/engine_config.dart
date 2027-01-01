@@ -340,6 +340,7 @@ class TimedEntrance {
     this.delay = 0,
     this.guide,
     this.generation = 0,
+    this.siteId,
   });
   final GateRank rank;
   final String map;
@@ -351,10 +352,13 @@ class TimedEntrance {
   final GateFare? guide;
   final int delay;
   final int generation;
+  final String? siteId;
 
-  String get id => generation == 0
-      ? 'timed.${rank.name}'
-      : 'roam.${rank.name}.$generation.$map.$spawn';
+  String get id => siteId != null
+      ? 'site.$siteId'
+      : (generation == 0
+          ? 'timed.${rank.name}'
+          : 'roam.${rank.name}.$generation.$map.$spawn');
   bool visible(double elapsed) => elapsed % (open + closed) < open;
 
   TimedEntrance at(GateLocation point, int turn) => TimedEntrance(
@@ -367,9 +371,10 @@ class TimedEntrance {
     guide: guide,
     delay: delay,
     generation: turn,
+    siteId: siteId,
   );
 
-  factory TimedEntrance.parse(GateRank? rank, Object? raw) {
+  factory TimedEntrance.parse(GateRank? rank, Object? raw, {String? siteId}) {
     if (rank == null || raw is! Map) throw const FormatException('Invalid entrance.');
     final map = raw['mapId'];
     final spawn = raw['spawnId'];
@@ -384,7 +389,7 @@ class TimedEntrance {
     if (alternatives == null &&
         raw['guide'] == null &&
         raw['delaySeconds'] == null) {
-      return TimedEntrance(rank, map, spawn, open, closed);
+      return TimedEntrance(rank, map, spawn, open, closed, siteId: siteId);
     }
     final delay = raw['delaySeconds'] ?? 0;
     if (alternatives is! List ||
@@ -564,6 +569,22 @@ class DungeonRoute {
   }
 }
 
+class DungeonSiteDef {
+  const DungeonSiteDef({
+    required this.id,
+    required this.rank,
+    required this.entrance,
+    required this.dungeon,
+    required this.encounter,
+  });
+
+  final String id;
+  final GateRank rank;
+  final TimedEntrance entrance;
+  final DungeonRoute dungeon;
+  final EncounterDef encounter;
+}
+
 class CampDef {
   const CampDef({
     required this.id,
@@ -649,6 +670,7 @@ class EngineConfig {
     this.entrances = const [],
     this.camps = const {},
     this.dungeons = const {},
+    this.dungeonSites = const {},
     this.events = const [],
     this.hudTheme = HudTheme.standard,
     this.menuOrder = MenuOrder.standard,
@@ -684,6 +706,7 @@ class EngineConfig {
   bool get hasGateJournal => entrances.any((gate) => gate.pool.isNotEmpty);
   final Map<String, CampDef> camps;
   final Map<GateRank, DungeonRoute> dungeons;
+  final Map<String, DungeonSiteDef> dungeonSites;
   final List<StoryEvent> events;
   final HudTheme hudTheme;
   final MenuOrder menuOrder;
@@ -696,6 +719,8 @@ class EngineConfig {
   final Map<String, (double, double)> hudAnchors;
   final bool largeActionLabels;
   final List<EngineSystemMessage> systemMessages;
+
+  bool get requiresBuild19 => dungeonSites.isNotEmpty;
 
   bool get requiresBuild18 => towerBands.isNotEmpty ||
       dungeons.values.any((d) => d.hasTrial);
@@ -737,6 +762,20 @@ class EngineConfig {
         throw FormatException(
           'Invalid or obstructed dungeon route: ${route.mapId}',
         );
+      }
+    }
+    for (final site in dungeonSites.values) {
+      final map = maps[site.dungeon.mapId];
+      if (map == null || !site.dungeon.fits(map)) {
+        throw FormatException(
+          'Invalid or obstructed dungeon site: ${site.id} (${site.dungeon.mapId})',
+        );
+      }
+      final entryMap = maps[site.entrance.map];
+      final entryPt = entryMap?.spawnPoints[site.entrance.spawn];
+      if (entryMap == null || entryMap.isDungeon || entryPt == null ||
+          !entryMap.canPlaceEntrance(entryPt)) {
+        throw FormatException('Invalid dungeon site entrance: ${site.id}');
       }
     }
     final centers = <(String, double, double)>{};
@@ -1230,6 +1269,7 @@ class EngineConfig {
       );
     }
     final camps = _parseCamps(decoded['camps'], prefabs, npcs);
+    final dungeonSites = _parseDungeonSites(decoded['dungeonSites'], prefabs);
     final survivors = <String>{};
     final maps = <String>{};
     for (final entry in dungeons.entries) {
@@ -1304,6 +1344,7 @@ class EngineConfig {
       entrances: List.unmodifiable(entrances),
       camps: camps,
       dungeons: Map.unmodifiable(dungeons),
+      dungeonSites: dungeonSites,
       events: List.unmodifiable(events),
       hudPreset: hudPreset,
       hudAnchors: Map.unmodifiable(anchors),
@@ -1311,6 +1352,41 @@ class EngineConfig {
       quests: quests,
       systemMessages: List.unmodifiable(messages),
     );
+  }
+
+  static Map<String, DungeonSiteDef> _parseDungeonSites(
+    Object? raw,
+    Map<String, EnginePrefabDef> prefabs,
+  ) {
+    if (raw == null) return const {};
+    if (raw is! Map || raw.length > 64) {
+      throw const FormatException('Invalid dungeonSites map.');
+    }
+    final result = <String, DungeonSiteDef>{};
+    final validId = RegExp(r'^[a-z][a-z0-9_]{0,47}$');
+    for (final entry in raw.entries) {
+      final id = entry.key;
+      final row = entry.value;
+      if (id is! String || !validId.hasMatch(id) || row is! Map<String, dynamic>) {
+        throw FormatException('Invalid dungeonSite: $id');
+      }
+      if (row['enabled'] != true) continue;
+      final rank = GateRank.values.asNameMap()[row['rank']];
+      if (rank == null || row['entrance'] == null || row['dungeon'] == null) {
+        throw FormatException('Incomplete dungeonSite: $id');
+      }
+      final entrance = TimedEntrance.parse(rank, row['entrance'], siteId: id);
+      final dungeon = DungeonRoute.parse(row);
+      final encounter = _encounter('site.$id', row, prefabs);
+      result[id] = DungeonSiteDef(
+        id: id,
+        rank: rank,
+        entrance: entrance,
+        dungeon: dungeon,
+        encounter: encounter,
+      );
+    }
+    return Map.unmodifiable(result);
   }
 
   static Map<String, CampDef> _parseCamps(
