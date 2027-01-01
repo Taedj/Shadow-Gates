@@ -79,6 +79,8 @@ class ProceduralRig {
       fallbackStates: fallbacks,
       flipX: facingX < 0,
       facing: facing,
+      facingX: facingX,
+      facingY: facingY,
       opacity: alpha,
     )) {
       return;
@@ -322,6 +324,8 @@ class ProceduralRig {
       fallbackStates: [movement],
       flipX: unit.facingX < 0,
       facing: facing,
+      facingX: unit.facingX,
+      facingY: unit.facingY,
     )) {
       _drawShadowHp(canvas, proj, unit, s, tierColor);
       return;
@@ -447,6 +451,8 @@ class ProceduralRig {
       fallbackStates: [movement],
       flipX: enemy.facingX < 0,
       facing: facing,
+      facingX: enemy.facingX,
+      facingY: enemy.facingY,
     )) {
       _drawEnemyIndicators(canvas, proj, enemy, s, tint);
       return;

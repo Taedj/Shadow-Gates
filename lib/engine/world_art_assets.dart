@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -16,6 +17,38 @@ enum SpriteFacing {
   }
 
   bool get isSide => this == left || this == right;
+
+  static const List<String> compass16 = [
+    'down', 'sse', 'se', 'ese', 'right', 'ene', 'ne', 'nne',
+    'up', 'nnw', 'nw', 'wnw', 'left', 'wsw', 'sw', 'ssw',
+  ];
+
+  static String direction16(double x, double y) {
+    if (x == 0 && y == 0) return 'down';
+    // atan2(x, y): 0 = down (0,1), +pi/2 = right (1,0), +/-pi = up (0,-1), -pi/2 = left (-1,0)
+    final angle = math.atan2(x, y);
+    final normalized = angle < 0 ? angle + math.pi * 2 : angle;
+    final sector = ((normalized + math.pi / 16) / (math.pi / 8)).floor() % 16;
+    return compass16[sector];
+  }
+
+  static String? mirror16(String dir) => switch (dir) {
+    'left' => 'right',
+    'right' => 'left',
+    'ssw' => 'sse',
+    'sse' => 'ssw',
+    'sw' => 'se',
+    'se' => 'sw',
+    'wsw' => 'ese',
+    'ese' => 'wsw',
+    'wnw' => 'ene',
+    'ene' => 'wnw',
+    'nw' => 'ne',
+    'ne' => 'nw',
+    'nnw' => 'nne',
+    'nne' => 'nnw',
+    _ => null,
+  };
 
   SpriteFacing? get oppositeSide => switch (this) {
     left => right,
@@ -122,17 +155,35 @@ class WorldArtAssets {
     _bundledDungeonGate = gate;
   }
 
-  static final _facingSuffix = RegExp(r'_(up|down|left|right)$');
+  static final _facingSuffix = RegExp(
+    r'_(up|down|left|right|ssw|sw|wsw|wnw|nw|nnw|nne|ne|ene|ese|se|sse)$',
+  );
 
   static ({String state, bool flip})? _facingFrame(
     String slotId,
     SpriteFacing facing,
     String state,
-    List<String> fallbackStates,
-  ) {
+    List<String> fallbackStates, {
+    String? facing16,
+  }) {
     final frames = _meta[slotId]?.stateFrames;
     if (frames == null) return null;
     for (final action in [state, ...fallbackStates, 'idle']) {
+      // 1) Try exact 16-direction heading (22.5° steps) and its horizontal mirror.
+      if (facing16 != null) {
+        final key16 = '${action}_$facing16';
+        if (frames[key16]?.isNotEmpty ?? false) {
+          return (state: key16, flip: false);
+        }
+        final opp16 = SpriteFacing.mirror16(facing16);
+        if (opp16 != null) {
+          final mir16 = '${action}_$opp16';
+          if (frames[mir16]?.isNotEmpty ?? false) {
+            return (state: mir16, flip: true);
+          }
+        }
+      }
+      // 2) Fall back to exact/mirrored 4-direction cardinal facing.
       final key = '${action}_${facing.name}';
       if (frames[key]?.isNotEmpty ?? false) return (state: key, flip: false);
       final opposite = facing.oppositeSide;
@@ -296,7 +347,12 @@ class WorldArtAssets {
     double opacity = 1.0,
     double? fallbackAnchorY,
     SpriteFacing? facing,
+    double? facingX,
+    double? facingY,
   }) {
+    final facing16 = (facingX != null && facingY != null)
+        ? SpriteFacing.direction16(facingX, facingY)
+        : null;
     for (final candidate in slotIds) {
       if (resolve(candidate) == null) continue;
       var slotId = candidate;
@@ -308,10 +364,10 @@ class WorldArtAssets {
         final suffix = candidate.substring(separator + 1);
         if (separator > 0 && (suffix == state || fallbackStates.contains(suffix))) {
           final parent = candidate.substring(0, separator);
-          directional = _facingFrame(parent, facing, state, fallbackStates);
+          directional = _facingFrame(parent, facing, state, fallbackStates, facing16: facing16);
           if (directional != null) slotId = parent;
         }
-        directional ??= _facingFrame(slotId, facing, state, fallbackStates);
+        directional ??= _facingFrame(slotId, facing, state, fallbackStates, facing16: facing16);
       }
       final image = resolve(slotId);
       if (image == null) continue;
