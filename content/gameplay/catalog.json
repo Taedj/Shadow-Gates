@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 1,
+  "revision": 2,
   "gates": {
     "e": {
       "label": "E",
@@ -19,7 +19,7 @@
     "c": {
       "label": "C",
       "unlockLevel": 22,
-      "prevClears": 15,
+      "prevClears": 0,
       "waves": 5,
       "mythicPct": 0.05
     },
