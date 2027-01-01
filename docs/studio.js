@@ -632,6 +632,10 @@ function currentPromptFor(slot) {
     parts.push(
       `VFX SHEET: exact ${cols}x${rows} uniform grid, centered burst inside each cell, bright glowing core with clean alpha falloff.`
     );
+  } else if (cols > 1 || rows > 1) {
+    parts.push(
+      `SPRITE SHEET: exact ${cols}x${rows} uniform grid (${cols * rows} equal cells, transparent alpha background, zero borders or grid lines, consistent anchor baseline across every cell for smooth animation).`
+    );
   }
 
   const body = parts.join(' ');
@@ -750,9 +754,9 @@ function renderAssetInspector() {
   $('asset-publish').textContent = categoriesChanged()
     ? tr('Publish asset + categories', 'نشر الأصل والتصنيفات')
     : tr('Attach & Publish to GitHub', 'ربط ونشر على GitHub');
-  const supportsAnim = isActorSlot(slot) || slot.cat === 'vfx';
+  const supportsAnim = isActorSlot(slot) || slot.cat === 'vfx' || slot.cat === 'props';
   const bundledGate = slotKey === 'prop.hub_portal' && !studioImageUrl(slotKey);
-  const transforms = supportsAnim || (slot.cat === 'props' && !bundledGate);
+  const transforms = supportsAnim && !bundledGate;
   $('asset-anchors').hidden = $('asset-scale-wrap').hidden = !transforms;
   $('asset-file').accept = slot.type === 'audio' ? '.wav' : '.png,.webp,.jpg,.jpeg';
   $('asset-drop-hint').textContent = slot.type === 'audio'
@@ -867,7 +871,7 @@ function renderAssetInspector() {
   }
   $('asset-play-btn').hidden = !useAnimCanvas;
   $('asset-play-btn').textContent = animPlaying ? tr('⏸ Pause', '⏸ إيقاف') : tr('▶ Play', '▶ تشغيل');
-  $('asset-master-open').hidden = !isActorSlot(slot);
+  $('asset-master-open').hidden = !supportsAnim;
   $('asset-publish').disabled = removed || busy || (!pending && !hasFile);
   $('asset-export-file').hidden = !pending;
   updateAssetVisualTransform(effectiveEntry);
@@ -2748,9 +2752,9 @@ function openMasterSheetPicker() {
   const slot = slotById(selectedAssetId);
   const baseKey = slot.id;
   const entry = ensureAssetEntry(baseKey);
-  const src = studioImageUrl(baseKey);
+  const src = studioImageUrl(activeAssetKey()) || studioImageUrl(baseKey) || bundledPreview(slot);
   if (!src) {
-    return status(tr('Upload the base master sprite sheet image first.', 'ارفع صورة لوحة الحركات أولاً في الخانة الأساسية (Static).'), true);
+    return status(tr('Upload an image first to slice its sprite-sheet cells.', 'ارفع صورة أولاً لتقطيع خلايا لوحة الحركات.'), true);
   }
   $('atlas-img').src = src;
   $('atlas-cols').value = entry.spriteSheet?.columns ?? 4;

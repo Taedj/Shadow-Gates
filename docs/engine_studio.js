@@ -1297,6 +1297,10 @@ function renderDungeonControls(wrap, gate) {
       field('checkpointId', tr('Checkpoint', 'نقطة الحفظ'), spawns),
       field('bossSpawnId', tr('Boss spawn', 'نقطة الزعيم'), spawns),
       field('exitId', tr('Exit', 'المخرج'), spawns),
+      `<label>${tr('Room trigger radius', 'نصف قطر تفعيل الغرفة')}
+        <input type="number" min="2" max="24" step="0.5" data-route="roomRadius" value="${htmlText(route.roomRadius ?? 4.5)}"></label>`,
+      `<label><input type="checkbox" data-route="preSpawn" ${route.preSpawn ? 'checked' : ''}>
+        ${tr('Pre-spawn room monsters', 'إظهار وحوش الغرفة مسبقًا')}</label>`,
       field('rescueId', tr('Optional rescue', 'الإنقاذ الاختياري'), spawns, true),
       field('scoutId', tr('Report to', 'تقديم التقرير إلى'), npcs, true),
       field('survivorId', tr('Survivor NPC', 'الشخصية الناجية'), npcs, true),
@@ -2120,7 +2124,10 @@ function renderWaveCards(wrap, gate, camp) {
   wrap.oninput = e => {
     const t = e.target;
     if (gate.dungeon && t.dataset.route) {
-      if (t.value) gate.dungeon[t.dataset.route] = t.type === 'number' ? Number(t.value) : t.value;
+      if (t.type === 'checkbox') {
+        if (t.checked) gate.dungeon[t.dataset.route] = true;
+        else delete gate.dungeon[t.dataset.route];
+      } else if (t.value) gate.dungeon[t.dataset.route] = t.type === 'number' ? Number(t.value) : t.value;
       else delete gate.dungeon[t.dataset.route];
       if (['trialCampId', 'trialQuestId'].includes(t.dataset.route)) {
         if (!gate.dungeon.trialCampId && !gate.dungeon.trialQuestId) delete gate.dungeon.trialXp;
